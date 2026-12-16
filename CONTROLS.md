@@ -149,7 +149,7 @@ No generic keyboard text-entry, PULSE hotkey or unsupported keys are promised.
 
 ## 5. Interactive WebAssembly — browser / iPad
 
-Target: atum_interactive. Browser host buttons IGNITE, PAUSE/RESUME,
+Target: atum_interactive. The [public browser runner](https://vincentteuben.github.io/PocketOS/) starts automatically without audio; Start PocketOS retries and Enable sound requests audio. Additional controls are in the diagnostics disclosure. The developer candidate retains manual IGNITE. Browser host buttons IGNITE, PAUSE/RESUME,
 REBOOT, ENABLE KEYBOARD and ENABLE SOUND; separate audio diagnostics.
 Pointer/touch on guest canvas uses common SILK gestures. Keyboard when
 enabled and not typing in a host input field:

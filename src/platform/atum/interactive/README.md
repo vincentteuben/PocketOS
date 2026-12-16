@@ -35,3 +35,7 @@ Record device/OS/browser, commit and results:
 - Record native ChatGPT cold boot separately from standalone Safari.
 
 Protect the pixels.
+
+## Public auto-boot
+
+The [public browser runner](https://vincentteuben.github.io/PocketOS/) is staged from this exact compiled HTML with public boot mode enabled. It starts without sound or sensor activation; the portable developer candidate still uses IGNITE. See [public boot acceptance](../../../../doc/PUBLIC_BOOT.md) for deployment, manual fallback and qualification.

@@ -1,12 +1,29 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PocketOS | Interactive candidate</title>
+<html lang="en" data-public-boot="false"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PocketOS | Interactive candidate</title>
 <style>
 :root{color-scheme:dark;font:16px system-ui,sans-serif;background:#101510;color:#e8eee8}body{max-width:900px;margin:auto;padding:16px}canvas{display:block;width:100%;height:auto;aspect-ratio:5/3;background:#000;touch-action:none;user-select:none}button,input{font:inherit;padding:10px;margin:4px}#status{white-space:pre-wrap;font:13px monospace}form{display:flex;flex-wrap:wrap}input{flex:1}
+html[data-public-boot="true"]{color-scheme:light;background:#eef2f6;color:#182b42}
+html[data-public-boot="true"] body{max-width:1000px;padding:clamp(8px,2vw,24px)}
+html[data-public-boot="true"] #developerHeading,html[data-public-boot="true"] #status{display:none}
+html[data-public-boot="true"] canvas{border-radius:12px;box-shadow:0 6px 24px #19314d26}
+html[data-public-boot="true"] button{border:1px solid #c5d0dc;border-radius:10px;background:white;color:#17416e;min-height:44px}
+html[data-public-boot="true"] button:disabled{opacity:.55}
+html[data-public-boot="true"] a{color:#1454a0}
+html[data-public-boot="true"] #publicHeading{display:flex;align-items:center;gap:12px;margin:0 0 12px}
+html[data-public-boot="true"] #publicHeading h1{font-size:clamp(20px,4vw,28px);margin:0}
+html[data-public-boot="true"] #publicHeading img{width:42px;height:42px;object-fit:contain}
+html[data-public-boot="true"] #publicHeading[hidden],#publicStatus[hidden],#publicLinks[hidden]{display:none}
+html[data-public-boot="true"] #publicStatus{margin:12px 0;font-size:15px}
+html[data-public-boot="true"] details{margin:12px 0}
 </style></head><body>
-<h1>PocketOS · Interactive candidate</h1><p>ATUM → RAITH → PocketOS · Original 800×480 RGB565 pixels · 31 apps · Offline-capable</p>
+<header id="developerHeading"><h1>PocketOS · Interactive candidate</h1><p>ATUM → RAITH → PocketOS · Original 800×480 RGB565 pixels · 31 apps · Offline-capable</p></header>
+<header id="publicHeading" hidden><img alt="" src="@public.crown@"><h1>PocketOS</h1></header>
+<noscript>PocketOS needs JavaScript and WebAssembly. Open this page in a normal browser with JavaScript enabled. <a href="https://github.com/vincentteuben/PocketOS">Official source</a>.</noscript>
 <canvas id="screen" tabindex="0" width="800" height="480" aria-label="PocketOS display"></canvas>
+<p id="publicStatus" role="status" hidden>Starting PocketOS…</p>
 <p id="status" role="status">Ready. Start from a user gesture to enable sound.</p>
 <button id="start">IGNITE</button> <button id="pause" disabled>PAUSE</button> <button id="sound" disabled>ENABLE SOUND</button>
+<details id="diagnostics" open><summary>Controls and diagnostics</summary>
 <button id="motion">ENABLE MOTION</button><p id="motionStatus" role="status">IMU not enabled.</p>
 <button id="battery">CHECK BATTERY</button><p id="batteryStatus" role="status">Battery not requested.</p>
 <button id="http">ENABLE LOCAL HTTP</button><p id="httpStatus" role="status">HTTP disabled. Requires configured same-origin API.</p>
@@ -17,10 +34,12 @@
 <p id="audioStatus" role="status">Audio not started.</p>
 <button id="keyboard" disabled>ENABLE KEYBOARD</button><p id="keyStatus" role="status">Keyboard not enabled.</p>
 <form id="console"><label for="command">Guest console</label><input id="command" maxlength="95" autocomplete="off" disabled><button id="submit" disabled>EXECUTE</button></form>
-<p>Use mouse or touch; tap ENABLE KEYBOARD for WASD or arrow-key movement, IJKL look, Space jump, F/E actions, R reset and 1–6 slots; swipe down for PULSE, swipe up for Home, swipe left/right on Home to change page. Storage is browser-origin local, if available; optional same-origin HTTP; motion sensors require explicit permission. Serve from localhost for reliable origin storage.</p>
+<p>Use mouse or touch; tap ENABLE KEYBOARD for WASD or arrow-key movement, IJKL look, Space jump, F/E actions, R reset and 1–6 slots; swipe down for PULSE, swipe up for Home, swipe left/right on Home to change page. Storage is browser-origin local, if available; optional same-origin HTTP; motion sensors require explicit permission. Serve from localhost for reliable origin storage.</p></details>
+<p id="publicLinks" hidden><a href="./index.html" download="PocketOS.html">Download PocketOS</a> · <a href="./protocol.html">Boot / Create instructions</a> · <a href="https://github.com/vincentteuben/PocketOS">Source</a></p>
 <script>
 /* HOST */
 const $=id=>document.getElementById(id);
+const publicBoot=document.documentElement.dataset.publicBoot==='true';
 const modules=['@burner.wasm@','@raith.img@','@pocketos.img@'];
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 let bootImages=null,bootVerified=false,bootBusy=false;
@@ -207,20 +226,24 @@ const network={online:()=>window.navigator?.onLine===true,async request(path,max
 }};
 let app,running=false,elapsed=0,epoch=0,generation=0,pointer=null,queue=[];
 function present(be){const out=image.data;for(let i=0,j=0;i<be.length;i+=2,j+=4){const p=be[i]<<8|be[i+1],r=p>>>11,g=p>>>5&63,b=p&31;out[j]=r<<3|r>>>2;out[j+1]=g<<2|g>>>4;out[j+2]=b<<3|b>>>2;out[j+3]=255;}ctx.putImageData(image,0,0);}
-function fail(e){bootVerified=false;running=false;++generation;stopAudio();$('status').textContent='FAIL | '+e.message;$('start').disabled=false;$('pause').disabled=true;$('command').disabled=$('submit').disabled=true;}
+function fail(e){$('publicStatus').textContent='PocketOS could not start. Tap Start PocketOS to retry, or open the download in a compatible browser.';$('start').textContent=publicBoot?'START POCKETOS':'IGNITE';bootVerified=false;running=false;++generation;stopAudio();$('status').textContent='FAIL | '+e.message;$('start').disabled=false;$('pause').disabled=true;$('command').disabled=$('submit').disabled=true;}
 function boot(){stopAudio();pcmFrames=0;lastPCM=null;peak=0;$('replaySound').disabled=true;$('mediaGuest').disabled=true;audioStatus();queue=[];pointer=null;keyMask=0;keyboardEnabled=true;keyEvents=0;lastKey='none';bootVerified=false;app=bootInteractive(...bootImages,{audio,storage,clock,motion,battery,network});bootVerified=true;elapsed=0;$('keyboard').disabled=false;keyStatus();bootControls();}
 function resume(){running=true;epoch=performance.now()-elapsed;const ticket=++generation;$('pause').textContent='PAUSE';
 function tick(now){if(!running||ticket!==generation)return;try{
  elapsed=Math.max(elapsed,Math.round(now-epoch));if(queue.length)app.touch(...queue.shift());
- present(app.frame(elapsed));if(keyboardEnabled)keyStatus();if(app.reset()){boot();epoch=now;}
+ present(app.frame(elapsed));if(publicBoot&&$('publicStatus').textContent!=='PocketOS is running. Tap Enable sound if you want audio.')$('publicStatus').textContent='PocketOS is running. Tap Enable sound if you want audio.';if(keyboardEnabled)keyStatus();if(app.reset()){boot();epoch=now;}
  $('status').textContent='ATUM → RAITH → PocketOS | '+app.active()+' | '+app.count()+' apps | '+app.blits()+' blits\nAudio '+(audio.ready()?'ready':'unavailable')+' | Storage '+(storage.ready()?'ready':'unavailable');
  if(motionEnabled)$('motionStatus').textContent=motion.sample()?'Live IMU data':'No current IMU data';
  requestAnimationFrame(tick);
 }catch(e){fail(e);}}requestAnimationFrame(tick);}
-$('start').onclick=async()=>{if(bootBusy)return;running=false;++generation;bootBusy=true;bootControls();try{
- await enableSound();$("sound").disabled=false;
- bootImages=await selectBootImages();boot();$('start').textContent='REBOOT';$('start').disabled=false;$('pause').disabled=false;$('command').disabled=$('submit').disabled=false;resume();
-}catch(e){fail(e);}finally{bootBusy=false;bootControls();}};
+async function startPocketOS(userGesture){if(bootBusy)return;running=false;++generation;bootBusy=true;bootControls();$('publicStatus').textContent='Starting PocketOS…';try{
+ if(userGesture)await enableSound();$("sound").disabled=false;
+ // A public cold boot needs no cache, audio activation, or host API request.
+ if(publicBoot&&!userGesture){bootImages=modules.map(decode);$('bootStatus').textContent='Boot source: embedded images';}
+ else bootImages=await selectBootImages();
+ boot();$('start').textContent='REBOOT';$('start').disabled=false;$('pause').disabled=false;$('command').disabled=$('submit').disabled=false;resume();
+}catch(e){fail(e);}finally{bootBusy=false;bootControls();}}
+$('start').onclick=()=>startPocketOS(true);
 $('pause').onclick=()=>{if(!app)return;if(running){running=false;++generation;cancelInput();stopAudio();$('pause').textContent='RESUME';}else resume();};
 function coords(e){const r=screen.getBoundingClientRect();return [Math.max(0,Math.min(799,Math.floor((e.clientX-r.left)*800/r.width))),Math.max(0,Math.min(479,Math.floor((e.clientY-r.top)*480/r.height)))];}
 function push(d,e,move=false){const item=[d,...coords(e)];if(move&&queue.length&&queue[queue.length-1][0]&&queue[queue.length-1].move)queue.pop();item.move=move;queue.push(item);}
@@ -264,4 +287,10 @@ document.onfocusin=e=>{if(editable(e.target))releaseKeys();};
 window.onblur=cancelInput;
 document.onvisibilitychange=()=>{if(document.hidden)cancelInput();};
 $('console').onsubmit=e=>{e.preventDefault();if(app&&running){if(!app.command($('command').value))$('status').textContent='Guest command rejected';$('command').value='';}};
+if(publicBoot){
+ $('publicHeading').hidden=false;$('publicStatus').hidden=false;$('publicLinks').hidden=false;
+ $('diagnostics').open=false;$('start').textContent='START POCKETOS';
+ if(new URLSearchParams(location.search).get('manual')==='1')$('publicStatus').textContent='Tap Start PocketOS.';
+ else startPocketOS(false);
+}
 </script></body></html>

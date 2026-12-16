@@ -1,12 +1,17 @@
 # PocketOS — Boot or Create
 
 Canonical repository: https://github.com/vincentteuben/PocketOS
-Read AGENTS.md first. Distinguish the two commands. Do not automatically switch modes.
+Official browser boot URL: https://vincentteuben.github.io/PocketOS/
+Human-readable protocol: https://vincentteuben.github.io/PocketOS/protocol.html
+Distinguish the two commands. Do not automatically switch modes. Read AGENTS.md before modifying any repository.
 
 ## Boot github.com/vincentteuben/PocketOS
 
 Read-only request to run the original OS, through its actual ATUM/RAITH boot path. Do not rebuild unnecessarily, recreate UI, invent compiled bytes or substitute a standalone RAITH game for PocketOS.
-Use the official interactive WASM PocketOS HTML from a verified successful main build of the [interactive-web workflow](https://github.com/vincentteuben/PocketOS/actions/workflows/interactive-web.yml), artifact `PocketOS-interactive-candidate` (see [target README](https://github.com/vincentteuben/PocketOS/blob/main/src/platform/atum/interactive/README.md)). Preserve the exact artifact and source commit; open/present it only using supported host capabilities. If a separate, verified official Pages deployment exists, use its original runner. Do not assume Pages is deployed. If neither artifact nor supported execution is accessible, explain the limitation and link the official build instructions. No silent install, repository write or fake acceptance.
+1. Open https://vincentteuben.github.io/PocketOS/ in a supported browser or interactive host. The official runner starts automatically without account, build, download or sound permission.
+2. If the host cannot open or execute the URL, return one prominent clickable link to that exact URL. Do not ask the user to paste source or fetch GitHub just to boot. Do not claim to have started an OS you cannot observe.
+3. If automatic boot fails, tap Start PocketOS or open https://vincentteuben.github.io/PocketOS/?manual=1. Audio needs its own user gesture; sensors and network access remain opt-in.
+4. If Pages is unavailable, link the verified successful main build of the [interactive-web workflow](https://github.com/vincentteuben/PocketOS/actions/workflows/interactive-web.yml), artifact `PocketOS-interactive-candidate`. Use the original artifact, not invented HTML. Check deployment provenance at https://vincentteuben.github.io/PocketOS/boot.json when available. No silent install, repository write or fake acceptance.
 
 For native targets follow doc/BUILD_AND_TARGETS.md, doc/TARGET_MATRIX.md and CONTROLS.md for the requested platform. Installation is always a separate explicit request.
 

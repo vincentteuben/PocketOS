@@ -1,6 +1,7 @@
 name: PocketOS interactive WASM candidate
 on:
   push:
+    branches: [main]
     paths-ignore:
       - 'journal/**'
       - 'doc/TEAM.md'
@@ -27,6 +28,12 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/pocketos-browser/node_modules" node src/platform/atum/interactive/browser-test.cjs src/platform/atum/build/interactive/pocketos.html
       - name: Real WebKit touch acceptance (emulated tablet)
         run: NODE_PATH="$RUNNER_TEMP/pocketos-browser/node_modules" node src/platform/atum/interactive/browser-test.cjs src/platform/atum/build/interactive/pocketos.html webkit
+      - name: Assemble public auto-boot site
+        run: python3 src/platform/atum/interactive/stage-public.py src/platform/atum/build/interactive/pocketos.html "$RUNNER_TEMP/pocketos-site"
+      - name: Public cold boot on Chromium
+        run: NODE_PATH="$RUNNER_TEMP/pocketos-browser/node_modules" node src/platform/atum/interactive/public-browser-test.cjs "$RUNNER_TEMP/pocketos-site" chromium
+      - name: Public cold boot on WebKit mobile
+        run: NODE_PATH="$RUNNER_TEMP/pocketos-browser/node_modules" node src/platform/atum/interactive/public-browser-test.cjs "$RUNNER_TEMP/pocketos-site" webkit
       - name: Assemble portable read-only browser package
         run: |
           cp src/platform/atum/interactive/serve.cjs src/platform/atum/build/interactive/serve.cjs
@@ -40,3 +47,25 @@ jobs:
             src/platform/atum/build/interactive/serve.cjs
             src/platform/atum/build/interactive/hello.pos
           if-no-files-found: error
+      - name: Stage tested public boot site
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/pocketos-site
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: interactive
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pocketos-pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy tested public boot
+        id: deployment
+        uses: actions/deploy-pages@v4

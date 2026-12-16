@@ -19,13 +19,15 @@ The goal is to make the same software feel at home on a desktop, a small embedde
 
 ## Start PocketOS
 
-Ask an LLM with access to GitHub and a supported interactive host:
+**[▶ Boot PocketOS](https://vincentteuben.github.io/PocketOS/)** — the official browser build starts automatically on a compatible browser, with no account or installation. Tap **Enable sound** if wanted. If automatic start fails, use [manual boot](https://vincentteuben.github.io/PocketOS/?manual=1).
+
+Or ask your preferred LLM:
 
 ```text
 Boot github.com/vincentteuben/PocketOS
 ```
 
-This is a read-only request to run the original PocketOS build, not to recreate its interface. The host must be able to obtain and execute a verified official runner; if it cannot, the LLM should explain the limitation and offer the actual artifact or build instructions.
+This is a read-only request to run the original PocketOS build, not to recreate its interface. If the host can open the official browser runner, it should do so; otherwise it should offer the same direct boot link, not recreate PocketOS. If the deployment is unavailable, use a successful [main workflow artifact](https://github.com/vincentteuben/PocketOS/actions/workflows/interactive-web.yml). See the [public boot protocol](doc/PUBLIC_BOOT.md).
 
 For native development and testing:
 
