@@ -29,10 +29,12 @@ function tap(x,y){app.touch(true,x,y);tick(3);app.touch(false,x,y);tick(20);}
 function launch(id){assert.ok(app.command('app launch '+id));tick(24);assert.equal(app.active(),id);}
 cold();
 tap(2,90);assert.equal(app.active(),'LAUNCHER','Blank margin must not launch an app');
-tap(76,92);assert.equal(app.active(),'GROVEGUARD','Top-aligned launcher did not dispatch tap');
-launch('LAUNCHER');tap(184,92);assert.equal(app.active(),'CORE','Second launcher tile did not dispatch tap');
+tap(76,92);assert.equal(app.active(),'TODO','Pinned first launcher tile did not dispatch tap');
+launch('LAUNCHER');tap(184,92);assert.equal(app.active(),'GROVEGUARD','Second launcher tile did not dispatch tap');
+launch('LAUNCHER');tap(292,92);assert.equal(app.active(),'CORE','Third launcher tile did not dispatch tap');
 launch('HELLO');tap(400,270);assert.ok(app.alert(),'Original HELLO did not receive tap');
-launch('TODO');tap(730,445);tap(40,170);tap(400,375);
+// Capture a task through the current centered add button and keyboard.
+launch('TODO');tap(400,440);tap(44,189);tap(716,435);
 const stored=files.get('apps/todo.dat');assert.ok(stored&&stored[8]===1&&stored[16]===81&&stored[17]===0,'TODO Q not stored in first item');
 const expected=stored.slice(), writesBefore=writes;
 cold();launch('TODO');

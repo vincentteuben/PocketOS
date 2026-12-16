@@ -73,3 +73,8 @@
 
 // Keep all nine visible vector icon masks on hosted desktop targets.
 #define POCKETOS_LAUNCHER_ICON_CACHE_SLOTS 9
+
+// Full hosted catalogue publishes display names/accent metadata alongside
+// service telemetry. Match the RAITH desktop registry/state budget.
+#define POCKETOS_SERVICE_REGISTRY_CAPACITY 384
+#define POCKETOS_STATE_STORAGE_BYTES 114688

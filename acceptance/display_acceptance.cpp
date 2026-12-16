@@ -171,14 +171,14 @@ bool launcher_probe(Harness& a,PocketOS& os,const std::string& directory){
     ok&=check(render(),"light launcher present");
     const auto first=a.fb;
     if (a.profile.w==800 && a.profile.h==480) {
-        // Project accent pixels from the first row into horizontal runs.
-        // This verifies the actual rendered tiles, independent of layout code.
-        const uint16_t accent=os.theme_color(pocketos::ThemeAccentHigh);
+        // Project non-background pixels from the first tile row into runs.
+        // Apps have individual accent colors; geometry is independent of them.
+        const uint16_t background=c.theme_color(PocketOSThemeColor::Background);
         std::vector<std::pair<int,int>> runs;
         int top=480;
         for(int x=0;x<800;++x){
             bool hit=false;
-            for(int y=44;y<140;++y)if(first[y*800+x]==accent){hit=true;if(y<top)top=y;}
+            for(int y=44;y<140;++y)if(first[y*800+x]!=background){hit=true;if(y<top)top=y;}
             if(hit){
                 if(runs.empty()||runs.back().second!=x)runs.emplace_back(x,x+1);
                 else runs.back().second=x+1;

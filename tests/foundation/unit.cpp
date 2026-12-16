@@ -502,6 +502,15 @@ TEST(CoreLoop_SchedulesAndPresents){
     EXPECT_TRUE(os->state_->service_registry.get_int("/SYSINFO/state_bytes")>0);
 }
 
+// All hosted app metadata and telemetry must leave room for late service updates.
+TEST(CoreRegistry_FullCatalogueLeavesServiceHeadroom){
+    TestPlatformState st;auto os=make_os(st);
+    auto& registry=os->state_->service_registry;
+    EXPECT_TRUE(registry.size()+32u < POCKETOS_SERVICE_REGISTRY_CAPACITY);
+    EXPECT_TRUE(registry.set("/TEST/late_service",PocketOSValue::integer(123),st.ms));
+    EXPECT_EQ(registry.get_int("/TEST/late_service"),123);
+}
+
 // RC1 tests/pocket_os_core_beep.cpp: original assertions unchanged.
 TEST(CoreBeep_RoutesThroughAudioService){
     TestPlatformState st;auto os=make_os(st);

@@ -1,4 +1,5 @@
 #include "pocketos/internal.h"
+#include "apps/launcher/layout.h"
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -96,13 +97,22 @@ int main(){
     }
     if(!pocketos::shell_launch_app(os,"LAUNCHER"))return 5;
     tick(os,a,15);
+    // The touch-only Tab5 deliberately limits the launcher to five columns.
+    // Verify that swiping exposes the second page and its actual first app.
+    const pocketos_launcher::Layout layout(W,H,static_cast<int>(s->app_count));
+    if(layout.columns!=5||layout.rows!=2||layout.page_count!=2)return 6;
     PocketOSEvent e{};e.type=PocketOSEventType::SwipeLeft;
     pocketos::dispatch_shell_event(os,e);tick(os,a,2);
-    if(s->current_app!=0)return 6; // all twelve apps fit on one L-profile page
-    e.type=PocketOSEventType::SwipeRight;pocketos::dispatch_shell_event(os,e);tick(os,a,2);
     if(s->current_app!=0)return 7;
-    // At 1280x720 six 168px tiles with 24px gaps fit across.
-    e.type=PocketOSEventType::Tap;e.x=160;e.y=168;
+    e.type=PocketOSEventType::Tap;
+    e.x=layout.x(0)+layout.tile_width/2;e.y=layout.y(0)+layout.tile_height/2;
+    pocketos::dispatch_shell_event(os,e);tick(os,a,1);
+    if(std::strcmp(s->apps[s->current_app].id,"HELLO"))return 18;
+    if(!pocketos::shell_launch_app(os,"LAUNCHER"))return 5;
+    tick(os,a,15);
+    e.type=PocketOSEventType::SwipeRight;pocketos::dispatch_shell_event(os,e);tick(os,a,2);
+    e.type=PocketOSEventType::SwipeLeft;pocketos::dispatch_shell_event(os,e);tick(os,a,2);
+    e.type=PocketOSEventType::Tap;
     pocketos::dispatch_shell_event(os,e);tick(os,a,1);
     if(std::strcmp(s->apps[s->current_app].id,"SPECTACLE"))return 8;
     e.type=PocketOSEventType::SwipeUp;pocketos::dispatch_shell_event(os,e);tick(os,a,15);

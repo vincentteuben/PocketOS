@@ -57,3 +57,8 @@
 #define POCKETOS_DOMOTICA_FULL_URL "/pocketos-api/scene/full"
 #define POCKETOS_DOMOTICA_COZY_URL "/pocketos-api/scene/cozy"
 #define POCKETOS_DOMOTICA_PAUPER_URL "/pocketos-api/scene/pauper"
+
+// Full hosted catalogue publishes display names/accent metadata alongside
+// service telemetry. Match the RAITH desktop registry/state budget.
+#define POCKETOS_SERVICE_REGISTRY_CAPACITY 384
+#define POCKETOS_STATE_STORAGE_BYTES 114688
