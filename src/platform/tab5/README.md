@@ -180,4 +180,4 @@ Use a spare, backed-up FAT32 card. Copy the resources folder from one case
 at a time to the card root while the device is powered off. The tool only
 creates a new local directory and refuses to overwrite an existing one.
 Do not format or erase a card for this test. Never remove the card while powered.
-See [SD acceptance checklist](../../../docs/TAB5_SD_ACCEPTANCE.md).
+See [SD acceptance checklist](../../../doc/TAB5_SD_ACCEPTANCE.md).

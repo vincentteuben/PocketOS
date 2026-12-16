@@ -1,0 +1,25 @@
+# PocketOS documentation
+
+`doc/` is the canonical documentation directory. The old `docs/` tree was moved here without dropping any existing pages; links to old frozen documentation remain available at [the previous revision](https://github.com/vincentteuben/PocketOS/tree/074e1ac1022765f977539e13808bf346a65b9585/docs). Use the new paths for current links.
+
+## Start and contribute
+
+- [Public README](../README.md) — what PocketOS is, Boot and Create, philosophy.
+- [LLM entry protocol](../llms.txt) — the authoritative Boot/Create commands.
+- [Community workflow](COMMUNITY.md) — design, cost, forks, preview, story, submission and acceptance.
+- [Store Create UX](https://github.com/vincentteuben/PocketOS-Store/blob/main/CREATE.md) and [contribution guide](https://github.com/vincentteuben/PocketOS-Store/blob/main/CONTRIBUTING.md).
+- [Team and journal style](TEAM.md).
+
+## Develop and test
+
+- [Build and targets (former technical README, historical)](BUILD_AND_TARGETS.md).
+- [Target matrix](TARGET_MATRIX.md), [controls](../CONTROLS.md), [display](Display.md).
+- [Display and design standard](PocketOS_Dispay_and_Design_Standard.md) (legacy filename retained).
+- [Hardware contracts (all interfaces)](CONTRACTS.md).
+- [Filesystem and resource contracts](FILESYSTEM_RESOURCES.md).
+- [Foundation API](foundation/PUBLIC_API.md) and [subsystems](foundation/SUBSYSTEMS.md).
+- [Qualification ledger](qualification-ledger-2026-12-13.md), [integration review](integration-review-2026-12-13.md), [Tab5 SD acceptance](TAB5_SD_ACCEPTANCE.md).
+- [Riddim](riddim.md), [Silk gestures](silk-gestures.md).
+- [Actual CI jobs](https://github.com/vincentteuben/PocketOS/actions).
+
+Technical documentation should be added here, not in a second root-level documentation directory. Target-local READMEs remain next to their source; link to these shared contracts rather than duplicate them.

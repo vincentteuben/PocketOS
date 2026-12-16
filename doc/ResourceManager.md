@@ -14,6 +14,6 @@ App API `context.retrieve_resource(id) const`; built-ins resolved first on all t
 
 - [src/pocketos/app.h](../src/pocketos/app.h)
 - [src/pocketos/resource.h](../src/pocketos/resource.h)
-- [docs/FILESYSTEM_RESOURCES.md](../docs/FILESYSTEM_RESOURCES.md)
+- [Filesystem and resource reference](FILESYSTEM_RESOURCES.md)
 
 Source audit: `c729c6b`. Implementation status is not release qualification; see [CI](https://github.com/vincentteuben/PocketOS/actions).

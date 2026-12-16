@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'journal/**'
-      - 'docs/TEAM.md'
+      - 'doc/TEAM.md'
   pull_request:
   workflow_dispatch:
 jobs:

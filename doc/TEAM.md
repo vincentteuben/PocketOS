@@ -144,7 +144,23 @@ the collision to Vincent. If image upload is blocked, report it explicitly.
 The artwork is a celebration, not a substitute for acceptance evidence.
 
 Journal-only and TEAM.md-only pushes do not need a firmware rebuild. CI push
-filters exclude only `journal/**` and `docs/TEAM.md`; pull requests and manual
+filters exclude only `journal/**` and `doc/TEAM.md`; pull requests and manual
 workflow dispatch retain the existing checks. Mixed source/documentation pushes
 still run the normal acceptance workflows. A skipped workflow is not a PASS
 for that revision; cite the latest actual validated code revision instead.
+
+## Community journal — the continuing office series
+
+Every authorized community app build has one new fictional episode in its own
+`apps/<id>/JOURNAL.md` in the contributor's Store fork. Use chronological accepted Store PR merge order as the reading order, not alphabetical app IDs or a shared writable scratchpad. Parallel drafts may branch into companion episodes; keep chronology honest. Treat earlier accepted episodes as continuity; read only a bounded recent selection plus
+this team guide. Give the office a life outside the sprint: natural dialogue,
+recurring characters, running jokes, coffee, music and unexpected interruptions.
+Write a readable scene with a beginning, change and a small hook for the next
+episode. Native language preferences apply: CP, Bob and Isis English; Lotti
+Dutch/Jamaican flavor; Koen and the rest Dutch unless the audience requests
+otherwise; zZz is very brief. Never reveal private identities, private
+communications or personal facts, manufacture real tests, claims, costs or
+contributions, or tie app creation to pressure to buy AI credits. An episode
+is clearly fiction; acceptance and evidence remain factual and separate. The
+chapter is submitted with the app only after the user accepts it, and is not
+official until maintainer merge. No rewriting accepted history.

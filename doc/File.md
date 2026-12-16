@@ -13,7 +13,7 @@ C++ apps include `pocketos/app_file.h`; `pocket_os_open_file(context, relative_p
 ## Source
 
 - [src/pocketos/app_file.h](../src/pocketos/app_file.h)
-- [docs/FILESYSTEM_RESOURCES.md](../docs/FILESYSTEM_RESOURCES.md)
+- [Filesystem and resource reference](FILESYSTEM_RESOURCES.md)
 - [src/pocketos/platform.h](../src/pocketos/platform.h)
 
 Source audit: `c729c6b`. Implementation status is not release qualification; see [CI](https://github.com/vincentteuben/PocketOS/actions).

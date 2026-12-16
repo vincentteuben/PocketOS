@@ -14,6 +14,6 @@ Built-in immutable crown (1), small font (2), normal font (3), boot sound (4), s
 
 - [src/pocketos/resource.h](../src/pocketos/resource.h)
 - [src/pocketos/resource_ids.h](../src/pocketos/resource_ids.h)
-- [docs/FILESYSTEM_RESOURCES.md](../docs/FILESYSTEM_RESOURCES.md)
+- [Filesystem and resource reference](FILESYSTEM_RESOURCES.md)
 
 Source audit: `c729c6b`. Implementation status is not release qualification; see [CI](https://github.com/vincentteuben/PocketOS/actions).
