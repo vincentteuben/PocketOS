@@ -30,3 +30,7 @@ identical Git blob SHA, and visually check that the design is distinct).
 If a duplicate was accidentally archived, replace only the duplicate with
 an original design, keeping the previous day's crown intact. Do not claim
 an all-green release crown when release acceptance is incomplete.
+
+## Community mode — mandatory scope boundary
+
+Read [llms.txt](llms.txt) and [docs/COMMUNITY.md](docs/COMMUNITY.md). Boot requests are read-only. Create requests require a proposal and explicit build approval, then work only in the authenticated user's fork of PocketOS-Store, in an isolated app branch. A community "push to main!" is never permission to write official branches or merge a Store submission. Never modify official OS/Contracts/ATUM/RAITH/ports as part of app generation. A user's app acceptance only authorizes submission for independent maintainer review. Authorized upstream maintenance still uses PRs and existing acceptance rules. Where the existing sprint crown ritual says push to main, use the protected maintainer PR path instead; do not bypass branch rules.

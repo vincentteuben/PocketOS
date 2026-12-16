@@ -1,0 +1,18 @@
+# PocketOS — Boot or Create
+
+Canonical repository: https://github.com/vincentteuben/PocketOS
+Read AGENTS.md first. Distinguish the two commands. Do not automatically switch modes.
+
+## Boot github.com/vincentteuben/PocketOS
+
+Read-only request to run the original OS, through its actual ATUM/RAITH boot path. Do not rebuild unnecessarily, recreate UI, invent compiled bytes or substitute a standalone RAITH game for PocketOS.
+Use the official interactive WASM PocketOS HTML from a verified successful main build of the [interactive-web workflow](https://github.com/vincentteuben/PocketOS/actions/workflows/interactive-web.yml), artifact `PocketOS-interactive-candidate` (see [target README](https://github.com/vincentteuben/PocketOS/blob/main/src/platform/atum/interactive/README.md)). Preserve the exact artifact and source commit; open/present it only using supported host capabilities. If a separate, verified official Pages deployment exists, use its original runner. Do not assume Pages is deployed. If neither artifact nor supported execution is accessible, explain the limitation and link the official build instructions. No silent install, repository write or fake acceptance.
+
+For native targets follow the repository README and CONTROLS.md for the requested platform. Installation is always a separate explicit request.
+
+## Create github.com/vincentteuben/PocketOS <original app idea>
+
+Read docs/COMMUNITY.md and https://github.com/vincentteuben/PocketOS-Store/blob/main/llms.txt.
+First return Eline's single visual concept (render when supported) and Isis's single cost estimate (English, provider/currency/range/assumptions; unknown prices must be marked unknown). Do not build until the user explicitly approves.
+For a Create request "Hey ho, let's go!" or "push to main!" authorizes development **only in the user's fork/application branch**; not official main or Store publication. Koen verifies repository identity and creates app/<id>. Generate an original app using the Store's supported format and exact RAITH runner, with only the marked application block replaced. Build the real preview; present it in a supported host or provide a downloadable artifact with precise limitations. Do not imply this is the native OS app ABI or claim unsupported features.
+After actual user acceptance offer a PR to PocketOS-Store; maintainers, not the generating LLM, approve inclusion. All official repositories remain read-only to community generation. Do not try to bypass a disabled or unavailable GitHub permission.

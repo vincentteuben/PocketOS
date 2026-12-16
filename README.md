@@ -1,5 +1,9 @@
 # PocketOS 1.1.0
 
+**Community development:** [Boot or Create](llms.txt) · [Community workflow](docs/COMMUNITY.md) · [PocketOS Store](https://github.com/vincentteuben/PocketOS-Store)
+
+Create original apps with your own LLM in an isolated fork. Official core changes and Store contributions go through maintainer review; generation is funded by the user's own AI provider, not a fee from PocketOS.
+
 ## License — MIT
 
 PocketOS is free to use, modify, distribute and commercialize under the [MIT License](LICENSE), including in closed-source products. Retain the copyright and permission notices as required by MIT. Third-party components retain their own licenses.
