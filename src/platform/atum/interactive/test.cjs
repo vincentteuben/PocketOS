@@ -79,7 +79,7 @@ async function testAudioGesture(){
   createBuffer(c,n){return {getChannelData:()=>new Float32Array(n)};}
   createBufferSource(){return {connect(){},start(){++starts;}};}
  }
- const api=new Function('window','document',js+'\nreturn {audio,context:()=>ac,waveBytes};')({AudioContext:AudioDouble},{getElementById:node});
+ const api=new Function('window','document',js+'\nreturn {audio,context:()=>ac,waveBytes};')({AudioContext:AudioDouble},{getElementById:node,documentElement:{dataset:{publicBoot:'false'}}});
  const wav=api.waveBytes(new Int16Array([0,32767,-32768,123]),22050,2);
  const dv=new DataView(wav.buffer);assert.equal(Buffer.from(wav.slice(0,4)).toString(),'RIFF');assert.equal(dv.getUint16(22,true),2);assert.equal(dv.getUint32(24,true),22050);assert.equal(dv.getUint32(40,true),8);assert.equal(dv.getInt16(48,true),-32768);
  await node('sound').onclick();assert.equal(created,1);assert.equal(resumes,1);assert.ok(api.audio.ready());
