@@ -7,6 +7,7 @@
 - [Public README](../README.md) — what PocketOS is, Boot and Create, philosophy.
 - [Public auto-boot and deployment](PUBLIC_BOOT.md) — one-click browser entry, fallbacks and acceptance.
 - [LLM entry protocol](../llms.txt) — the authoritative Boot/Create commands.
+- [Portable Create handoff](create-handoff.txt) — restricted-chat source attachment fallback.
 - [Community workflow](COMMUNITY.md) — design, cost, forks, preview, story, submission and acceptance.
 - [Store Create UX](https://github.com/vincentteuben/PocketOS-Store/blob/main/CREATE.md) and [contribution guide](https://github.com/vincentteuben/PocketOS-Store/blob/main/CONTRIBUTING.md).
 - [Team and journal style](TEAM.md).

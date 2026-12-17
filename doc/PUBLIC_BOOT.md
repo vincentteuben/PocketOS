@@ -12,7 +12,7 @@ Canonical public URL: https://vincentteuben.github.io/PocketOS/
 
 ## Trust and qualification
 
-The interactive workflow compiles the pinned actual images, runs the existing Node and Chromium/WebKit acceptance, stages the exact same embedded bytes with public boot mode enabled, then cold-boot tests the staged site in Chromium and mobile-emulated WebKit. It checks launcher pixels and input, opt-in sound, reload, manual mode and recovery. No claims of physical iPad or third-party LLM qualification follow from emulation.
+The interactive workflow compiles the pinned actual images, runs the existing Node and Chromium/WebKit acceptance, stages the exact same embedded bytes with public boot mode enabled, then cold-boot tests the staged site in Chromium and mobile-emulated WebKit. It checks launcher pixels and input, opt-in sound, reload, manual mode and recovery. No claims of physical iPad or third-party LLM qualification follow from emulation. Cross-provider Boot and Create end-to-end sessions have their own acceptance matrix in the [PocketOS Store](https://github.com/vincentteuben/PocketOS-Store/blob/main/ACCEPTANCE.md).
 
 Only successful main push/manual runs can upload and deploy the public Pages artifact. PRs test but never deploy. The previous frozen Safari preview workflow is retired. The Pages source must be GitHub Actions. The deployment remains the last successful publication if a subsequent build fails. See `boot.json` for the source commit, workflow run and SHA-256 of index.html. Pages is static and needs no server or paid PocketOS subscription; provider limits still apply.
 

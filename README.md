@@ -49,13 +49,13 @@ Create github.com/vincentteuben/PocketOS Make an original puzzle game!
 ```
 
 1. **Eline** shows one graphical concept; **Isis** presents one transparent cost estimate for your AI provider, when the pricing is available.
-2. Say **Hey ho, let's go!** or **Push to main!** to authorize the build.
-3. **Koen** creates an app branch in your own Store fork. You receive a real preview and a fictional PocketOS office journal episode that continues the community story.
+2. Choose **Build!** (or say **Hey ho, let's go!**) or **Change concept**. Build requires explicit approval.
+3. **Koen** creates an app branch in your own Store fork. You receive **Play / Test game** for the real preview and a fictional PocketOS office journal episode that continues the community story.
 4. Try the application. When you accept it, you can submit the app and its episode to the [PocketOS Store](https://github.com/vincentteuben/PocketOS-Store) for independent maintainer review.
 
-No account, GitHub write access or supported runtime? The LLM should help with the appropriate fallback, not pretend that it built, published or ran your app.
+Some fresh chats cannot fetch a bare GitHub URL. If the LLM has not read the actual Store instructions, use the [copyable Create handoff](doc/create-handoff.txt) and, if needed, attach the [official Store source ZIP](https://github.com/vincentteuben/PocketOS-Store/archive/refs/heads/main.zip). No GitHub write permission is needed for a local preview; actual source and builder access are required. Never substitute a different framework or pretend that an app was built, published or run.
 
-The current Store supports the pinned RAITH web-preview format; native PocketOS packages and in-OS Store installation are a separate integration path and are not yet supplied by this catalogue. Read the [Create protocol](llms.txt), [community guide](doc/COMMUNITY.md), [Create UX](https://github.com/vincentteuben/PocketOS-Store/blob/main/CREATE.md) and [Store contribution guide](https://github.com/vincentteuben/PocketOS-Store/blob/main/CONTRIBUTING.md).
+The Store's pinned RAITH web-preview format targets direct play from RAM with no prior runtime installation (use the current Store builder); native PocketOS packages and in-OS Store installation are a separate integration path and are not yet supplied by this catalogue. Read the [Create protocol](llms.txt), [community guide](doc/COMMUNITY.md), [Create UX](https://github.com/vincentteuben/PocketOS-Store/blob/main/CREATE.md) and [Store contribution guide](https://github.com/vincentteuben/PocketOS-Store/blob/main/CONTRIBUTING.md) and [cross-LLM acceptance](https://github.com/vincentteuben/PocketOS-Store/blob/main/ACCEPTANCE.md).
 
 ## The PocketOS philosophy
 

@@ -13,7 +13,7 @@ const requests=[];
 const server=http.createServer((req,res)=>{
  requests.push(req.url);
  const file=new URL(req.url,'http://localhost').pathname==='/PocketOS/'?'index.html':new URL(req.url,'http://localhost').pathname.replace(/^\/PocketOS\//,'');
- if(!['index.html','protocol.html','llms.txt','boot.json','crown.svg','LICENSE'].includes(file)){res.writeHead(404).end();return;}
+ if(!['index.html','protocol.html','llms.txt','boot.json','crown.svg','LICENSE','create-handoff.txt'].includes(file)){res.writeHead(404).end();return;}
  res.setHeader('Content-Type',file.endsWith('.html')?'text/html':file.endsWith('.svg')?'image/svg+xml':'text/plain');
  res.end(fs.readFileSync(path.join(site,file)));
 });
@@ -47,6 +47,21 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>!!app),false);
   await page.locator('#start').click();await waitApp('LAUNCHER');
   assert.deepEqual(errors,[]);
+  // A restricted assistant may need a source attachment instead of fetching the repo.
+  const protocol=await browser.newPage(options);
+  await protocol.goto(url+'protocol.html');
+  const prompt=fs.readFileSync(path.join(site,'create-handoff.txt'),'utf8');
+  assert.equal(await protocol.locator('#handoff').inputValue(),prompt);
+  assert.match(prompt,/STOP before generating code/);
+  assert.match(prompt,/official tools\/store\.py preview/);
+  assert.equal(await protocol.locator('#storeZip').getAttribute('href'),'https://github.com/vincentteuben/PocketOS-Store/archive/refs/heads/main.zip');
+  assert.equal(await protocol.locator('#download').getAttribute('href'),'create-handoff.txt');
+  assert.equal(await (await protocol.request.get(url+'create-handoff.txt')).text(),prompt);
+  // Exercise the non-clipboard fallback deterministically (also works on iPad).
+  await protocol.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(Error('unsupported'))},configurable:true}));
+  await protocol.locator('#copy').click();
+  await protocol.waitForFunction(()=>document.querySelector('#copyStatus').textContent.includes('manually'));
+  await protocol.close();
   const retry=await browser.newPage(options);
   await retry.addInitScript(()=>{const original=WebAssembly.Module;let once=true;WebAssembly.Module=new Proxy(original,{construct(target,args){if(once){once=false;throw Error('test cold-boot failure');}return Reflect.construct(target,args);}});});
   await retry.goto(url);

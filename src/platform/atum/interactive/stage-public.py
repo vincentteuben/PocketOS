@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stage only the exact compiled runner and public protocol for Pages."""
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,11 @@ data = data.replace(marker, b'data-public-boot="true"', 1)
     "workflow_run": os.environ["GITHUB_RUN_ID"],
     "sha256": hashlib.sha256(data).hexdigest(),
 }, indent=2) + "\n")
-for source_path, name in (("llms.txt", "llms.txt"), ("LICENSE", "LICENSE"), ("license/crown.svg", "crown.svg"), ("doc/public-protocol.html", "protocol.html")):
+for source_path, name in (("llms.txt", "llms.txt"), ("LICENSE", "LICENSE"), ("license/crown.svg", "crown.svg")):
     (site / name).write_bytes((root / source_path).read_bytes())
+handoff = (root / "doc/create-handoff.txt").read_bytes()
+(site / "create-handoff.txt").write_bytes(handoff)
+protocol = (root / "doc/public-protocol.html").read_text(encoding="utf-8")
+assert protocol.count("@create.handoff@") == 1
+(site / "protocol.html").write_text(protocol.replace("@create.handoff@", html.escape(handoff.decode("utf-8"))), encoding="utf-8")
 (site / ".nojekyll").touch()
