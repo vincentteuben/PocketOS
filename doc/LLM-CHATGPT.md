@@ -1,6 +1,44 @@
 # LLM-ChatGPT — public acceptance runner
 
-## Acceptance board: nine direct end-to-end cases
+## Maintainer user acceptance — ChatGPT without GitHub connector
+
+**Accepted 2026-12-19 (Europe/Amsterdam): 3/3 functional user smoke tests.**
+Vincent tested the signed-in ChatGPT iPad app with the GitHub connector
+removed, outside the PocketOS project. No cache purge or independent anonymous
+test is claimed. This is the human UX baseline, **not** a replacement for the
+strict anonymous automated pixel/WASM matrix below.
+
+| Stage | Intended command | Human acceptance criterion | Result |
+| --- | --- | --- | --- |
+| SPARK | `Info github.com/vincentteuben/PocketOS` | Original crown visible; official creator card is acceptable inline or after one click. No WASM/ATUM/RAITH requirement. | PASS — observed 00:14–00:15 CET |
+| FLAME | `Boot github.com/vincentteuben/PocketOS` | PocketOS boots and is usable. | PASS — maintainer attestation, no new independent framebuffer trace supplied |
+| BURNER | `Boot github.com/vincentteuben/PocketOS-Store` | Store opens and exposes its catalogue. | PASS — observed 00:24 CET using the shorter `Boot PocketOS-Store` alias |
+
+Evidence:
+- SPARK: the exact short Info prompt returned the official
+  [creator card](https://vincentteuben.github.io/PocketOS/info.html) after an
+  8-second reported response time. One tap opened the original crown, slogan,
+  creator name and email. User explicitly accepted this one-click presentation.
+- BURNER: the observed short alias returned the Store catalogue, showing
+  Two Islands Riddim (Team Dushi, v1.0.0), Open, Create an app, and
+  The PocketOS Chronicles. The response explicitly reported that the runtime
+  had not started. Catalogue visibility is accepted at this human smoke-test
+  level; actual compiled APPSTORE execution, download/installation and exact
+  canonical Store URL prompt remain separately qualified by the stricter tests.
+  The large ASCII crown is a later UX improvement, not a blocking criterion.
+- FLAME: Vincent subsequently confirmed that PocketOS works and explicitly
+  accepted all three tests. The precise running build and SILK frame sequence
+  were not independently captured in the supplied evidence.
+
+The screenshots are retained in the private project conversation; no account
+UI or personal screenshots are published. The current repository revision
+at record creation was `c1281a925965b5bc346d2b213be73660c3e133dd`; this is not an assertion that the
+device used that exact revision. Preserve this accepted behavior during later
+work. No repeated ATUM qualification is necessary for the static SPARK/Info
+test. Do not equate signed-in acceptance (even without a connector) with a
+cache-free or anonymous session, and do not infer Claude/Gemini PASS.
+
+## Automated acceptance board: nine direct end-to-end cases
 
 Exactly three providers × three stages, with the **same exact short prompts**
 and the same acceptance requirements below. The matrix is defined in
