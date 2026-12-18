@@ -24,6 +24,7 @@
 
 #if POCKET_OS_APP_RIDDIM
 #include "apps/riddim/song.h"
+#include "apps/riddim/synth_v1.h"
 #endif
 
 #if POCKET_OS_APP_SPECTACLE

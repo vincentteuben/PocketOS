@@ -45,6 +45,27 @@ static bool riddim_ensure_key_buffers(){
 static int16_t riddim_key_pcm[2][6400];
 static bool riddim_ensure_key_buffers(){return true;}
 #endif
+// SYNTH V1: app-local instrument editor with one-shot audition. Parameters
+// live in memory only; the bank/song file formats are unchanged.
+static bool riddim_synth_v1=false;
+static riddim::SynthV1 riddim_sv;
+static int riddim_sv_knob=-1,riddim_sv_start_y=0,riddim_sv_start_value=0;
+static constexpr size_t riddim_sv_frames=riddim::SynthV1::rate*2;
+#ifdef SPECTACLE_TAB5
+static int16_t* riddim_sv_pcm[2]={nullptr,nullptr};
+static bool riddim_ensure_sv_buffers(){
+    if(riddim_sv_pcm[0]&&riddim_sv_pcm[1])return true;
+    for(unsigned i=0;i<2;++i){
+        if(!riddim_sv_pcm[i])riddim_sv_pcm[i]=static_cast<int16_t*>(
+            heap_caps_malloc(riddim_sv_frames*sizeof(int16_t),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    }
+    return riddim_sv_pcm[0]&&riddim_sv_pcm[1];
+}
+#else
+static int16_t riddim_sv_pcm[2][riddim_sv_frames];
+static bool riddim_ensure_sv_buffers(){return true;}
+#endif
+static unsigned riddim_sv_buffer=0;
 static bool riddim_song_playing=false;
 static riddim::Song riddim_song;
 // One immutable arrangement buffer while playing; edits require STOP.
@@ -181,14 +202,14 @@ static void riddim_edited(PocketOSAppContext& c,const char* idle_status){
 }
 static void riddim_exit(PocketOSAppContext& c){
     if(riddim_looping)c.stop_pcm_loop();
-    riddim_knob_track=-1;riddim_knob_column=-1;
+    riddim_knob_track=-1;riddim_knob_column=-1;riddim_sv_knob=-1;
     riddim_looping=false;riddim_song_playing=false;riddim_status="EDIT PADS / PREVIEW ONE BAR";
 }
 #if defined(POCKETOS_NATIVE_TOUCH_UI)
 // Android can destroy/recreate its surface without a normal app exit.
 static void riddim_reset_transport(){
     riddim_looping=false;riddim_song_playing=false;
-    riddim_knob_track=-1;riddim_knob_column=-1;
+    riddim_knob_track=-1;riddim_knob_column=-1;riddim_sv_knob=-1;
     riddim_status="EDIT PADS / PREVIEW ONE BAR";
 }
 #endif
@@ -354,6 +375,221 @@ static void riddim_piano_roll(PocketOSAppContext& c){
     }
     c.text(12,int(c.height())-38,riddim_font,riddim_dim(c),riddim_status);
 }
+// SYNTH V1 editor: oscillator, resonant low-pass filter and ADSR envelope.
+// Layout scales with the app surface; knobs fall back to compact buttons.
+static int riddim_sv_tab_x(PocketOSAppContext& c){
+    return c.width()>=680?684:c.width()>=600?572:c.width()>=480?460:348;
+}
+static bool riddim_sv_tab_visible(PocketOSAppContext& c){return riddim_sv_tab_x(c)+100<=int(c.width())-8;}
+struct RiddimSynthLayout{
+    int x=12,w,head_y=110,osc_y=150,osc_h,filt_y,filt_h,env_y,env_h,inner_x,inner_w;
+    explicit RiddimSynthLayout(PocketOSAppContext& c):w(int(c.width())-24){
+        const int avail=int(c.height())-30-osc_y;
+        osc_h=avail*24/100;filt_h=avail*34/100;env_h=avail-osc_h-filt_h-12;
+        filt_y=osc_y+osc_h+6;env_y=filt_y+filt_h+6;
+        inner_x=x+(w>=520?112:8);inner_w=x+w-8-inner_x;
+    }
+    bool valid()const{return w>=240&&osc_h>=30&&filt_h>=40&&env_h>=40;}
+    int top(int y)const{return y+(w>=520?6:20);}
+    int osc_w()const{return inner_w/5;}
+    int knob_w()const{return inner_w/4;}
+    int graph_w()const{return inner_w*3/10;}
+    int env_knob_w()const{return (inner_w-graph_w()-8)/4;}
+    // Knobs: 0 cutoff, 1 resonance, 2 attack, 3 decay, 4 sustain, 5 release.
+    void knob(int i,int& kx,int& ky,int& kw,int& kh)const{
+        if(i<2){kx=inner_x+i*knob_w();ky=top(filt_y);kw=knob_w()-6;kh=filt_y+filt_h-6-ky;return;}
+        kx=inner_x+graph_w()+8+(i-2)*env_knob_w();ky=top(env_y);kw=env_knob_w()-6;kh=env_y+env_h-6-ky;
+    }
+    int audition_x()const{return x+w-132;}
+};
+static uint8_t* riddim_sv_value(int i){
+    auto& p=riddim_sv.params;
+    uint8_t* values[]={&p.cutoff,&p.resonance,&p.attack,&p.decay,&p.sustain,&p.release};
+    return i>=0&&i<6?values[i]:nullptr;
+}
+static const char* const riddim_sv_knob_names[]={"CUTOFF","RESONANCE","ATTACK","DECAY","SUSTAIN","RELEASE"};
+static const char* const riddim_sv_wave_names[]={"SINE","TRI","SAW","SQUARE","NOISE"};
+static float riddim_sv_wave_shape(unsigned wave,float t,unsigned i){
+    switch(wave){
+    case 0:return sinf(6.28318531f*t);
+    case 1:return 1-4*fabsf(t-0.5f);
+    case 3:return t<0.5f?1.0f:-1.0f;
+    case 4:{uint32_t h=(i+1)*2654435761u;h^=h>>13;return float(h%2001)/1000.0f-1.0f;}
+    default:return t<0.92f?2*t/0.92f-1:1-2*(t-0.92f)/0.08f;
+    }
+}
+// Sketch-style knob: dial on top, name and value centered underneath.
+static void riddim_sv_dial(PocketOSAppContext& c,int x,int y,int w,int h,const char* name,int value,uint16_t color){
+    const int th=c.text_height(riddim_font);
+    int r=(h-2*th-12)/2;
+    if(r>30)r=30;
+    if(r>w/2-6)r=w/2-6;
+    char label[32];snprintf(label,sizeof label,"%s %d%%",name,value);
+    if(r<9){riddim_button(c,x,y,w,h,label);return;}
+    c.fill_rect(x,y,w,h,7,c.rgb565(29,37,44));
+    const int cx=x+w/2,cy=y+4+r;
+    c.fill_circle(cx,cy,r,c.rgb565(57,68,78));
+    c.fill_circle(cx,cy,r-4,c.rgb565(22,28,34));
+    const int steps=value*24/100;
+    for(int i=0;i<=24;++i){
+        const float a=(135.0f+270.0f*i/24)*0.01745329252f;
+        const float ca=cosf(a),sa=sinf(a);
+        c.line(cx+int(ca*(r-3)),cy+int(sa*(r-3)),cx+int(ca*r),cy+int(sa*r),i<=steps?color:c.rgb565(82,93,104));
+    }
+    const float a=(135.0f+270.0f*value/100)*0.01745329252f;
+    const int px=cx+int(cosf(a)*(r-8)),py=cy+int(sinf(a)*(r-8));
+    c.line(cx,cy,px,py,0xFFFF);
+    c.fill_circle(px,py,2,0xFFFF);
+    char number[12];snprintf(number,sizeof number,"%d%%",value);
+    riddim_label(c,x,cy+r+4,w,th+2,name,riddim_dim(c));
+    riddim_label(c,x,cy+r+6+th,w,th+2,number,riddim_ink(c));
+}
+static void riddim_sv_panel(PocketOSAppContext& c,const RiddimSynthLayout& l,int y,int h,const char* name){
+    c.fill_rect(l.x,y,l.w,h,7,c.rgb565(28,35,43));
+    c.text(l.x+10,y+6,riddim_font,riddim_dim(c),name);
+}
+static void riddim_synth_view(PocketOSAppContext& c){
+    const RiddimSynthLayout l(c);
+    if(!l.valid()){c.text(12,116,riddim_font,riddim_dim(c),"SYNTH V1 NEEDS A LARGER SCREEN");return;}
+    const auto accent=c.theme_color(ACC1);
+    const auto& p=riddim_sv.params;
+    c.text(l.x,l.head_y+12,PocketOSTextSize::Small,riddim_ink(c),"SYNTH V1");
+    riddim_transport(c,l.audition_x()+18,l.head_y+18,32,false,accent);
+    riddim_label(c,l.audition_x()+38,l.head_y,94,36,"AUDITION",riddim_ink(c));
+    // Oscillator: five drawn wave icons, the active one filled with accent.
+    riddim_sv_panel(c,l,l.osc_y,l.osc_h,"OSCILLATOR");
+    const int oy=l.top(l.osc_y),oh=l.osc_y+l.osc_h-6-oy,ow=l.osc_w();
+    const int th=c.text_height(riddim_font);
+    for(unsigned w=0;w<5;++w){
+        const int bx=l.inner_x+int(w)*ow;
+        const bool on=p.wave==w;
+        c.fill_rect(bx,oy,ow-6,oh,6,on?accent:c.rgb565(40,49,58));
+        const int ix=bx+10,iw=ow-26,icon_h=oh-th-12,iy=oy+4;
+        if(iw>8&&icon_h>8){
+            constexpr unsigned n=48;
+            int px=ix,py=iy+icon_h/2;
+            for(unsigned i=0;i<=n;++i){
+                const float t=float(i)/n;
+                const float v=riddim_sv_wave_shape(w,w==4?t:fmodf(t*2,1.0f),i);
+                const int qx=ix+int(t*iw),qy=iy+icon_h/2-int(v*(icon_h/2-2));
+                if(i)c.line(px,py,qx,qy,on?0xFFFF:riddim_ink(c));
+                px=qx;py=qy;
+            }
+        }
+        riddim_label(c,bx,oy+oh-th-6,ow-6,th+4,riddim_sv_wave_names[w],on?0xFFFF:riddim_ink(c));
+    }
+    // Filter: cutoff and resonance knobs plus the low-pass response curve.
+    const auto filter_color=c.rgb565(242,192,52),env_color=c.rgb565(58,205,110);
+    riddim_sv_panel(c,l,l.filt_y,l.filt_h,"FILTER");
+    for(int i=0;i<2;++i){
+        int kx,ky,kw,kh;l.knob(i,kx,ky,kw,kh);
+        riddim_sv_dial(c,kx,ky,kw,kh,riddim_sv_knob_names[i],*riddim_sv_value(i),filter_color);
+    }
+    {
+        const int gx=l.inner_x+2*l.knob_w()+4,gy=l.top(l.filt_y)+2;
+        const int gw=l.inner_x+l.inner_w-gx,gh=l.filt_y+l.filt_h-10-gy;
+        if(gw>40&&gh>20){
+            c.fill_rect(gx,gy,gw,gh,4,c.rgb565(22,28,34));
+            const auto axis=c.rgb565(82,93,104);
+            c.line(gx+4,gy+gh-4,gx+gw-4,gy+gh-4,axis);
+            c.line(gx+4,gy+4,gx+4,gy+gh-4,axis);
+            // 30 Hz .. 8 kHz on a log axis, -30 dB .. +24 dB.
+            int px=0,py=0;
+            for(int i=0;i<=gw-8;i+=2){
+                const float hz=30.0f*powf(8000.0f/30.0f,float(i)/float(gw-8));
+                const float g=riddim::SynthV1Params::lowpass_gain(p.cutoff,p.resonance,hz);
+                float db=20.0f*log10f(g>1e-4f?g:1e-4f);
+                db=db<-30?-30:db>24?24:db;
+                const int qx=gx+4+i,qy=gy+4+int((24-db)*float(gh-8)/54.0f);
+                if(i)c.line(px,py,qx,qy,filter_color);
+                px=qx;py=qy;
+            }
+        }
+    }
+    // Envelope: ADSR shape on the left, four knobs on the right.
+    riddim_sv_panel(c,l,l.env_y,l.env_h,"ENVELOPE");
+    for(int i=2;i<6;++i){
+        int kx,ky,kw,kh;l.knob(i,kx,ky,kw,kh);
+        riddim_sv_dial(c,kx,ky,kw,kh,riddim_sv_knob_names[i],*riddim_sv_value(i),env_color);
+    }
+    {
+        const int gx=l.inner_x,gy=l.top(l.env_y)+2,gw=l.graph_w(),gh=l.env_y+l.env_h-10-gy-th;
+        if(gw>40&&gh>20){
+            c.fill_rect(gx,gy,gw,gh,4,c.rgb565(22,28,34));
+            const float a=riddim::SynthV1Params::seconds(p.attack),d=riddim::SynthV1Params::seconds(p.decay);
+            const float r=riddim::SynthV1Params::seconds(p.release),hold=0.25f*(a+d+r)+0.05f;
+            const float total=a+d+hold+r,s=p.sustain/100.0f;
+            const float t[]={0,a,a+d,a+d+hold,total},v[]={0,1,s,s,0};
+            const char* names[]={"A","D","S","R"};
+            const int x0=gx+6,w0=gw-12,y0=gy+gh-4,h0=gh-10;
+            for(int i=0;i<4;++i){
+                const int ax=x0+int(t[i]/total*w0),ay=y0-int(v[i]*h0);
+                const int bx=x0+int(t[i+1]/total*w0),by=y0-int(v[i+1]*h0);
+                c.line(ax,ay,bx,by,env_color);
+                if(i)for(int yy=ay;yy<y0;yy+=6)c.line(ax,yy,ax,yy+2<y0?yy+2:y0,c.rgb565(82,93,104));
+                riddim_label(c,ax,gy+gh,bx-ax>16?bx-ax:16,th+2,names[i],riddim_dim(c));
+            }
+        }
+    }
+    c.text(12,int(c.height())-24,riddim_font,riddim_dim(c),riddim_status);
+}
+static bool riddim_sv_audition(PocketOSAppContext& c){
+    if(riddim_looping){riddim_status="STOP LOOP TO AUDITION SYNTH";return false;}
+    if(!riddim_ensure_sv_buffers()){riddim_status="SYNTH AUDIO MEMORY UNAVAILABLE";return false;}
+    const unsigned next=1-riddim_sv_buffer;
+    int16_t* out=riddim_sv_pcm[next];
+    // A short four-note figure: C3, G3, A#3, then a held C4 and its release.
+    static constexpr uint8_t notes[]={48,55,58,60};
+    constexpr size_t step=riddim::SynthV1::rate/4,gate=step*3/4;
+    riddim_sv.reset();
+    size_t at=0;
+    for(unsigned i=0;i<4;++i){
+        riddim_sv.noteOn(notes[i],110);
+        const size_t hold=i==3?2*step:gate;
+        riddim_sv.render(out+at,hold);at+=hold;
+        riddim_sv.noteOff(notes[i]);
+        if(i<3){riddim_sv.render(out+at,step-gate);at+=step-gate;}
+    }
+    riddim_sv.render(out+at,riddim_sv_frames-at);
+    riddim_sv.reset();
+    // Long releases are cut at the clip end: fade out instead of clicking.
+    constexpr size_t fade=480;
+    for(size_t i=0;i<fade;++i){
+        auto& v=out[riddim_sv_frames-fade+i];
+        v=static_cast<int16_t>(int32_t(v)*int32_t(fade-i)/int32_t(fade));
+    }
+    if(!c.play_pcm(out,riddim_sv_frames,riddim::SynthV1::rate,1)){riddim_status="AUDIO UNAVAILABLE OR MUTED";return false;}
+    riddim_sv_buffer=next;riddim_status="SYNTH V1 AUDITION";return true;
+}
+static bool riddim_sv_event(PocketOSAppContext& c,const PocketOSEvent& e,bool tap,bool drag,bool drag_start){
+    const RiddimSynthLayout l(c);
+    if(!l.valid())return false;
+    if(drag&&riddim_sv_knob>=0){
+        auto* value=riddim_sv_value(riddim_sv_knob);
+        const int next=riddim_clamp(riddim_sv_start_value+(riddim_sv_start_y-e.y),0,100);
+        if(*value!=next){*value=static_cast<uint8_t>(next);riddim_status="SYNTH V1 EDIT / AUDITION TO HEAR";c.invalidate();}
+        return true;
+    }
+    if(!tap&&!drag_start)return false;
+    for(int i=0;i<6;++i){
+        int kx,ky,kw,kh;l.knob(i,kx,ky,kw,kh);
+        if(e.x<kx||e.x>=kx+kw||e.y<ky||e.y>=ky+kh)continue;
+        auto* value=riddim_sv_value(i);
+        if(drag_start){riddim_sv_knob=i;riddim_sv_start_y=e.y;riddim_sv_start_value=*value;return true;}
+        *value=static_cast<uint8_t>(*value>=100?0:(*value/10+1)*10>100?100:(*value/10+1)*10);
+        riddim_status="SYNTH V1 EDIT / AUDITION TO HEAR";c.invalidate();return true;
+    }
+    if(!tap)return false;
+    if(e.y>=l.head_y&&e.y<l.head_y+36&&e.x>=l.audition_x()&&e.x<l.x+l.w){
+        riddim_sv_audition(c);c.invalidate();return true;
+    }
+    const int oy=l.top(l.osc_y),oh=l.osc_y+l.osc_h-6-oy,ow=l.osc_w();
+    if(ow>0&&e.y>=oy&&e.y<oy+oh&&e.x>=l.inner_x&&e.x<l.inner_x+5*ow){
+        riddim_sv.params.wave=static_cast<uint8_t>((e.x-l.inner_x)/ow);
+        riddim_status="SYNTH V1 OSCILLATOR / AUDITION TO HEAR";c.invalidate();return true;
+    }
+    return false;
+}
 static void riddim_update(PocketOSAppContext& c){
     const int playhead=riddim_playhead(c);
     if(playhead>=0)c.invalidate();
@@ -384,6 +620,8 @@ static void riddim_update(PocketOSAppContext& c){
     if(c.width()>=480)riddim_button(c,348,72,100,32,riddim_instruments?"PATTERN":"SYNTH",false,riddim_instruments);
     if(c.width()>=600)riddim_button(c,460,72,100,32,riddim_song_view?"PATTERN":"SONG",false,riddim_song_view);
     if(c.width()>=680)riddim_button(c,572,72,100,32,riddim_keys?"PATTERN":"KEYS",false,riddim_keys);
+    if(riddim_sv_tab_visible(c))riddim_button(c,riddim_sv_tab_x(c),72,100,32,riddim_synth_v1?"PATTERN":"SYNTH V1",false,riddim_synth_v1);
+    if(riddim_synth_v1){riddim_synth_view(c);return;}
     if(riddim_keys){if(riddim_roll)riddim_piano_roll(c);else riddim_keyboard(c);return;}
     if(riddim_song_view){
         riddim_transport(c,32,134,36,riddim_song_playing,c.theme_color(ACC1));
@@ -456,7 +694,8 @@ static bool riddim_event(PocketOSAppContext& c,const PocketOSEvent& e){
     if(drag_end&&riddim_knob_track>=0){
         riddim_knob_track=-1;riddim_knob_column=-1;return true;
     }
-    if(!tap && !(riddim_mixer && drag) && !(riddim_instruments&&(drag||drag_start))) return false;
+    if(drag_end&&riddim_sv_knob>=0){riddim_sv_knob=-1;return true;}
+    if(!tap && !(riddim_mixer && drag) && !(riddim_instruments&&(drag||drag_start)) && !(riddim_synth_v1&&(drag||drag_start))) return false;
     const int cell=riddim_cell(c), row=riddim_row(c);
     if(cell<10 || row<12) return false;
     if(tap && c.width()>=480 && e.y>=8 && e.y<72 && e.x>=300 && e.x<364){
@@ -469,7 +708,7 @@ static bool riddim_event(PocketOSAppContext& c,const PocketOSEvent& e){
     }
     if(tap && e.y>=34 && e.y<70){
         if(e.x>=riddim_tab_x(c) && e.x<riddim_tab_x(c)+96){
-            riddim_mixer=!riddim_mixer;riddim_instruments=false;riddim_song_view=false;riddim_keys=false;c.invalidate();return true;
+            riddim_mixer=!riddim_mixer;riddim_instruments=false;riddim_song_view=false;riddim_keys=false;riddim_synth_v1=false;c.invalidate();return true;
         }
         if(e.x>=12 && e.x<108){
             if(riddim_submit(c,false))riddim_status="ONE BAR SUBMITTED";
@@ -483,14 +722,18 @@ static bool riddim_event(PocketOSAppContext& c,const PocketOSEvent& e){
         c.invalidate();return true;
     }
     if(tap && e.y>=72 && e.y<104){
+        if(riddim_sv_tab_visible(c)&&e.x>=riddim_sv_tab_x(c)&&e.x<riddim_sv_tab_x(c)+100){
+            riddim_synth_v1=!riddim_synth_v1;riddim_mixer=false;riddim_instruments=false;riddim_song_view=false;riddim_keys=false;
+            c.invalidate();return true;
+        }
         if(c.width()>=680&&e.x>=572&&e.x<672){
-            riddim_keys=!riddim_keys;riddim_roll=false;riddim_mixer=false;riddim_instruments=false;riddim_song_view=false;c.invalidate();return true;
+            riddim_keys=!riddim_keys;riddim_roll=false;riddim_mixer=false;riddim_instruments=false;riddim_song_view=false;riddim_synth_v1=false;c.invalidate();return true;
         }
         if(c.width()>=600 && e.x>=460 && e.x<560){
-            riddim_song_view=!riddim_song_view;riddim_mixer=false;riddim_instruments=false;riddim_keys=false;c.invalidate();return true;
+            riddim_song_view=!riddim_song_view;riddim_mixer=false;riddim_instruments=false;riddim_keys=false;riddim_synth_v1=false;c.invalidate();return true;
         }
         if(c.width()>=480 && e.x>=348 && e.x<448){
-            riddim_instruments=!riddim_instruments;riddim_mixer=false;riddim_song_view=false;riddim_keys=false;c.invalidate();return true;
+            riddim_instruments=!riddim_instruments;riddim_mixer=false;riddim_song_view=false;riddim_keys=false;riddim_synth_v1=false;c.invalidate();return true;
         }
         if(e.x>=12 && e.x<56){
             riddim_bank.selected=(riddim_bank.selected+15)%16;
@@ -506,6 +749,7 @@ static bool riddim_event(PocketOSAppContext& c,const PocketOSEvent& e){
         }else return false;
         c.invalidate();return true;
     }
+    if(riddim_synth_v1)return riddim_sv_event(c,e,tap,drag,drag_start);
     if(riddim_keys){
         if(!tap)return false;
         if(riddim_roll){
