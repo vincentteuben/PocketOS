@@ -13,6 +13,7 @@
 - [Community workflow](COMMUNITY.md) — design, cost, forks, preview, story, submission and acceptance.
 - [Store Create UX](https://github.com/vincentteuben/PocketOS-Store/blob/main/CREATE.md) and [contribution guide](https://github.com/vincentteuben/PocketOS-Store/blob/main/CONTRIBUTING.md).
 - [Team and journal style](TEAM.md).
+- [Team Dushi upstream feature collaboration](DUSHI_COLLABORATION.md).
 
 ## Develop and test
 
