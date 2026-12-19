@@ -41,3 +41,6 @@ make -j"$JOBS" -f tests/fast/Makefile CXX="$CXX" \
     SOURCES="$POCKETOS_ALL_SOURCES $POCKETOS_APP_SOURCES tests/foundation/unit.cpp"
 build/fast/unit
 build/fast/time_display
+build/fast/clock_outlines
+build/fast/pocketgui_components
+build/fast/pocketgui_riddim_workspace

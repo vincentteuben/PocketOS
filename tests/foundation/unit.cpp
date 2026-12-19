@@ -1,5 +1,6 @@
 // First recovery batch from PocketOS V1.1 RC1; assertions retained.
 #include "test.h"
+#include "../graphics_fixture.h"
 #include "../silk_input_cases.h"
 #include "apps/list_state.h"
 #include "apps/ipc_state.h"
@@ -24,8 +25,263 @@
 
 TEST(CoreRegistry_ValueAndCapacity){using namespace pocketos;FixedRegistry<2> r;EXPECT_TRUE(r.set("/a",PocketOSValue::integer(7),1));EXPECT_TRUE(r.set("/b",PocketOSValue::boolean(true),2));EXPECT_FALSE(r.set("/c",PocketOSValue::real(3),3));EXPECT_EQ(r.get_int("/a"),7);EXPECT_TRUE(r.get_bool("/b"));EXPECT_EQ(r.size(),2u);EXPECT_STREQ(r.nth(0)->path,"/a");EXPECT_TRUE(registry_hash("abc")!=0);EXPECT_TRUE(value_equal(PocketOSValue::integer(1),PocketOSValue::integer(1)));EXPECT_FALSE(value_equal(PocketOSValue::integer(1),PocketOSValue::integer(2)));}
 
-TEST(Graphics_PixelsLinesShapes){using namespace pocketos;uint16_t fb[32*32]={};Graphics g;g.attach(fb,32*32,32,32);EXPECT_TRUE(g.ready());g.begin_frame();g.pixel(1,1,0x1234);EXPECT_EQ(fb[33],0x1234);g.line(0,0,3,0,0xFFFF);for(int x=0;x<4;++x)EXPECT_EQ(fb[x],0xFFFF);g.rect(5,5,4,4,0x001F);EXPECT_EQ(fb[5*32+5],0x001F);EXPECT_EQ(fb[8*32+8],0x001F);g.fill_rect(10,10,3,2,0xF800);EXPECT_EQ(fb[10*32+10],0xF800);EXPECT_EQ(fb[11*32+12],0xF800);g.circle(16,16,4,0x07E0);EXPECT_EQ(fb[16*32+20],0x07E0);g.fill_circle(24,24,2,0xFFE0);EXPECT_EQ(fb[24*32+24],0xFFE0);g.triangle(1,20,5,20,3,16,0xAAAA);EXPECT_EQ(fb[20*32+1],0xAAAA);g.fill_triangle(8,20,12,20,10,16,0xBBBB);EXPECT_EQ(fb[19*32+10],0xBBBB);EXPECT_TRUE(g.damage().valid);}
-TEST(Graphics_RGB565Image){using namespace pocketos;uint16_t fb[16]={};Graphics g;g.attach(fb,16,4,4);const uint16_t pixels[]={0xF800,0x07E0,0x001F,0xFFFF};const PocketOSSurface surface{PocketOSSurfaceFormat::RGB565,2,2,sizeof(pixels),pixels};const PocketOSImage image{PocketOSImageType::RGB565,&surface};g.image(image,1,1,1,0);EXPECT_EQ(fb[5],0xF800);EXPECT_EQ(fb[6],0x07E0);EXPECT_EQ(fb[9],0x001F);EXPECT_EQ(fb[10],0xFFFF);}
+namespace {
+constexpr uint16_t BLACK=0x0000, WHITE=0xFFFF, RED=0xF800,
+                   GREEN=0x07E0, BLUE=0x001F;
+
+// A fresh, tightly packed framebuffer with guard words on both sides. A full
+// matrix (including untouched pixels) is the independent expected result.
+template<int W, int H>
+struct PrimitiveFrame {
+    uint16_t storage[W*H+2]{};
+    pocketos::Graphics graphics;
+    PrimitiveFrame() {
+        storage[0]=0xA55A;
+        storage[W*H+1]=0x5AA5;
+        graphics.attach(storage+1,W*H,W,H);
+        EXPECT_TRUE(graphics.ready());
+        graphics.begin_frame();
+    }
+    void expect(const uint16_t (&expected)[W*H]) {
+        EXPECT_TRUE(graphics_test::matches_rgb565(storage+1,W*H,W,H,W,expected));
+        EXPECT_EQ(storage[0],0xA55A);
+        EXPECT_EQ(storage[W*H+1],0x5AA5);
+    }
+    void reset() { graphics.clear(BLACK); graphics.begin_frame(); }
+};
+}
+
+TEST(Graphics_PixelAndLinesPreserveUntouchedPixels) {
+    PrimitiveFrame<4,4> f;
+    auto& g=f.graphics;
+    constexpr uint16_t INK=0x1234;
+    const uint16_t pixel_expected[]={
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, INK,   BLACK, BLACK,
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, BLACK
+    };
+    g.pixel(1,1,INK);
+    f.expect(pixel_expected);
+    f.reset();
+    const uint16_t horizontal_expected[]={
+        WHITE, WHITE, WHITE, WHITE,
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, BLACK
+    };
+    g.line(0,0,3,0,WHITE);
+    f.expect(horizontal_expected);
+    f.reset();
+    const uint16_t vertical_clipped_expected[]={
+        BLACK, BLACK, BLACK, GREEN,
+        BLACK, BLACK, BLACK, GREEN,
+        BLACK, BLACK, BLACK, GREEN,
+        BLACK, BLACK, BLACK, BLACK
+    };
+    g.line(3,-1,3,2,GREEN);
+    f.expect(vertical_clipped_expected);
+    f.reset();
+    const uint16_t diagonal_expected[]={
+        BLACK, BLACK, BLACK, RED,
+        BLACK, BLACK, RED,   BLACK,
+        BLACK, RED,   BLACK, BLACK,
+        RED,   BLACK, BLACK, BLACK
+    };
+    g.line(0,3,3,0,RED);
+    f.expect(diagonal_expected);
+    EXPECT_TRUE(g.damage().valid);
+}
+
+TEST(Graphics_OutlineRectanglePreservesInteriorAndExterior) {
+    PrimitiveFrame<4,4> f;
+    const uint16_t expected[]={
+        BLUE,  BLUE,  BLUE,  BLACK,
+        BLUE,  BLACK, BLUE,  BLACK,
+        BLUE,  BLUE,  BLUE,  BLACK,
+        BLACK, BLACK, BLACK, BLACK
+    };
+    f.graphics.rect(0,0,3,3,BLUE);
+    f.expect(expected);
+}
+
+TEST(Graphics_ClearFillsEntireSurfaceWithoutTouchingGuards) {
+    PrimitiveFrame<3,3> f;
+    constexpr uint16_t INK=0x1234;
+    const uint16_t fill[]={
+        INK, INK, INK,
+        INK, INK, INK,
+        INK, INK, INK
+    };
+    f.graphics.clear(INK);
+    f.expect(fill);
+    const uint16_t cleared[]={
+        BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK
+    };
+    f.graphics.clear(BLACK);
+    f.expect(cleared);
+}
+
+TEST(Graphics_FillRectClipsAndPreservesUntouchedPixels) {
+    PrimitiveFrame<3,3> f;
+    auto& g=f.graphics;
+    // Testnators' 3x3 framebuffer example, including the untouched pixels.
+    const uint16_t expected[]={
+        BLACK, BLACK, BLACK,
+        BLACK, WHITE, WHITE,
+        BLACK, WHITE, WHITE
+    };
+    g.clear(BLACK);
+    g.fill_rect(1,1,2,2,WHITE);
+    f.expect(expected);
+    f.reset();
+    const uint16_t clipped[]={
+        RED,   RED,   BLACK,
+        RED,   RED,   BLACK,
+        BLACK, BLACK, BLACK
+    };
+    g.fill_rect(-1,-1,3,3,RED);
+    f.expect(clipped);
+    g.begin_frame();
+    g.fill_rect(3,0,2,2,GREEN);
+    g.fill_rect(0,0,0,2,GREEN);
+    g.fill_rect(0,0,2,-1,GREEN);
+    g.pixel(-1,0,GREEN);
+    g.pixel(3,0,GREEN);
+    EXPECT_FALSE(g.damage().valid);
+    f.expect(clipped);
+}
+
+TEST(Graphics_CircleAndFillCircleHaveExactRasterFootprints) {
+    PrimitiveFrame<7,7> f;
+    auto& g=f.graphics;
+    const uint16_t outline[]={
+        BLACK, BLACK, BLACK, BLACK, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, GREEN, BLACK, BLACK, BLACK,
+        BLACK, BLACK, GREEN, BLACK, GREEN, BLACK, BLACK,
+        BLACK, GREEN, BLACK, BLACK, BLACK, GREEN, BLACK,
+        BLACK, BLACK, GREEN, BLACK, GREEN, BLACK, BLACK,
+        BLACK, BLACK, BLACK, GREEN, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, BLACK, BLACK, BLACK, BLACK
+    };
+    g.circle(3,3,2,GREEN);
+    f.expect(outline);
+    f.reset();
+    const uint16_t filled[]={
+        BLACK, BLACK, BLACK, BLACK, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, GREEN, BLACK, BLACK, BLACK,
+        BLACK, BLACK, GREEN, GREEN, GREEN, BLACK, BLACK,
+        BLACK, GREEN, GREEN, GREEN, GREEN, GREEN, BLACK,
+        BLACK, BLACK, GREEN, GREEN, GREEN, BLACK, BLACK,
+        BLACK, BLACK, BLACK, GREEN, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, BLACK, BLACK, BLACK, BLACK
+    };
+    g.fill_circle(3,3,2,GREEN);
+    f.expect(filled);
+}
+
+TEST(Graphics_TriangleAndFillTriangleHaveExactScanlines) {
+    PrimitiveFrame<5,5> f;
+    auto& g=f.graphics;
+    const uint16_t outline[]={
+        BLACK, BLACK, BLACK, BLACK, BLACK,
+        BLACK, WHITE, WHITE, WHITE, WHITE,
+        BLACK, WHITE, BLACK, WHITE, BLACK,
+        BLACK, WHITE, WHITE, BLACK, BLACK,
+        BLACK, WHITE, BLACK, BLACK, BLACK
+    };
+    g.triangle(1,1,4,1,1,4,WHITE);
+    f.expect(outline);
+    f.reset();
+    const uint16_t filled[]={
+        BLACK, BLACK, BLACK, BLACK, BLACK,
+        BLACK, WHITE, WHITE, WHITE, WHITE,
+        BLACK, WHITE, WHITE, WHITE, BLACK,
+        BLACK, WHITE, WHITE, BLACK, BLACK,
+        BLACK, WHITE, BLACK, BLACK, BLACK
+    };
+    g.fill_triangle(1,1,4,1,1,4,WHITE);
+    f.expect(filled);
+}
+
+TEST(Graphics_RoundedRectanglePreservesCorners) {
+    PrimitiveFrame<5,5> f;
+    auto& g=f.graphics;
+    const uint16_t outline[]={
+        BLACK, BLUE,  BLUE,  BLUE,  BLACK,
+        BLUE,  BLACK, BLACK, BLACK, BLUE,
+        BLUE,  BLACK, BLACK, BLACK, BLUE,
+        BLUE,  BLACK, BLACK, BLACK, BLUE,
+        BLACK, BLUE,  BLUE,  BLUE,  BLACK
+    };
+    g.round_rect(0,0,5,5,1,BLUE,false);
+    f.expect(outline);
+    f.reset();
+    const uint16_t filled[]={
+        BLACK, BLUE, BLUE, BLUE, BLACK,
+        BLUE,  BLUE, BLUE, BLUE, BLUE,
+        BLUE,  BLUE, BLUE, BLUE, BLUE,
+        BLUE,  BLUE, BLUE, BLUE, BLUE,
+        BLACK, BLUE, BLUE, BLUE, BLACK
+    };
+    g.round_rect(0,0,5,5,1,BLUE,true);
+    f.expect(filled);
+}
+
+TEST(Graphics_RGB565Image) {
+    using namespace pocketos;
+    PrimitiveFrame<4,4> f;
+    auto& g=f.graphics;
+    const uint16_t pixels[]={RED,GREEN,BLUE,WHITE};
+    const PocketOSSurface surface{PocketOSSurfaceFormat::RGB565,2,2,sizeof(pixels),pixels};
+    const PocketOSImage image{PocketOSImageType::RGB565,&surface};
+    const uint16_t expected[]={
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, RED,   GREEN, BLACK,
+        BLACK, BLUE,  WHITE, BLACK,
+        BLACK, BLACK, BLACK, BLACK
+    };
+    g.image(image,1,1,1,0);
+    f.expect(expected);
+    f.reset();
+    const uint16_t clipped[]={
+        WHITE, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, BLACK, BLACK, BLACK
+    };
+    g.image(image,-1,-1,1,0);
+    f.expect(clipped);
+    f.reset();
+    const uint16_t scaled[]={
+        RED,  RED,  GREEN, GREEN,
+        RED,  RED,  GREEN, GREEN,
+        BLUE, BLUE, WHITE, WHITE,
+        BLUE, BLUE, WHITE, WHITE
+    };
+    g.image(image,0,0,2,0);
+    f.expect(scaled);
+    f.reset();
+    const uint16_t scaled_odd[]={
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, RED,   RED,   GREEN,
+        BLACK, RED,   RED,   GREEN,
+        BLACK, BLUE,  BLUE,  WHITE
+    };
+    g.image_scaled(image,1,1,3,3,0);
+    f.expect(scaled_odd);
+    f.reset();
+    const uint16_t flipped_keyed[]={
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, GREEN, BLACK, BLACK,
+        BLACK, WHITE, BLUE,  BLACK,
+        BLACK, BLACK, BLACK, BLACK
+    };
+    g.image_colorkey(image,1,1,2,2,RED,true,false,0);
+    f.expect(flipped_keyed);
+}
 
 TEST(Graphics_RejectsInvalidPackedMasksWithoutDamage) {
     using namespace pocketos;
@@ -49,9 +305,9 @@ TEST(Graphics_RejectsInvalidPackedMasksWithoutDamage) {
             {format,3,3,bytes,nullptr},
             {format,65535,65535,1,&dummy}
         };
-        uint16_t fb[8*8]={};
-        Graphics g;
-        g.attach(fb,8*8,8,8);
+        PrimitiveFrame<8,8> f;
+        auto& g=f.graphics;
+        const uint16_t unchanged[8*8]={};
         for (const auto& surface : invalid) {
             g.begin_frame();
             const PocketOSImage image{PocketOSImageType::Mask,&surface};
@@ -63,48 +319,87 @@ TEST(Graphics_RejectsInvalidPackedMasksWithoutDamage) {
             const PocketOSFont font{'A','A',1,1,3,3,advance,&surface};
             g.text(font,0,0,1,0xFFFF,"A");
             EXPECT_FALSE(g.damage().valid);
-            for (const auto px : fb) EXPECT_EQ(px,0);
+            f.expect(unchanged);
         }
         const PocketOSImage good{PocketOSImageType::Mask,&valid};
-        g.image(good,0,0,1,0xFFFF);
-        EXPECT_EQ(fb[2*8+2],0xFFFF);
-        g.image_scaled(good,3,3,5,5,0xFFFF);
-        EXPECT_EQ(fb[7*8+7],0xFFFF);
+        const uint16_t native[]={
+            WHITE,WHITE,WHITE,BLACK,BLACK,BLACK,BLACK,BLACK,
+            WHITE,WHITE,WHITE,BLACK,BLACK,BLACK,BLACK,BLACK,
+            WHITE,WHITE,WHITE,BLACK,BLACK,BLACK,BLACK,BLACK,
+            BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,
+            BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,
+            BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,
+            BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,
+            BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK
+        };
+        g.image(good,0,0,1,WHITE);
+        f.expect(native);
+        const uint16_t native_and_scaled[]={
+            WHITE,WHITE,WHITE,BLACK,BLACK,BLACK,BLACK,BLACK,
+            WHITE,WHITE,WHITE,BLACK,BLACK,BLACK,BLACK,BLACK,
+            WHITE,WHITE,WHITE,BLACK,BLACK,BLACK,BLACK,BLACK,
+            BLACK,BLACK,BLACK,WHITE,WHITE,WHITE,WHITE,WHITE,
+            BLACK,BLACK,BLACK,WHITE,WHITE,WHITE,WHITE,WHITE,
+            BLACK,BLACK,BLACK,WHITE,WHITE,WHITE,WHITE,WHITE,
+            BLACK,BLACK,BLACK,WHITE,WHITE,WHITE,WHITE,WHITE,
+            BLACK,BLACK,BLACK,WHITE,WHITE,WHITE,WHITE,WHITE
+        };
+        g.image_scaled(good,3,3,5,5,WHITE);
+        f.expect(native_and_scaled);
     }
 }
 
 TEST(FontRenderer_Supports1Bpp2Bpp4BppAnd8Bpp) {
     using namespace pocketos;
-    const PocketOSSurfaceFormat formats[] = {
+    const PocketOSSurfaceFormat formats[]={
         PocketOSSurfaceFormat::Mask1Bpp,
         PocketOSSurfaceFormat::Mask2Bpp,
         PocketOSSurfaceFormat::Mask4Bpp,
         PocketOSSurfaceFormat::Mask8Bpp
     };
-    const uint8_t pixels[] = {0x80, 0xC0, 0xF0, 0xFF};
-    const uint8_t advance[] = {1};
-    for (int i = 0; i < 4; ++i) {
-        uint16_t framebuffer[] = {0};
-        Graphics graphics;
-        graphics.attach(framebuffer, 1, 1, 1);
-        const PocketOSSurface atlas{formats[i], 1, 1, 1, &pixels[i]};
-        const PocketOSFont font{'A', 'A', 1, 1, 1, 1, advance, &atlas};
-        graphics.text(font, 0, 0, 1, 0xFFFF, "A");
-        EXPECT_EQ(framebuffer[0], 0xFFFF);
+    // Same 2x2 diagonal glyph, independently packed in each source format.
+    const uint8_t pixels[][4]={{0x90},{0xC3},{0xF0,0x0F},{0xFF,0,0,0xFF}};
+    const size_t byte_counts[]={1,1,2,4};
+    const uint8_t advance[]={2};
+    const uint16_t expected[]={
+        BLACK, BLACK, BLACK, BLACK,
+        BLACK, WHITE, BLACK, BLACK,
+        BLACK, BLACK, WHITE, BLACK,
+        BLACK, BLACK, BLACK, BLACK
+    };
+    for (int i=0;i<4;++i) {
+        PrimitiveFrame<4,4> f;
+        const PocketOSSurface atlas{formats[i],2,2,byte_counts[i],pixels[i]};
+        const PocketOSFont font{'A','A',1,1,2,2,advance,&atlas};
+        f.graphics.text(font,1,1,1,WHITE,"A");
+        f.expect(expected);
     }
 }
 TEST(FontRenderer_BlendsIntermediate2BppCoverage) {
     using namespace pocketos;
-    uint16_t framebuffer[] = {0};
-    const uint8_t pixel[] = {0x40};
-    const uint8_t advance[] = {1};
-    const PocketOSSurface atlas{PocketOSSurfaceFormat::Mask2Bpp, 1, 1,
-                                sizeof(pixel), pixel};
-    const PocketOSFont font{'A', 'A', 1, 1, 1, 1, advance, &atlas};
-    Graphics graphics;
-    graphics.attach(framebuffer, 1, 1, 1);
-    graphics.text(font, 0, 0, 1, 0xFFFF, "A");
-    EXPECT_EQ(framebuffer[0], mix565(0, 0xFFFF, 85));
+    PrimitiveFrame<6,3> f;
+    const uint8_t pixels[]={0x1B}; // samples: 00, 01, 10, 11
+    const uint8_t advance[]={4};
+    const PocketOSSurface atlas{PocketOSSurfaceFormat::Mask2Bpp,4,1,sizeof(pixels),pixels};
+    const PocketOSFont font{'A','A',1,1,4,1,advance,&atlas};
+    // 1/3 and 2/3 white: RGB565 channels (10,21,10) and (20,42,20).
+    // Literal RGB565 expectations deliberately do not call production mix565.
+    constexpr uint16_t THIRD=0x52AA, TWO_THIRDS=0xA554;
+    const uint16_t expected[]={
+        BLACK, BLACK, BLACK, BLACK,      BLACK, BLACK,
+        BLACK, BLACK, THIRD, TWO_THIRDS, WHITE, BLACK,
+        BLACK, BLACK, BLACK, BLACK,      BLACK, BLACK
+    };
+    f.graphics.text(font,1,1,1,WHITE,"A");
+    f.expect(expected);
+    f.reset();
+    const uint16_t clipped[]={
+        BLACK, BLACK,      BLACK, BLACK, BLACK, BLACK,
+        THIRD, TWO_THIRDS, WHITE, BLACK, BLACK, BLACK,
+        BLACK, BLACK,      BLACK, BLACK, BLACK, BLACK
+    };
+    f.graphics.text(font,-1,1,1,WHITE,"A");
+    f.expect(clipped);
 }
 TEST(HostedPNG_HeaderEncodesNativeGeometry) {
     const std::vector<uint8_t> m={0,0,3,32,0,0,1,224,8,2,0,0,0};
@@ -150,6 +445,40 @@ TEST(HostedPNG_StoredBlocksPreservePayloadAndChecksums) {
         EXPECT_EQ(actual,expected);
     }
 }
+namespace {
+// Scalar reference for the RGB565 interpolation contract. Do not use the
+// production blend helper in a renderer oracle: a shared defect would pass.
+uint16_t reference_blend_rgb565(uint16_t background,uint16_t ink,unsigned alpha) {
+    auto channel=[&](unsigned shift,unsigned mask) {
+        const unsigned a=(background>>shift)&mask;
+        const unsigned b=(ink>>shift)&mask;
+        return ((a*(255-alpha)+b*alpha)/255)<<shift;
+    };
+    return uint16_t(channel(11,31)|channel(5,63)|channel(0,31));
+}
+
+// Native-scale reference for real, immutable 2bpp font assets. Expected
+// pixels come from the packed source atlas, never the framebuffer or renderer.
+void reference_native_font(uint16_t* expected,int width,int height,
+                           const PocketOSFont& font,const char* text) {
+    const auto* atlas=static_cast<const uint8_t*>(font.atlas->data);
+    int origin_x=0;
+    for (;*text;++text) {
+        const int index=*text-font.char_start;
+        const int atlas_x=(index%font.atlas_columns)*font.cell_width;
+        const int atlas_y=(index/font.atlas_columns)*font.cell_height;
+        for (int y=0;y<font.cell_height&&y<height;++y) {
+            for (int x=0;x<font.cell_width&&origin_x+x<width;++x) {
+                const size_t p=size_t(atlas_y+y)*font.atlas->width+atlas_x+x;
+                const unsigned alpha=((atlas[p/4]>>(6-2*(p%4)))&3u)*85u;
+                auto& target=expected[size_t(y)*width+origin_x+x];
+                target=reference_blend_rgb565(target,WHITE,alpha);
+            }
+        }
+        origin_x+=font.advances[index];
+    }
+}
+}
 TEST(FontRenderer_ProfileDownsamplingMatchesIndependentCoverage) {
     using namespace pocketos;
     // Independently integrate coverage on an integer subpixel grid instead
@@ -183,6 +512,7 @@ TEST(FontRenderer_ProfileDownsamplingMatchesIndependentCoverage) {
                 g.begin_frame();
                 g.clear(background);
                 g.text(ox,2,size,ink,text);
+                std::vector<uint16_t> expected(fb.size(),background);
                 for (int dy=0;dy<h;++dy) for (int dx=0;dx<w;++dx) {
                     const int px=ox+dx, py=2+dy;
                     if(px<0 || px>=sw || py>=sh)continue;
@@ -195,14 +525,13 @@ TEST(FontRenderer_ProfileDownsamplingMatchesIndependentCoverage) {
                     const auto alpha=static_cast<uint8_t>((sum+area/2)/area);
                     const auto nearest=static_cast<uint8_t>(sample(dx*font.cell_width/w,
                                                                     dy*font.cell_height/h));
-                    const uint16_t expected=alpha==255?ink:mix565(background,ink,alpha);
-                    const uint16_t old=nearest==255?ink:mix565(background,ink,nearest);
-                    differs_from_nearest|=expected!=old;
-                    EXPECT_EQ(fb[static_cast<size_t>(py)*sw+px],expected);
+                    const uint16_t pixel=reference_blend_rgb565(background,ink,alpha);
+                    const uint16_t old=reference_blend_rgb565(background,ink,nearest);
+                    differs_from_nearest|=pixel!=old;
+                    expected[static_cast<size_t>(py)*sw+px]=pixel;
                 }
-                EXPECT_EQ(fb[0],background);
-                EXPECT_EQ(fb[static_cast<size_t>(sh-1)*sw+sw-1],background);
-                EXPECT_EQ(fb[static_cast<size_t>(2)*sw+ox+w],background);
+                EXPECT_TRUE(graphics_test::matches_rgb565(fb.data(),fb.size(),sw,sh,sw,
+                    expected.data(),expected.size()));
             }
         }
         EXPECT_TRUE(differs_from_nearest);
@@ -233,6 +562,9 @@ TEST(Resources_SystemFontInkHasConsistentRightSidebearing) {
         Graphics g;
         g.attach(fb,96*40,96,40);
         g.text(font,0,0,1,0xFFFF,"II");
+        uint16_t expected[96*40]={};
+        reference_native_font(expected,96,40,font,"II");
+        EXPECT_TRUE(graphics_test::matches_rgb565(fb,96*40,96,40,96,expected));
         const int advance=font.advances['I'-font.char_start];
         bool left=false,right=false;
         for(int y=0;y<40;++y){
@@ -301,6 +633,9 @@ TEST(Resources_SystemTypographyUsesOnly16And32Px2BppFaces) {
     EXPECT_EQ(graphics.text_height(PocketOSTextSize::Big),10);
     EXPECT_EQ(graphics.text_width("Hello World!", PocketOSTextSize::Normal),46);
     graphics.text(*normal.font, 0, 0, 1, 0xFFFF, "Hello World!");
+    uint16_t expected[200*40]={};
+    reference_native_font(expected,200,40,*normal.font,"Hello World!");
+    EXPECT_TRUE(graphics_test::matches_rgb565(framebuffer,200*40,200,40,200,expected));
     int colored = 0, antialiased = 0;
     for (uint16_t pixel : framebuffer) {
         if (pixel != 0) ++colored;
@@ -362,6 +697,8 @@ TEST(Resources_CrownKeepsNestedRGB565SurfaceAndRenders) {
     Graphics graphics;
     graphics.attach(framebuffer, 64 * 64, 64, 64);
     graphics.image(crown, 0, 0, 1, 0);
+    const auto* expected=static_cast<const uint16_t*>(crown.surface->data);
+    EXPECT_TRUE(graphics_test::matches_rgb565(framebuffer,64*64,64,64,64,expected,64*64));
     EXPECT_EQ(framebuffer[0], 0xFFFF);
     bool has_artwork = false;
     for (uint16_t pixel : framebuffer) if (pixel != 0xFFFF) has_artwork = true;
@@ -438,6 +775,7 @@ namespace {
 struct TestPlatformState {
     uint32_t ms=0,us=0;
     int blits=0,last_x=0,last_y=0,last_w=0,last_h=0,last_stride=0;
+    const uint16_t* last_pixels=nullptr;
     int console_blits=0,console_w=0,console_h=0,console_writes=0;
     int tones=0,last_hz=0,last_ms=0;
     int volume=-1,brightness=-1,orientation=-1,scans=0,serial=0,restarts=0;
@@ -461,8 +799,8 @@ PocketOSPlatform make_platform(TestPlatformState& st){
     p.video_framebuffer=[](void* u,size_t* c){
         auto& f=fixture(u).fb;if(c)*c=f.size();return f.data();
     };
-    p.video_blit_rgb565=[](void* u,int x,int y,int w,int h,const uint16_t*,int stride){
-        auto& s=fixture(u);++s.blits;s.last_x=x;s.last_y=y;s.last_w=w;s.last_h=h;s.last_stride=stride;
+    p.video_blit_rgb565=[](void* u,int x,int y,int w,int h,const uint16_t* pixels,int stride){
+        auto& s=fixture(u);++s.blits;s.last_x=x;s.last_y=y;s.last_w=w;s.last_h=h;s.last_stride=stride;s.last_pixels=pixels;
     };
     p.console_width=720;p.console_height=560;
     p.console_framebuffer=[](void* u,size_t* c){
@@ -746,6 +1084,33 @@ TEST(GUIObjects_ContainerAlignsAndRendersChildren) {
     EXPECT_EQ(bounds.y, 26);
     EXPECT_EQ(child.renders, 1);
     EXPECT_TRUE(os->state_->graphics.damage().valid);
+
+    // Same alignment contract on a tiny surface: every pixel, including
+    // the ones outside the child, must match. Hidden children draw nothing.
+    constexpr uint16_t B=0x1234, W=0xFFFF;
+    constexpr uint16_t expected[]={
+        B,B,B,B,
+        B,B,W,B,
+        B,B,B,B
+    };
+    auto& g=os->state_->graphics;
+    g.attach(platform.fb.data(),12,4,3);
+    g.clear(B);
+    pocketos::PocketGUIContainer tiny({0,0,4,3});
+    GUIProbe marker({0,0,1,1});
+    EXPECT_TRUE(tiny.add_child(marker,1,1,pocketos::PocketGUIAlign::NorthEast));
+    tiny.render(context);
+    EXPECT_TRUE(graphics_test::matches_rgb565(g.pixels(),12,4,3,4,expected));
+    constexpr uint16_t hidden[]={
+        B,B,B,B,
+        B,B,B,B,
+        B,B,B,B
+    };
+    g.clear(B);
+    marker.set_visible(false);
+    tiny.render(context);
+    EXPECT_TRUE(graphics_test::matches_rgb565(g.pixels(),12,4,3,4,hidden));
+    EXPECT_EQ(marker.renders,1);
 }
 
 TEST(GUIObjects_ToggleAndSliderDispatchValues) {
@@ -866,6 +1231,27 @@ TEST(GUI_RenderIconChipSupportsCutoutIcons){
     EXPECT_EQ(pixels[0],0x0123);
     EXPECT_EQ(pixels[32*stride+32],0x0123);
     EXPECT_EQ(pixels[32*stride+16],0xF800);
+
+    // A one-pixel cutout on an exact radius-two disk, with all untouched
+    // background pixels included in the independent expected image.
+    constexpr uint16_t B=0x0123, R=0xF800;
+    constexpr uint16_t expected[]={
+        B,B,B,B,B,B,B,
+        B,B,B,R,B,B,B,
+        B,B,R,R,R,B,B,
+        B,R,R,B,R,R,B,
+        B,B,R,R,R,B,B,
+        B,B,B,R,B,B,B,
+        B,B,B,B,B,B,B
+    };
+    const uint8_t bit=0x80;
+    const PocketOSSurface dot{PocketOSSurfaceFormat::Mask1Bpp,1,1,1,&bit};
+    const PocketOSImage cutout{PocketOSImageType::Mask,&dot};
+    auto& g=os->state_->graphics;
+    g.attach(platform.fb.data(),49,7,7);
+    context.clear(B);
+    context.draw_icon_chip(cutout,3,3,2,R,B,1);
+    EXPECT_TRUE(graphics_test::matches_rgb565(g.pixels(),49,7,7,7,expected));
 }
 
 
@@ -1121,6 +1507,11 @@ TEST(Silk_TitlebarMatchesActiveThemeAndCanBeHidden) {
     state->graphics.clear(underlying);
     pocketos::render_shell_overlay(*os);
     EXPECT_EQ(state->graphics.pixels()[0],underlying);
+    // A hidden shell overlay may not touch ANY app pixel.
+    const int w=state->graphics.width(),h=state->graphics.height();
+    const std::vector<uint16_t> expected(size_t(w)*h,underlying);
+    EXPECT_TRUE(graphics_test::matches_rgb565(state->graphics.pixels(),platform.fb.size(),
+        w,h,stride,expected.data(),expected.size()));
 }
 
 TEST(TimeApp_UsesMinutesAndThemeWithoutSilkChrome) {
@@ -1155,10 +1546,10 @@ TEST(TimeApp_UsesMinutesAndThemeWithoutSilkChrome) {
         pocketos_time::render(w,h,text,[&](int x,int y,int n,unsigned a) {
             for(int i=0;i<n;++i)expected[size_t(y)*w+x+i]=pocketos_time::color(dark,a);
         });
-        bool same=true;
-        for(int y=0;y<h;++y)for(int x=0;x<w;++x)
-            same &= g.pixels()[size_t(y)*stride+x]==expected[size_t(y)*w+x];
-        EXPECT_TRUE(same);
+        // Integration/forwarding oracle only; independent renderer fixtures
+        // live in time_display.cpp. This checks that SILK adds no chrome.
+        EXPECT_TRUE(graphics_test::matches_rgb565(g.pixels(),platform.fb.size(),
+            w,h,stride,expected.data(),expected.size()));
     };
     set_clock(true,48,0);
     expect_frame(false,"12:48");
@@ -2354,6 +2745,32 @@ TEST(Release_ColorKeySpriteAndHomeGesture) {
     s->graphics.begin_frame();s->graphics.clear(0x1234);
     s->graphics.image_colorkey(image,10,10,8,8,0xF81F,false,false,20);
     EXPECT_EQ(s->graphics.pixels()[10*s->graphics.width()+10],0x1234);
+
+    // Isolate the same color-key mechanism from lifecycle and rotation.
+    // Transparent magenta must preserve the initial background, including
+    // outside the destination rectangle; black is not transparent.
+    constexpr uint16_t B=0x1234,W=0xFFFF,K=0x0000,G=0x07E0;
+    constexpr uint16_t expected[]={
+        B,B,B,B,
+        B,B,W,B,
+        B,K,G,B,
+        B,B,B,B
+    };
+    uint16_t fb[16]={};
+    pocketos::Graphics sprite;
+    sprite.attach(fb,16,4,4);
+    sprite.clear(B);
+    sprite.image_colorkey(image,1,1,2,2,0xF81F);
+    EXPECT_TRUE(graphics_test::matches_rgb565(fb,16,4,4,4,expected));
+    constexpr uint16_t flipped[]={
+        B,B,B,B,
+        B,W,B,B,
+        B,G,K,B,
+        B,B,B,B
+    };
+    sprite.clear(B);
+    sprite.image_colorkey(image,1,1,2,2,0xF81F,true);
+    EXPECT_TRUE(graphics_test::matches_rgb565(fb,16,4,4,4,flipped));
     EXPECT_TRUE(pocketos::shell_launch_app(*os,"CORE"));
     PocketOSEvent home;home.type=PocketOSEventType::SwipeUp;
     home.y=100;home.dy=-340;
@@ -2361,7 +2778,34 @@ TEST(Release_ColorKeySpriteAndHomeGesture) {
     EXPECT_STREQ(s->apps[s->current_app].id,"LAUNCHER");
 }
 
-TEST(DriverVideo_CoreGraphicsBlitsRGB565){TestPlatformState st;auto os=make_os(st);st.blits=0;auto&s=*os->state_;s.graphics.begin_frame();s.graphics.pixel(10,11,0xF800);pocketos::driver_video_present(*os);EXPECT_EQ(st.blits,1);EXPECT_EQ(st.last_x,10);EXPECT_EQ(st.last_y,11);EXPECT_EQ(st.last_w,1);EXPECT_EQ(st.last_h,1);EXPECT_EQ(st.last_stride,368);EXPECT_EQ(s.hw.video_bytes_last,2u);}
+TEST(DriverVideo_CoreGraphicsBlitsRGB565){
+    TestPlatformState st;auto os=make_os(st);st.blits=0;auto&s=*os->state_;
+    s.graphics.begin_frame();s.graphics.pixel(10,11,0xF800);
+    pocketos::driver_video_present(*os);
+    EXPECT_EQ(st.blits,1);EXPECT_EQ(st.last_x,10);EXPECT_EQ(st.last_y,11);
+    EXPECT_EQ(st.last_w,1);EXPECT_EQ(st.last_h,1);EXPECT_EQ(st.last_stride,368);
+    EXPECT_EQ(s.hw.video_bytes_last,2u);
+
+    // The entire transmitted rectangle, not only its damage metadata.
+    // Use a deliberately padded source stride, like every partial scanout.
+    constexpr uint16_t B=0x0000,R=0xF800,G=0x07E0;
+    constexpr uint16_t expected[]={
+        R,R,G,
+        R,R,G
+    };
+    auto& g=s.graphics;
+    g.clear(B);g.begin_frame();g.fill_rect(1,1,2,2,R);g.fill_rect(3,1,1,2,G);
+    st.blits=0;
+    EXPECT_TRUE(pocketos::driver_video_present(*os));
+    EXPECT_EQ(st.blits,1);EXPECT_EQ(st.last_x,1);EXPECT_EQ(st.last_y,1);
+    EXPECT_EQ(st.last_w,3);EXPECT_EQ(st.last_h,2);EXPECT_EQ(st.last_stride,368);
+    EXPECT_EQ(s.hw.video_bytes_last,12u);
+    constexpr size_t offset=368+1;
+    EXPECT_TRUE(st.last_pixels==st.fb.data()+offset);
+    if(st.last_pixels==st.fb.data()+offset)
+        EXPECT_TRUE(graphics_test::matches_rgb565(st.last_pixels,st.fb.size()-offset,
+            3,2,368,expected));
+}
 TEST(DriverVideo_PublishesFpsAndLastFrameTime){TestPlatformState st;auto os=make_os(st);for(int i=0;i<60;++i){st.ms+=20;st.us=st.ms*1000;os->loop();}auto*s=os->state_;EXPECT_EQ((int)(s->driver_registry.get_float("/VIDEO/fps")+0.5f),50);EXPECT_EQ((int)(s->driver_registry.get_float("/VIDEO/frame_ms")+0.5f),20);EXPECT_EQ((int)(s->service_registry.get_float("/VIDEO/fps")+0.5f),50);EXPECT_EQ((int)(s->service_registry.get_float("/VIDEO/frame_ms")+0.5f),20);}
 
 TEST(DriverVideo_LandscapeReattachesFramebufferWithLogicalDimensions) {

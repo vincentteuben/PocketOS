@@ -23,13 +23,17 @@ void step(PocketOS& os,unsigned n){while(n--){now+=100;os.loop();}}
 uint64_t hash(){uint64_t h=1469598103934665603ull;for(auto p:fb)h=(h^p)*1099511628211ull;return h;}
 }
 int main(){
-    // Compare the pinned RAITH conversion with and without aliasing, then restore.
+    // Independently authored RGB565 wire bytes, both disjoint and in-place.
     std::array<uint16_t,5> words{0x1234,0xabcd,0,0xffff,0x07e0},alias=words;
+    constexpr std::array<uint8_t,10> expected_wire{
+        0x12,0x34, 0xab,0xcd, 0x00,0x00, 0xff,0xff, 0x07,0xe0
+    };
     std::array<uint8_t,10> wire{};
     RaithPixels::write_span(wire.data(),words.data(),words.size());
     RaithPixels::write_span(reinterpret_cast<uint8_t*>(alias.data()),alias.data(),alias.size());
     auto* bytes=reinterpret_cast<uint8_t*>(alias.data());
-    assert(!std::memcmp(bytes,wire.data(),wire.size()));
+    assert(wire==expected_wire);
+    assert(!std::memcmp(bytes,expected_wire.data(),expected_wire.size()));
     for(unsigned i=0;i<alias.size();++i){uint16_t v=uint16_t(bytes[2*i])<<8|bytes[2*i+1];alias[i]=v;}
     assert(alias==words);
     PocketOSPlatform p{};p.video_width=W;p.video_height=H;p.init=init;p.update=update;

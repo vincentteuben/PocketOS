@@ -18,6 +18,16 @@ Preserve existing platform and contract compatibility unless the change is
 explicitly approved. Use pinned dependencies, verify actual CI, and never
 claim a push or test has succeeded before checking evidence.
 
+## Graphics unit-test standard (Testnators)
+
+Follow [the graphical unit-test standard](doc/GRAPHICS_TESTS.md). For
+deterministic raster rules, use small, manually authored complete RGB565
+expected images (including unchanged pixels) with unsigned comparisons and
+coordinate diagnostics. Test clipping, guards and damage separately; retain
+semantic, animated and hardware integration coverage. Never generate the
+unit-test oracle from the renderer under test. Run `sh build.sh fast` before
+proposing changes; target-specific hardware/transport checks remain separate.
+
 ## Sprint crown ritual (Eline)
 
 Each sprint day with a crown award gets a genuinely new design reflecting

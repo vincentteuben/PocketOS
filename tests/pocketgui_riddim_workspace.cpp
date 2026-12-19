@@ -1,4 +1,5 @@
 #include "pocketos/gui.h"
+#include "graphics_fixture.h"
 #include <cassert>
 #include <algorithm>
 #include <cstdio>
@@ -106,13 +107,36 @@ static void tap(PocketOSAppContext& c,int x,int y){
     auto r=w.rect(x,y,1,1);PocketOSEvent e{};e.type=PocketOSEventType::Tap;e.x=int16_t(r.x);e.y=int16_t(r.y);
     assert(w.event(c,e));w.render(c);
 }
+// Isolate the actual workspace primitive composition in a tiny recorder
+// viewport at a fixed 1:1 design scale. Deliberately too small for text; the
+// fixture tests button/panel color, placement, overlap and action hit geometry,
+// not rounded corners or real glyph rasterization.
+static void test_button_fixture(PocketOSAppContext& c,Workspace& w){
+    constexpr uint16_t U=0xa55a,P=0xe75d,B=0x047f;
+    screen(8,5);pixels.assign(40,U);
+    w.button_count=0;
+    w.panel(c,1,1,6,3);
+    w.button(c,3,2,3,2,"PLAY",Play,B,0xffff);
+    const uint16_t expected[]={
+        U,U,U,U,U,U,U,U,
+        U,P,P,P,P,P,P,U,
+        U,P,P,B,B,B,P,U,
+        U,P,P,B,B,B,P,U,
+        U,U,U,U,U,U,U,U,
+    };
+    assert(graphics_test::matches_rgb565(pixels.data(),pixels.size(),sw,sh,sw,expected));
+    assert(w.button_count==1&&w.buttons[0].action==Play);
+    assert(w.buttons[0].r.contains(3,2)&&w.buttons[0].r.contains(5,3));
+    assert(!w.buttons[0].r.contains(6,3)&&!w.buttons[0].r.contains(3,4));
+}
 static unsigned nonzero(){unsigned sum=0;for(size_t i=0;i<borrowed_frames*2;++i)sum+=borrowed[i]!=0;return sum;}
 }
 int main(){
     PocketOSAppContext c(nullptr,"RIDDIM");
     screen(799,480);assert(!open(c));screen(800,480);assert(open(c));auto& w=*workspace;
     assert(validateSong(w.song)==Result::Ok&&w.song.channelCount()==3);
-    w.render(c);
+    test_button_fixture(c,w);
+    screen(800,480);w.render(c);
     tap(c,716,25);assert(w.playing&&borrowed_frames==25600&&nonzero()>100);
     const auto n=nonzero();tap(c,772,84);assert(w.song.bpm()==150&&nonzero()==n);
     stop_available=false;tap(c,716,25);assert(w.playing&&borrowed&&nonzero()==n);

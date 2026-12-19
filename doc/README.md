@@ -20,6 +20,7 @@
 - [Build and targets (former technical README, historical)](BUILD_AND_TARGETS.md).
 - [Target matrix](TARGET_MATRIX.md), [controls](../CONTROLS.md), [display](Display.md).
 - [PocketGUI reusable components](PocketGUI.md).
+- [Graphical unit-test standard (Testnators)](GRAPHICS_TESTS.md).
 - [Display and design standard](PocketOS_Dispay_and_Design_Standard.md) (legacy filename retained).
 - [Hardware contracts (all interfaces)](CONTRACTS.md).
 - [Filesystem and resource contracts](FILESYSTEM_RESOURCES.md).

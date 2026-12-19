@@ -5,6 +5,7 @@
 #include <vector>
 #include <set>
 #include <utility>
+#include "graphics_fixture.h"
 #include "copy_benchmark.h"
 #include <raith/include/tab5_rotate.h>
 namespace {
@@ -34,6 +35,24 @@ void print(void* p,const char* line){
 void tick(PocketOS& os,Harness& a,int count){for(int i=0;i<count;++i){a.ms+=20;os.loop();}}
 }
 int main(){
+    // A non-square, uniquely colored full fixture fixes rotation direction,
+    // transposed dimensions, and every destination pixel independently.
+    {
+        constexpr uint16_t A=0xf800,B=0x07e0,C=0x001f,D=0xffff,E=0x0000,F=0xffe0;
+        constexpr uint16_t expected_source[]={A,B,C, D,E,F};
+        constexpr uint16_t expected_rotated[]={
+            D,A,
+            E,B,
+            F,C
+        };
+        uint16_t source[]={0xa55a,A,B,C,D,E,F,0xa55a};
+        uint16_t dest[]={0xdead,0x1234,0x1234,0x1234,0x1234,0x1234,0x1234,0xdead};
+        raith_tab5_rotate_rgb565(source+1,dest+1,3,2);
+        if(!graphics_test::matches_rgb565(source+1,6,3,2,3,expected_source)||
+           !graphics_test::matches_rgb565(dest+1,6,2,3,2,expected_rotated)||
+           source[0]!=0xa55a||source[7]!=0xa55a||
+           dest[0]!=0xdead||dest[7]!=0xdead)return 19;
+    }
     // Exact direct-rotation parity against the physical DSI index mapping,
     // including odd dimensions and partial edge tiles. Guard both buffers.
     for(const auto dims: {std::pair<int,int>{1,1},{35,17},{63,65},{1280,720}}){

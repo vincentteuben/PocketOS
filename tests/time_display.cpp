@@ -1,4 +1,5 @@
 #include "apps/time/display.h"
+#include "graphics_fixture.h"
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -13,8 +14,33 @@ static std::vector<uint16_t> frame(int w,int h,const char* t,bool dark){
     return pixels;
 }
 
+// An independently specified tiny fallback clock: four rectangular dashes
+// and two colon dots. At 11x3, horizontal fit is 90% (9.9 pixels), and the
+// dashes cover two of four vertical samples. The fractional edge coverage
+// gives the RGB565 values below; the two colon dots use the pinned outline.
+// Every background pixel is part of the oracle, in both themes.
+static void test_fallback_frame(){
+    constexpr uint16_t B=0x0000,W=0xffff;
+    constexpr uint16_t expected_dark[]={
+        B,      B,      B,  B,      B,      0x7bcf, B,      B,      B, B,      B,
+        0x39c7, 0x630c, B,  0x7bcf, 0x2104, B,      0x2104, 0x7bcf, B, 0x630c, 0x39c7,
+        B,      B,      B,  B,      B,      0x7bcf, B,      B,      B, B,      B
+    };
+    constexpr uint16_t expected_light[]={
+        W,      W,      W,  W,      W,      0x8430, W,      W,      W, W,      W,
+        0xc638, 0x9cf3, W,  0x8430, 0xdefb, W,      0xdefb, 0x8430, W, 0x9cf3, 0xc638,
+        W,      W,      W,  W,      W,      0x8430, W,      W,      W, W,      W
+    };
+    const auto dark=frame(11,3,"--:--",true);
+    const auto light=frame(11,3,"24:99",false);
+    assert(graphics_test::matches_rgb565(dark.data(),dark.size(),11,3,11,expected_dark));
+    assert(graphics_test::matches_rgb565(light.data(),light.size(),11,3,11,expected_light));
+}
+
 int main(){
     using namespace pocketos_time;
+    test_fallback_frame();
+    assert(color(true,128)==0x8410&&color(false,128)==0x7bef);
     assert(valid_time("00:00")&&valid_time("23:59")&&valid_time("12:48"));
     assert(!valid_time(nullptr)&&!valid_time("")&&!valid_time("1")&&!valid_time("12:48:00"));
     assert(!valid_time("24:00")&&!valid_time("12:60")&&!valid_time("1x:11"));

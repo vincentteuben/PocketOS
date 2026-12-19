@@ -1,4 +1,5 @@
 #include "pocketos/gui.h"
+#include "graphics_fixture.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -189,6 +190,109 @@ static void test_grid(PocketOSAppContext& c){
     }
     screen(1,1);PocketGUIDataGrid tiny({0,0,1,1});tiny.model().dimensions(5,5);tiny.render(c);
 }
+// Exact whole-viewport expectations of the drawing recorder, not of the
+// production rasterizer. Circles/text are recorded as boxes, and lines as
+// endpoints. These cases isolate component primitive placement and paint order.
+static void test_graphical_fixtures(PocketOSAppContext& c){
+    constexpr uint16_t U=0xa55a, S=0xdefb, M=0x7bef, A=0x051f;
+    // The waveform maps positive, near-zero and negative peaks to distinct
+    // rows. The frame around the plot must remain completely untouched.
+    screen(5,5);pixels.assign(25,U);
+    PocketGUIWaveformView wave({1,1,3,3});
+    wave.set_trim_enabled(false);wave.set_time_labels(false);
+    const WaveformPeak bins[]={{32767,32767},{-1,-1},{-32768,-32768}};
+    assert(wave.set_data(bins,3,3,8000));
+    wave.render(c);
+    const uint16_t expected_wave[]={
+        U,U,U,U,U,
+        U,A,S,S,U,
+        U,M,A,M,U,
+        U,S,S,A,U,
+        U,U,U,U,U,
+    };
+    assert(graphics_test::matches_rgb565(pixels.data(),pixels.size(),sw,sh,sw,expected_wave));
+
+    // Two white keys, with the held black key overpainting both upper edges.
+    // Small key heights intentionally avoid legend/border approximation.
+    constexpr uint16_t W=0xffdf, K=0x2146;
+    screen(10,4);pixels.assign(40,U);
+    PocketGUIPianoKeyboard piano({1,1,8,2});
+    assert(piano.set_range(60,62));piano.set_legends(false);
+    assert(piano.press(1,61));piano.render(c);
+    const uint16_t expected_held[]={
+        U,U,U,U,U,U,U,U,U,U,
+        U,W,W,W,A,A,W,W,W,U,
+        U,W,W,W,W,W,W,W,W,U,
+        U,U,U,U,U,U,U,U,U,U,
+    };
+    assert(graphics_test::matches_rgb565(pixels.data(),pixels.size(),sw,sh,sw,expected_held));
+    assert(piano.release(1));piano.render(c);
+    const uint16_t expected_released[]={
+        U,U,U,U,U,U,U,U,U,U,
+        U,W,W,W,K,K,W,W,W,U,
+        U,W,W,W,W,W,W,W,W,U,
+        U,U,U,U,U,U,U,U,U,U,
+    };
+    assert(graphics_test::matches_rgb565(pixels.data(),pixels.size(),sw,sh,sw,expected_released));
+
+    // Six pixels of dynamic range: 2 green, 2 yellow, 1 red, 1 empty.
+    // On clipping the trailing three pixels must all show danger.
+    constexpr uint16_t G=0x07e0,Y=0xffe0,R=0xf800;
+    screen(8,4);pixels.assign(32,U);
+    PocketGUILevelMeter meter({1,1,6,2});
+    meter.set_orientation(PocketGUIOrientation::Horizontal);
+    meter.set_colors(G,Y,R);
+    assert(meter.configure({-6,0,-4,-2,0,1,false}));
+    assert(meter.update(0,-1,false,100));meter.render(c);
+    const uint16_t expected_meter[]={
+        U,U,U,U,U,U,U,U,
+        U,G,G,Y,Y,R,S,U,
+        U,G,G,Y,Y,R,S,U,
+        U,U,U,U,U,U,U,U,
+    };
+    assert(graphics_test::matches_rgb565(pixels.data(),pixels.size(),sw,sh,sw,expected_meter));
+    assert(meter.update(0,-1,true,101));meter.render(c);
+    const uint16_t expected_clipped[]={
+        U,U,U,U,U,U,U,U,
+        U,G,G,Y,R,R,R,U,
+        U,G,G,Y,R,R,R,U,
+        U,U,U,U,U,U,U,U,
+    };
+    assert(graphics_test::matches_rgb565(pixels.data(),pixels.size(),sw,sh,sw,expected_clipped));
+
+    // The smallest complete cell still leaves its bottom and right separator.
+    screen(12,12);
+    PocketGUIDataGrid grid({0,0,12,12});grid.set_geometry(12,12,0,0);
+    grid.model().dimensions(1,1);assert(grid.model().select({0,0}));
+    grid.set_focused(true);grid.render(c);
+    const uint16_t expected_grid[]={
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        A,A,A,A,A,A,A,A,A,A,A,S,
+        S,S,S,S,S,S,S,S,S,S,S,S,
+    };
+    assert(graphics_test::matches_rgb565(pixels.data(),pixels.size(),sw,sh,sw,expected_grid));
+
+    // Below the minimum knob size the fallback is a bounded surface rectangle.
+    screen(5,5);pixels.assign(25,U);
+    PocketGUIKnob knob({1,1,3,3});knob.render(c);
+    const uint16_t expected_knob[]={
+        U,U,U,U,U,
+        U,S,S,S,U,
+        U,S,S,S,U,
+        U,S,S,S,U,
+        U,U,U,U,U,
+    };
+    assert(graphics_test::matches_rgb565(pixels.data(),pixels.size(),sw,sh,sw,expected_knob));
+}
 static void test_existing_knob(PocketOSAppContext& c){
     screen(240,135);PocketGUIKnob k({0,0,100,100});k.set_label("GAIN","50%");k.set_value(0.5f);k.render(c);
     assert(k.event(c,input(PocketOSEventType::DragStart,20,20)));
@@ -203,7 +307,7 @@ static void test_existing_knob(PocketOSAppContext& c){
 }
 int main(){
     PocketOSAppContext c(nullptr,"TEST");
-    test_existing_knob(c);test_waveform(c);test_piano(c);test_meters(c);test_grid(c);
+    test_graphical_fixtures(c);test_existing_knob(c);test_waveform(c);test_piano(c);test_meters(c);test_grid(c);
     assert(invalidations>0);
-    std::puts("POCKETGUI WaveformView, PianoKeyboard, LevelMeter, DataGrid PASS");
+    std::puts("POCKETGUI WaveformView, PianoKeyboard, LevelMeter, DataGrid and RGB565 recorder fixtures PASS");
 }
