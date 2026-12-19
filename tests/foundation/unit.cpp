@@ -7,6 +7,7 @@
 #include "vm/vm.h"
 #include "pocketos/gui.h"
 #include "pocketos/display_profile.h"
+#include "apps/time/display.h"
 #include "pocketos/performance.h"
 #include "platform/raith_null/host_png.h"
 #include <memory>
@@ -1025,6 +1026,56 @@ TEST(Silk_TitlebarMatchesActiveThemeAndCanBeHidden) {
     state->graphics.clear(underlying);
     pocketos::render_shell_overlay(*os);
     EXPECT_EQ(state->graphics.pixels()[0],underlying);
+}
+
+TEST(TimeApp_UsesMinutesAndThemeWithoutSilkChrome) {
+    TestPlatformState platform;
+    auto os=make_os(platform);
+    auto* state=os->state_;
+    EXPECT_TRUE(pocketos::shell_launch_app(*os,"TIME"));
+    auto& app=state->apps[state->current_app];
+    EXPECT_STREQ(app.id,"TIME");
+    EXPECT_STREQ(app.manifest.display_name,"Time");
+    EXPECT_TRUE(app.favourite && app.fullscreen);
+    state->app_transition=1.0f;
+    state->control_feedback=1.0f;
+    PocketOSAppContext ctx(os.get(),"TIME");
+    pocketos::ServiceContext dt(os.get(),"DATETIME");
+    pocketos::ServiceContext theme(os.get(),"THEME");
+    auto set_clock=[&](bool ready,int minute,int second) {
+        state->hw.rtc_ready=ready;
+        state->driver_registry.set("/SENSORS/hour",PocketOSValue::integer(12),0);
+        state->driver_registry.set("/SENSORS/minute",PocketOSValue::integer(minute),0);
+        state->driver_registry.set("/SENSORS/second",PocketOSValue::integer(second),0);
+        pocketos::service_datetime_update(dt);
+    };
+    auto expect_frame=[&](bool dark,const char* text) {
+        state->theme_dark=dark;
+        pocketos::service_theme_update(theme);
+        auto& g=state->graphics;
+        g.begin_frame();
+        app.update(ctx);
+        pocketos::render_shell_overlay(*os);
+        const int w=g.width(),h=g.height(),stride=g.stride();
+        std::vector<uint16_t> expected(size_t(w)*h,dark?0:0xffff);
+        pocketos_time::render(w,h,text,[&](int x,int y,int n,unsigned a) {
+            for(int i=0;i<n;++i)expected[size_t(y)*w+x+i]=pocketos_time::color(dark,a);
+        });
+        bool same=true;
+        for(int y=0;y<h;++y)for(int x=0;x<w;++x)
+            same &= g.pixels()[size_t(y)*stride+x]==expected[size_t(y)*w+x];
+        EXPECT_TRUE(same);
+    };
+    set_clock(true,48,0);
+    expect_frame(false,"12:48");
+    expect_frame(true,"12:48");
+    set_clock(true,48,59);
+    expect_frame(true,"12:48");
+    set_clock(true,49,0);
+    expect_frame(true,"12:49");
+    set_clock(false,49,0);
+    expect_frame(true,"--:--");
+    EXPECT_TRUE(pocketos::shell_launch_app(*os,"LAUNCHER"));
 }
 
 TEST(Silk_ConfigurableSwipeActionsAndPulse) {

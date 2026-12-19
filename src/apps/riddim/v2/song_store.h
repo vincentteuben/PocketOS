@@ -175,6 +175,7 @@ public:
         return Result::NotFound;
     }
 private:
+    friend class ProjectCodec;
     template<class T,size_t N> struct List{
         T items[N]{};size_t count=0;
         Result at(size_t n,T& out)const{if(n>=count)return Result::NotFound;out=items[n];return Result::Ok;}

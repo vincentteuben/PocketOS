@@ -318,3 +318,36 @@ Headless workspace integration is checked with real PocketGUI objects and a
 fake drawing/PCM sink; physical target input, appearance and audio are not
 qualified by that test.
 
+
+## RIDDIM V2 continuous Player and local projects
+
+These controls supersede the opt-in workspace's clip-only limitations on
+RAITH NULL and the hosted Linux/Windows adapter using the native 44.1 kHz
+PCM pull source. On other targets the existing bounded loop preview remains;
+no continuous capture/streaming support is assumed.
+
+- **Play** loops the selected pattern; on Arrangement it plays the complete
+  ordered list once (including repeats and release tails), then stops.
+  A moving tracker-row highlight follows the Player's sample-frame cursor.
+  Stop cancels playback and cuts voices, detaches the source.
+- **REC** arms/disarms tracker note recording. Play a pattern/song, enter
+  Keyboard Entry, then play notes. Completed notes are quantized and copied
+  into the Song by the control thread. Queue overflow is visible. This is
+  note recording, not microphone audio recording.
+- PianoKeyboard also auditions the selected instrument on stream-capable
+  targets; velocity +/- and length +/- affect step entry, OFF inserts an
+  explicit Release cell, Rest advances and Clear deletes. During transport
+  played notes are recorded only when REC is armed. Touch tap audition has a
+  short minimum gate so down/up in one GUI tick is audible.
+- Navigate to Mixer while playing: gain, pan, mute, solo and master controls
+  apply via bounded commands, and its meter shows peaks of real rendered
+  PCM blocks (not DAC measurements). Tempo edits apply at a pattern
+  boundary. Other instrument/arrangement edits require Stop.
+- **Project → Save Project / Open Project** uses one local versioned
+  `apps/riddim-v2.project` slot with embedded imported PCM and checksum.
+  Invalid or unavailable files leave the in-memory song unchanged. Do not
+  confuse this with the V1 bank format, asset browser, export or share.
+
+The Sampler's REC button is still unavailable without PCM input, the bank
+is still the internal synth bank, and the draft audition still uses its
+bounded clip loop. A physical listening/latency test is required per target.

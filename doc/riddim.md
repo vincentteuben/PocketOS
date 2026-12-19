@@ -110,3 +110,39 @@ regressions) and `sh tests/pocketgui.sh normal` / `sanitize` (actual native
 widgets, bounded drawing recorder and control-to-Song-to-PCM integration).
 No simulated hardware pass is claimed.
 
+
+## V2 continuous Player and project storage — next candidate (2026-12-19)
+
+The following supersedes the clip-only workspace description **on supported
+RAITH adapters**. ContinuousPlayer implements the Player contract using
+two bounded owned snapshots, lock-free 32-bit queue/ownership words, stable
+voice mapping, exact rational event frames, block mixing, coherent atomic
+status/level snapshots and a non-droppable panic flag. Pattern playback
+loops indefinitely; Song follows the arrangement once, releases at its end
+and drains tails up to the configured cap. No whole-song PCM allocation.
+
+The append-only built-in app/platform PCM pull extension supplies 44.1 kHz
+stereo, at most 256 frames per invocation, through the existing RAITH
+audio pump (NULL and hosted Linux/Windows); partially accepted writes retain
+a bounded block until written. Detaching fences callback lifetime. This
+is a continuous engine, not a claim that the GUI-driven RAITH pump meets
+real-time latency/underrun targets. Other targets keep the earlier bounded
+clip path. Draft instrument audition remains a one-second looping clip.
+
+The tracker exposes playhead, live keyboard audition/velocity/length/
+explicit release, armed quantized note recording, live mixer/master
+controls and rendered block peaks. Project Save/Open uses the independent
+RV2P version 1 file in `apps/riddim-v2.project`, explicit little-endian
+fields, original IDs and next-ID counters, CRC32 and embedded imported
+PCM16 (built-in kick regenerated). Decode validates structure, references
+and asset identity in separate scratch storage before changing the live
+song. Save uses the existing file API; crash-safe atomic replacement is
+not established. No external GM bank, MIDI device provider, microphone
+PCM input or export/share is implemented. No physical listening,
+device memory or latency qualification has been performed locally.
+
+The headless Player test covers long arrangement, waveform-independent
+block sizes, overlap, live note capture, mix, panic, snapshot handoff and
+concurrent status/control. The workspace integration test drives the
+actual widgets and mocked pull source; RAITH native acceptance additionally
+exercises stream start, consumption and detach when CI runs.

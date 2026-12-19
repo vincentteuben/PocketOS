@@ -38,14 +38,17 @@ void PocketOSAppContext::gui_button(int x,int y,int w,int h,const char*,bool,boo
 void PocketOSAppContext::gui_toggle(int x,int y,int w,bool){box(x,y,w,1,0x1111);}
 void PocketOSAppContext::invalidate(){++invalidations;}
 
-#include "apps/riddim/v2/preview.h"
+#include "apps/riddim/v2/player.h"
+#include "apps/riddim/v2/project_codec.h"
 #include <new>
 #include <cmath>
 
 namespace {
 const int16_t* borrowed=nullptr;
 size_t borrowed_frames=0;
-bool stop_available=true;
+bool stop_available=true,stream_available=false;
+void (*pull)(void*,int16_t*,size_t)=nullptr;void* pull_user=nullptr;
+std::vector<uint8_t> saved_project;
 }
 uint16_t PocketOSAppContext::width()const{return uint16_t(sw);}
 uint16_t PocketOSAppContext::height()const{return uint16_t(sh);}
@@ -54,8 +57,21 @@ void PocketOSAppContext::clear(uint16_t color){box(0,0,sw,sh,color);}
 bool PocketOSAppContext::loop_pcm(const int16_t* p,size_t n,uint32_t rate,uint8_t channels){
     assert(p&&n&&rate==16000&&channels==2&&!borrowed);borrowed=p;borrowed_frames=n;return true;
 }
+bool PocketOSAppContext::supports_stream_pcm()const{return stream_available;}
+bool PocketOSAppContext::stream_pcm(void (*render)(void*,int16_t*,size_t),void* user){
+    if(!stream_available||(!render&&!stop_available))return false;
+    pull=render;pull_user=user;return true;
+}
 bool PocketOSAppContext::stop_pcm_loop(){if(!stop_available)return false;borrowed=nullptr;borrowed_frames=0;return true;}
+bool PocketOSAppContext::write_file(const char* path,const void* bytes,size_t n){
+    if(std::strcmp(path,"apps/riddim-v2.project"))return false;
+    const auto* p=static_cast<const uint8_t*>(bytes);saved_project.assign(p,p+n);return true;
+}
 bool PocketOSAppContext::read_file(const char* path,void* out,size_t cap,size_t& n){
+    if(!std::strcmp(path,"apps/riddim-v2.project")){
+        if(saved_project.empty()||saved_project.size()>cap)return false;
+        std::memcpy(out,saved_project.data(),saved_project.size());n=saved_project.size();return true;
+    }
     const uint8_t wav[]={'R','I','F','F',40,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,1,0,0x80,0x3e,0,0,0,0x7d,0,0,2,0,16,0,'d','a','t','a',4,0,0,0,0,64,0,192};
     if(std::strcmp(path,"apps/riddim-sample.wav")||cap<sizeof wav)return false;
     std::memcpy(out,wav,sizeof wav);n=sizeof wav;return true;
@@ -104,8 +120,23 @@ int main(){
     tap(c,310,370);OrderEntry o{};assert(w.song.orderAt(0,o)==Result::Ok&&o.pattern==w.pattern_id);
     tap(c,700,370);assert(w.song.orderAt(0,o)==Result::Ok&&o.repeats==2);
     tap(c,48,25);tap(c,68,83);assert(w.screen==Project);
+    tap(c,160,300);assert(!saved_project.empty());
+    const auto saved_bpm=w.song.bpm();w.song.setBpm(199);tap(c,600,300);assert(w.song.bpm()==saved_bpm&&w.import_id);
+    saved_project[5]^=1;w.song.setBpm(201);tap(c,600,300);assert(w.song.bpm()==201);w.song.setBpm(saved_bpm);
     screen(1280,720);w.render(c);tap(c,48,25);tap(c,216,83);w.render(c);tap(c,48,25);
     assert(validateSong(w.song)==Result::Ok);
+    stream_available=true;screen(800,480);w.render(c);
+    // New pattern has no events; choose earlier seeded pattern.
+    tap(c,35,420);tap(c,716,25);assert(w.streaming&&w.playing&&pull);
+    int16_t block[512]{};bool sound=false;
+    for(unsigned i=0;i<20;++i){pull(pull_user,block,256);for(auto x:block)sound|=x!=0;}
+    assert(sound&&w.player.state().mode==riddim::v2::TransportMode::Pattern);
+    tap(c,386,420);assert(w.screen==Mixer);tap(c,90,302);
+    pull(pull_user,block,256);w.render(c);
+    assert(w.player.level(w.channel().id,w.report.master)==riddim::v2::Result::Ok);
+    tap(c,48,25);tap(c,572,25);tap(c,660,420);assert(w.screen==Keyboard);
+    tap(c,28,345);for(unsigned i=0;i<10;++i){pull(pull_user,block,256);w.render(c);}
+    assert(w.player.state().recording);tap(c,710,25);assert(!w.playing&&!w.streaming&&!pull);
     exit(c);assert(!active&&!borrowed);
     // Hosted test owns the state and can release it; device retains buffers.
     delete workspace;workspace=nullptr;

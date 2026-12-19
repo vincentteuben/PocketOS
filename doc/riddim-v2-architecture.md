@@ -342,3 +342,35 @@ provider and full-length transport described above remain follow-up work.
 No change to the original V2 public contracts or the V1 file format.
 See [RIDDIM](riddim.md) for user-facing behavior and acceptance limits.
 
+
+## Continuous local Player / project codec milestone (2026-12-19)
+
+`ContinuousPlayer` implements the existing Player interface for the bounded
+local profile (8 channels, 8 patterns, 128 events per pattern, 32 order
+entries; up to 8 voices per channel). Two control-prepared snapshots own
+tracks/events/order; immutable sample assets remain caller-owned until
+snapshot retirement. Publish uses atomic ownership/acknowledgement; the
+audio thread never allocates, performs I/O, discovers providers or waits
+on the producer. Queue and telemetry use lock-free 32-bit words. Mix
+updates apply at block boundaries; unchanged runtime/voice state is copied
+by stable channel/instrument identity when a pending snapshot activates at
+a pattern boundary. Replaced voices are cut. Sample clock drives note
+off, release-before-note dispatch, rational pattern timing, recording,
+finite arrangement and bounded tails. The current native adapter invokes
+the pull callback from RAITH's existing audio pump; scheduling is separate
+from UI event logic but actual underrun/jitter must be measured on devices.
+
+The append-only native `PocketOSPlatform::audio_stream_pcm_s16` callback,
+forwarded by PocketOSAppContext, is optional (44100 Hz stereo PCM16, max
+256 frames/call). Null callback detaches synchronously. It is not a change
+to the external app binary ABI or the canonical PocketOS-Contracts Audio
+header. The existing RAITH host/null audio pumps implement it; fallback
+targets still use PreviewRenderer. Actual cross-platform stream support,
+hardware MIDI/GM and raw microphone capture remain follow-up adapters.
+
+RV2P v1 stores the bounded SongStore's semantic fields and stable IDs,
+next-ID counters and one optional embedded PCM16 import. CRC32 and strict
+bounds/reference validation precede scratch-to-live commit; file write
+atomicity, multiple project slots, arbitrary assets and interchange are
+not claimed. The original C++ Song and Player contracts and V1 formats
+are unchanged.

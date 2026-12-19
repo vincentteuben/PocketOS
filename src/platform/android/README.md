@@ -24,3 +24,7 @@ The native view now uses a logical RGB565 short edge of at most 720 pixels (1600
 
 ## RIDDIM Android
 The original RIDDIM app is enabled, including the sequencer, instruments, mixer, keyboard, pattern bank and song arranger. Its native PCM16 contract copies samples across JNI; an AudioTrack streaming worker writes complete repeating clips, applying the latest queued replacement at the next submitted loop boundary (same sample rate/channel format). One-shot previews use a separate static track and Alarm keeps its own tone track. Audio is paused when the Activity is paused, stopped on surface loss, and loop transport state is reset on a new Core. The existing app-private storage supports bank and song files. Physical tests are required for audible playback, latency, loop continuity, live edits, save/load and lifecycle. The Android media volume and PocketOS volume both affect output. No background playback or glitch-free timing claim.
+
+## Time
+
+The built-in Time launcher tile displays the local system clock as fullscreen HH:MM in both themes. It scales to the logical framebuffer in either orientation; physical acceptance includes a minute rollover, theme switching and returning HOME.

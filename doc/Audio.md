@@ -18,3 +18,8 @@ OS AUDIO service: mute, volume 0–100, tone (`hz`, `ms`); app `beep(hz, duratio
 - [src/platform/android/README.md](../src/platform/android/README.md)
 
 Source audit: `c729c6b`. Implementation status is not release qualification; see [CI](https://github.com/vincentteuben/PocketOS/actions).
+
+## Native app PCM pull extension (RIDDIM V2)
+
+RAITH NULL and hosted Linux/Windows share an optional append-only native platform PCM pull function: 44100 Hz stereo PCM16, up to 256 frames per callback. The existing RAITH audio pump supplies the callback on its own update path and retains a bounded pending block on partial writes. Detachment is synchronous; queued device frames can drain. Existing clip/tone methods and the external application ABI remain unchanged. Other targets retain the preview route; raw microphone capture, device GM/MIDI and physical latency/underrun qualification are not established. See [RIDDIM](riddim.md).
+

@@ -11,6 +11,8 @@ PocketOSAppContext::PocketOSAppContext(PocketOS*os,const char*id):os_(os),app_id
 bool PocketOSAppContext::play_pcm(const int16_t* samples,size_t frames,uint32_t rate,uint8_t channels){return os_->app_play_pcm(samples,frames,rate,channels);}
 bool PocketOSAppContext::loop_pcm(const int16_t* samples,size_t frames,uint32_t rate,uint8_t channels){return os_->app_loop_pcm(samples,frames,rate,channels);}
 bool PocketOSAppContext::stop_pcm_loop(){return os_->app_stop_pcm_loop();}
+bool PocketOSAppContext::supports_stream_pcm()const{return os_->app_supports_stream_pcm();}
+bool PocketOSAppContext::stream_pcm(void (*render)(void*,int16_t*,size_t),void* user){return os_->app_stream_pcm(render,user);}
 bool PocketOSAppContext::queue_pcm_loop(const int16_t* samples,size_t frames,uint32_t rate,uint8_t channels){return os_->app_queue_pcm_loop(samples,frames,rate,channels);}
 
 bool PocketOSAppContext::service_bool(const char*s,const char*k,bool fb)const{auto a=abi_for(os_,app_id_);auto v=abi_value(0);if(a.services->get(a.handle,s,text_length(s),k,text_length(k),&v)!=POCKETOS_ABI_OK)return fb;return v.type==POCKETOS_ABI_VALUE_BOOL?v.int_value!=0:(v.type==POCKETOS_ABI_VALUE_INT?v.int_value!=0:fb);}
@@ -72,3 +74,4 @@ const Resource* PocketOSAppContext::retrieve_resource(uint32_t id) const {
 uint8_t PocketOSAppContext::open_file_handle(const char* path,uint8_t mode,void*& handle) {
     return os_->app_storage_open(app_id_,path,mode,handle);
 }
+

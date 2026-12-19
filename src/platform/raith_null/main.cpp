@@ -148,6 +148,11 @@ struct Adapter {
     std::array<int16_t,queue_capacity> loop_clips[2]{};
     unsigned loop_clip_index=0;
     size_t pending_frames=0;
+    void (*stream_render)(void*,int16_t*,size_t)=nullptr;
+    void* stream_user=nullptr;
+    std::array<int16_t,512> stream_block{};
+    size_t stream_offset=0,stream_count=0;
+    uint64_t stream_frames=0;
     unsigned tone_hz=0;
     uint64_t tone_left=0,tone_phase=0;
     explicit Adapter(Computer& machine):vm(machine),resources(vm.filesystem,external_resources,2,64u*1024u){}
@@ -170,6 +175,23 @@ void audio_update(Adapter& t) {
     // The deterministic NULL sink consumes previous frames.
     vm.audio.clear();
 #endif
+    if(t.stream_render){
+        // Respect partial writes without rendering a replacement for frames
+        // the sink has not yet accepted. Never retain whole songs.
+        size_t remaining=count;
+        while(remaining){
+            if(t.stream_offset==t.stream_count){
+                t.stream_count=std::min<size_t>(remaining,256);t.stream_offset=0;
+                t.stream_render(t.stream_user,t.stream_block.data(),t.stream_count);
+                t.stream_frames+=t.stream_count;
+            }
+            const size_t want=std::min(remaining,t.stream_count-t.stream_offset);
+            const size_t wrote=vm.audio.write(t.stream_block.data()+2*t.stream_offset,want);
+            t.stream_offset+=wrote;t.audio_frames+=wrote;remaining-=wrote;
+            if(wrote<want)break;
+        }
+        return;
+    }
     std::array<int16_t,8192> block{};
     uint32_t generated=0;
     for(uint32_t i=0;i<count;++i){
@@ -376,6 +398,7 @@ bool play(void* p,const int16_t* data,size_t count,uint32_t rate,uint8_t channel
 #ifdef POCKETOS_RAITH_LINUX
     if(!t.vm.audio.ready()) return false;
 #endif
+    if(t.stream_render)return false;
     t.pcm=data;t.pcm_count=count;t.pcm_cursor=0;t.pcm_rate=rate;t.pcm_channels=channels;t.pcm_loop=false;t.pending_frames=0;
     return true;
 }
@@ -396,6 +419,20 @@ bool queue_loop_pcm(void* p,const int16_t* data,size_t count,uint32_t rate,uint8
        count>Adapter::queue_capacity/channels)return false;
     std::copy_n(data,count*channels,t.loop_clips[1-t.loop_clip_index].data());
     t.pending_frames=count;
+    return true;
+}
+bool stream_pcm(void* p,void (*render)(void*,int16_t*,size_t),void* user){
+    auto& t=a(p);
+#ifdef POCKETOS_RAITH_LINUX
+    if(render&&!t.vm.audio.ready())return false;
+#endif
+    // This adapter invokes the callback only from its synchronous audio
+    // pump; detach is a lifetime fence, not a background-thread join.
+    t.stream_render=render;t.stream_user=render?user:nullptr;
+    t.stream_offset=t.stream_count=0;
+    if(!render)t.tone_left=0;
+    if(render){t.pcm=nullptr;t.pcm_count=t.pcm_cursor=0;t.pcm_loop=false;t.pending_frames=0;
+        t.tone_left=0;t.audio_anchor=t.vm.timer.micros();}
     return true;
 }
 void tone(void* p,int hz,int ms){
@@ -433,7 +470,7 @@ PocketOSPlatform platform(Adapter& t){
         handle=file;
         return static_cast<uint8_t>(result);
     };
-    p.restart=restart;p.should_quit=quit;p.audio_loop_pcm_s16=loop_pcm;p.audio_queue_loop_pcm_s16=queue_loop_pcm;
+    p.restart=restart;p.should_quit=quit;p.audio_loop_pcm_s16=loop_pcm;p.audio_queue_loop_pcm_s16=queue_loop_pcm;p.audio_stream_pcm_s16=stream_pcm;
     return p;
 }
 
@@ -885,6 +922,16 @@ int32_t run(void* opaque){
             for(size_t i=25600;i<51200;++i)nonzero|=t->pcm[i]!=0;
             if(!nonzero||!tap(60,132)||!tap(510,87))return -19;
             std::puts("RIDDIM song arrangement, playback and storage PASS");
+            if(app.width()>=800&&app.height()>=480){
+                if(!tap(292,17)||!tick(*os,*t,2))return -33;
+                const int play_x=int(app.width())*720/800,play_y=int(app.height())*25/480;
+                const auto before=t->stream_frames;
+                if(!tap(play_x,play_y)||!t->stream_render||t->pcm||!tick(*os,*t,8)||t->stream_frames<=before)return -33;
+                if(!tap(play_x,play_y)||t->stream_render||!tick(*os,*t,2))return -33;
+                // Return to the accepted V1 without leaving a borrowed source.
+                if(!tap(int(app.width())*48/800,int(app.height())*25/480)||!tick(*os,*t,2)||t->stream_render)return -33;
+                std::puts("RIDDIM V2 RAITH native PCM stream start, consume, stop, V1 fallback PASS");
+            }
             if(!tap(320,52)||!t->pcm_loop)return -20;
             if(!tap(int(app.width())-48,17)||!tick(*os,*t,18)||!active(*os,"LAUNCHER")||t->pcm_loop)return -20;
             std::puts("RIDDIM fullscreen HOME and loop cleanup PASS");
@@ -1158,3 +1205,4 @@ int main(){
 }
 
 #endif
+

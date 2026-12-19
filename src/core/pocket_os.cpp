@@ -2,7 +2,7 @@
 #include "pocketos/contracts/File.h"
 
 PocketOS::PocketOS(PocketOSPlatform p):platform_(p){state_=new(state_storage_)State();}
-PocketOS::~PocketOS(){if(state_){state_->~State();state_=nullptr;}}
+PocketOS::~PocketOS(){if(platform_.audio_stream_pcm_s16)platform_.audio_stream_pcm_s16(platform_.user,nullptr,nullptr);if(state_){state_->~State();state_=nullptr;}}
 uint32_t PocketOS::clock_millis()const{return platform_.millis?platform_.millis(platform_.user):0;}
 uint32_t PocketOS::clock_micros()const{return platform_.micros?platform_.micros(platform_.user):clock_millis()*1000u;}
 void PocketOS::invalidate(){if(state_)state_->dirty=true;}
@@ -25,6 +25,12 @@ bool PocketOS::app_queue_pcm_loop(const int16_t* samples,size_t frames,uint32_t 
 }
 bool PocketOS::app_stop_pcm_loop(){
     return platform_.audio_loop_pcm_s16 && platform_.audio_loop_pcm_s16(platform_.user,nullptr,0,0,0);
+}
+bool PocketOS::app_supports_stream_pcm()const{return platform_.audio_stream_pcm_s16!=nullptr;}
+bool PocketOS::app_stream_pcm(void (*render)(void*,int16_t*,size_t),void* user){
+    if(!platform_.audio_stream_pcm_s16)return false;
+    if(render&&(!state_||!state_->hw.audio_ready||state_->audio_muted))return false;
+    return platform_.audio_stream_pcm_s16(platform_.user,render,user);
 }
 void PocketOS::app_beep(int hz,int ms){if(hz<0)hz=state_->ui_beep_hz;app_service_set("AUDIO","hz",PocketOSValue::integer(hz));app_service_set("AUDIO","ms",PocketOSValue::integer(ms));app_service_set("AUDIO","command",PocketOSValue::integer(1));}
 void PocketOS::app_alert(const char*source,const char*title,const char*message,uint32_t duration,uint16_t accent){pocketos::str_copy(state_->alert_source,sizeof(state_->alert_source),source);pocketos::str_copy(state_->alert_title,sizeof(state_->alert_title),title);pocketos::str_copy(state_->alert_message,sizeof(state_->alert_message),message);state_->alert_start=clock_millis();state_->alert_duration=duration?duration:1;state_->alert_accent=accent?accent:theme_color(pocketos::ThemeAccentHigh);state_->alert_active=true;invalidate();}
@@ -147,3 +153,4 @@ uint8_t PocketOS::app_storage_open(const char* id,const char* path,uint8_t mode,
     if(result==static_cast<uint8_t>(R::Ok)&&!handle)return static_cast<uint8_t>(R::IoError);
     return result;
 }
+

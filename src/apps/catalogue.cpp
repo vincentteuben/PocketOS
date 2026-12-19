@@ -53,7 +53,7 @@ static PocketOSApp APPS[] = {
 #endif
 #if POCKET_OS_APP_TIME
     {"TIME", "Fullscreen time", pocket_os_app_icon("TIME"), nullptr, time_update, nullptr,
-     nullptr, nullptr, 0, nullptr, 0, TIME_ACCENT, true},
+     nullptr, nullptr, 0, nullptr, 0, TIME_ACCENT, true, true},
 #endif
 #if POCKET_OS_APP_LEVEL
     {"LEVEL", "Orientation level", pocket_os_app_icon("LEVEL"), nullptr, level_update, nullptr,

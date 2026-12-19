@@ -53,6 +53,8 @@ private:
     bool app_loop_pcm(const int16_t* samples,size_t frames,uint32_t rate,uint8_t channels);
     bool app_stop_pcm_loop();
     bool app_queue_pcm_loop(const int16_t* samples,size_t frames,uint32_t rate,uint8_t channels);
+    bool app_supports_stream_pcm() const;
+    bool app_stream_pcm(void (*render)(void*,int16_t*,size_t),void* render_user);
     void app_alert(const char* source,const char* title,const char* message,uint32_t duration_ms,uint16_t accent);
     void app_animate(float* property,float target,uint32_t duration_ms,uint32_t delay_ms=0);
     bool app_launch(const char* app_id);
@@ -80,3 +82,4 @@ private:
     bool app_ipc_read(const char* app_id,uint32_t after_sequence,PocketOSIPCMessage& message) const;
     void* app_private_memory(const char* app_id,size_t requested_size);
 };
+

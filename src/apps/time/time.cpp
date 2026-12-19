@@ -5,14 +5,12 @@
 constexpr uint16_t TIME_ACCENT = 0x07FF;
 
 static void time_update(PocketOSAppContext& c) {
-    c.clear(c.theme_color(BG0));
-
-    const char* time = c.service_string("DATETIME", "hhmmss", "--:--:--");
-    const PocketOSTextSize size = c.text_width(time, PocketOSTextSize::Big) <=
-        c.width() - 36 ? PocketOSTextSize::Big : PocketOSTextSize::Normal;
-    c.center_text(time, (c.height() - c.text_height(size)) / 2,
-                  size, c.theme_color(STD1));
-    c.fill_rect(38, c.height() - 38, c.width() - 76, 5, 3,
-                c.theme_color(ACC1));
+    const bool dark=c.service_bool("THEME","dark",false);
+    c.clear(dark?0x0000:0xffff);
+    const char* t=c.service_bool("DATETIME","ready",false)
+        ?c.service_string("DATETIME","hhmm","--:--"):"--:--";
+    pocketos_time::render(c.width(),c.height(),t,[&](int x,int y,int w,unsigned coverage){
+        c.fill_rect(x,y,w,1,0,pocketos_time::color(dark,coverage));
+    });
 }
 #endif

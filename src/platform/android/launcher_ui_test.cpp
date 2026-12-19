@@ -42,7 +42,7 @@ int main() {
     static_assert(pocketos_android::ui_size(1280,720).width==1280);
     static_assert(pocketos_android::ui_size(1080,2400).height==1600);
     static_assert(pocketos_android::ui_size(0,720).width==0);
-    Layout phone(a.width,a.height,15); // fourteen apps including Alarm and RIDDIM
+    Layout phone(a.width,a.height,16); // fifteen apps including Time, Alarm and RIDDIM
     assert(phone.valid() && phone.columns==6 && phone.rows==2 && phone.page_count==2);
     assert(phone.tile_width==192 && phone.label_height==30);
     pocketos_android::TouchPoint contact;
