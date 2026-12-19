@@ -18,6 +18,8 @@
 #include "pocketos/calendar.h"
 #include "apps/launcher/catalogue.h"
 #include "apps/system/layout.h"
+#include "apps/video/history.h"
+#include "apps/domotica/scene_state.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -1760,6 +1762,115 @@ TEST(Orientation_ClassifiesUpsideDownAndLeftLandscape) {
 }
 
 // RC1 tests/pocket_os_quick_actions.cpp; desktop app count updated 28 -> 31.
+TEST(VideoHistory_RealAppCallbacksAreInstanceLocal) {
+    using pocketos_app::ScopedAppState;
+    using pocketos_app::VideoHistory;
+    TestPlatformState pa,pb;
+    auto a=make_os(pa), b=make_os(pb);
+    EXPECT_TRUE(a->app_launch("VIDEO"));
+    EXPECT_TRUE(b->app_launch("VIDEO"));
+    PocketOSAppContext ca(a.get(),"VIDEO"),cb(b.get(),"VIDEO");
+    const auto& app=a->state_->apps[a->state_->current_app];
+    auto sample=[&](PocketOS& os, PocketOSAppContext& c, TestPlatformState& p,
+                    uint32_t now, float value) {
+        p.ms=now;
+        os.state_->service_registry.set("/VIDEO/frame_ms",PocketOSValue::real(value),now);
+        app.update(c);
+    };
+    sample(*a,ca,pa,0,10.0f);
+    sample(*a,ca,pa,100,20.0f);
+    sample(*b,cb,pb,100,30.0f);
+    {
+        ScopedAppState<VideoHistory> sa(ca),sb(cb);
+        EXPECT_TRUE(sa && sb);
+        EXPECT_EQ(sa.value.head,1);
+        EXPECT_EQ(sb.value.head,1);
+        EXPECT_EQ(sa.value.at(VideoHistory::size-1),10.0f);
+        EXPECT_EQ(sb.value.at(VideoHistory::size-1),30.0f);
+    }
+    sample(*a,ca,pa,250,20.0f);
+    {
+        ScopedAppState<VideoHistory> sa(ca),sb(cb);
+        EXPECT_EQ(sa.value.head,2);
+        EXPECT_EQ(sa.value.at(VideoHistory::size-1),20.0f);
+        EXPECT_EQ(sb.value.head,1);
+    }
+    app.init(cb);
+    {
+        ScopedAppState<VideoHistory> sa(ca),sb(cb);
+        EXPECT_EQ(sa.value.head,2);
+        EXPECT_FALSE(sb.value.started);
+        EXPECT_EQ(sb.value.at(VideoHistory::size-1),0.0f);
+    }
+    VideoHistory wrap;
+    wrap.sample(UINT32_MAX-100u,1.0f);
+    wrap.sample(100u,2.0f);
+    EXPECT_EQ(wrap.head,1);
+    wrap.sample(149u,3.0f);
+    EXPECT_EQ(wrap.head,2);
+    EXPECT_EQ(wrap.at(VideoHistory::size-1),3.0f);
+    for (int i=1;i<=VideoHistory::size;++i) wrap.sample(149u+250u*i,float(i));
+    EXPECT_EQ(wrap.at(0),1.0f);
+    EXPECT_EQ(wrap.at(VideoHistory::size-1),float(VideoHistory::size));
+}
+
+TEST(DomoticaScene_AsyncCompletionAndAppStateIsolation) {
+    using pocketos_app::SceneState;
+    using pocketos_app::ScopedAppState;
+    TestPlatformState pa,pb;
+    auto a=make_os(pa), b=make_os(pb);
+    EXPECT_TRUE(a->app_launch("DOMOTICA"));
+    EXPECT_TRUE(b->app_launch("DOMOTICA"));
+    PocketOSAppContext ca(a.get(),"DOMOTICA"),cb(b.get(),"DOMOTICA");
+    const auto& app=a->state_->apps[a->state_->current_app];
+    int calls=0;
+    {
+        ScopedAppState<SceneState> sa(ca),sb(cb);
+        auto pending=sa.value.start(0,true,[&](int i){++calls;EXPECT_EQ(i,0);return -2;});
+        EXPECT_FALSE(pending.completed);
+        EXPECT_EQ(sa.value.pending,0);
+        EXPECT_EQ(sa.value.selected,-1);
+        auto busy=sa.value.start(3,true,[&](int){++calls;return 200;});
+        EXPECT_FALSE(busy.completed);
+        EXPECT_EQ(calls,1);
+        auto result=sb.value.start(1,false,[&](int i){++calls;EXPECT_EQ(i,1);return 204;});
+        EXPECT_TRUE(result.completed);
+        EXPECT_EQ(result.status,204);
+        EXPECT_EQ(sb.value.selected,1);
+        result=sb.value.start(2,false,[&](int){++calls;return 500;});
+        EXPECT_EQ(result.status,500);
+        EXPECT_EQ(sb.value.selected,1);
+    }
+    {
+        ScopedAppState<SceneState> sa(ca),sb(cb);
+        auto result=sa.value.poll([&](int i){++calls;EXPECT_EQ(i,0);return 200;});
+        EXPECT_TRUE(result.completed);
+        EXPECT_EQ(sa.value.selected,0);
+        EXPECT_EQ(sa.value.pending,-1);
+        EXPECT_EQ(sb.value.selected,1);
+        EXPECT_EQ(sb.value.pending,-1);
+        EXPECT_FALSE(sb.value.start(4,true,[&](int){++calls;return 200;}).completed);
+        EXPECT_EQ(calls,4);
+    }
+    // Both apps render the actual selected scene from their own memory.
+    app.update(ca);
+    app.update(cb);
+    const int first_x=30, second_x=205, y=105;
+    auto pixel=[](const TestPlatformState& p,int x,int y){return p.fb[y*368+x];};
+    EXPECT_TRUE(pixel(pa,first_x,y)!=pixel(pb,first_x,y));
+    EXPECT_TRUE(pixel(pa,second_x,y)!=pixel(pb,second_x,y));
+    EXPECT_EQ(pixel(pa,first_x,y),pixel(pb,second_x,y));
+    // The standard native profile has no deployment endpoints. A tap does
+    // not select an unconfigured scene or fabricate successful I/O.
+    if (!POCKETOS_DOMOTICA_PAUPER_URL[0]) {
+        PocketOSEvent e{};e.type=PocketOSEventType::Tap;e.x=280;e.y=250;
+        EXPECT_TRUE(app.event(ca,e));
+        ScopedAppState<SceneState> sa(ca);
+        EXPECT_EQ(sa.value.selected,0);
+        EXPECT_EQ(sa.value.pending,-1);
+    }
+}
+
 TEST(VideoQuickActions_OpenRenderAndControlDriver) {
     TestPlatformState platform;
     auto os = make_os(platform);

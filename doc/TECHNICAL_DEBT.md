@@ -43,3 +43,15 @@ read-only for the boot. In-memory edits remain available and visibly unsaved.
 - Contracts: retain pinned, qualifying offline snapshots; coordinate replacement
   with ATUM/RAITH-Ports adapters.
 - Networking: async cancellation, deadline and HTTPS require provider-level design.
+
+## App-state continuation — VIDEO and DOMOTICA
+
+- VIDEO keeps its 48 frame-time samples, cursor and sampling timestamp in
+  app-private memory. The initial timestamp and unsigned clock wrap are covered
+  by `VideoHistory_RealAppCallbacksAreInstanceLocal`; relaunch resets only that
+  instance's graph.
+- DOMOTICA keeps the selected and pending scene per instance. Failed or
+  unconfigured requests never select another scene and a pending request cannot
+  be replaced by another tap. `DomoticaScene_AsyncCompletionAndAppStateIsolation`
+  exercises synthetic HTTP statuses and actual guest rendering. The asynchronous
+  provider implementation, HTTPS and physical lighting acceptance remain open.
