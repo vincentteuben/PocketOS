@@ -3552,3 +3552,56 @@ TEST(Store_DisabledCreateAndReadOnlyNativeChronicles) {
     os->state_->dark.color[pocketos::ThemeBackgroundLow]=0x1234;
     const auto custom=render();EXPECT_EQ(custom[0],0x1234u);
 }
+
+// Semantic integration test: compare stable complete view snapshots before and
+// after operations on the other OS, not a generated raster correctness oracle.
+TEST(Store_ChroniclesAndDiagnosticsAreInstanceLocal) {
+    TestPlatformState pa,pb;
+    auto a=make_os(pa),b=make_os(pb);
+    EXPECT_TRUE(a->app_launch("APPSTORE"));EXPECT_TRUE(b->app_launch("APPSTORE"));
+    auto& app=a->state_->apps[a->state_->current_app];
+    PocketOSAppContext ca(a.get(),"APPSTORE"),cb(b.get(),"APPSTORE");
+    const pocketos_store::Layout l(ca.width(),ca.height());
+    auto render=[&](PocketOS& os,PocketOSAppContext& c,TestPlatformState& p) {
+        os.state_->graphics.begin_frame();app.update(c);return p.fb;
+    };
+    auto tap=[&](PocketOSAppContext& c,pocketos_store::Rect r) {
+        PocketOSEvent e{};e.type=PocketOSEventType::Tap;
+        e.x=int16_t(r.x+r.w/2);e.y=int16_t(r.y+r.h/2);return app.event(c,e);
+    };
+    const auto home=render(*a,ca,pa);
+    EXPECT_TRUE(home==render(*b,cb,pb));
+    EXPECT_TRUE(tap(ca,l.chronicles()));const auto first=render(*a,ca,pa);
+    EXPECT_TRUE(tap(ca,l.next()));const auto next=render(*a,ca,pa);
+    EXPECT_TRUE(first!=next);
+    EXPECT_TRUE(home==render(*b,cb,pb));
+    EXPECT_TRUE(tap(cb,l.open()));const auto details=render(*b,cb,pb);
+    EXPECT_TRUE(details!=home&&details!=next);
+    EXPECT_TRUE(next==render(*a,ca,pa));
+    EXPECT_TRUE(tap(cb,l.diagnostics()));const auto ready=render(*b,cb,pb);
+    EXPECT_TRUE(tap(cb,l.fetch()));const auto failed=render(*b,cb,pb);
+    EXPECT_TRUE(ready!=failed);
+    EXPECT_TRUE(next==render(*a,ca,pa));
+    EXPECT_TRUE(tap(ca,l.back()));EXPECT_TRUE(tap(ca,l.open()));
+    EXPECT_TRUE(tap(ca,l.diagnostics()));
+    EXPECT_TRUE(ready==render(*a,ca,pa));
+    EXPECT_TRUE(failed==render(*b,cb,pb));
+    EXPECT_TRUE(b->app_launch("LAUNCHER"));EXPECT_TRUE(b->app_launch("APPSTORE"));
+    EXPECT_TRUE(home==render(*b,cb,pb));
+    EXPECT_TRUE(ready==render(*a,ca,pa));
+}
+TEST(Store_UnavailablePrivateStateDisablesActions) {
+    TestPlatformState p;auto os=make_os(p);
+    PocketOSAppContext c(os.get(),"APPSTORE");
+    // Reserve the one optional slot as raw bytes; the required typed object
+    // cannot be acquired. Exercise the real unavailable-memory path.
+    EXPECT_TRUE(c.extended_private_memory(1024)!=nullptr);
+    EXPECT_TRUE(os->app_launch("APPSTORE"));
+    const auto& app=os->state_->apps[os->state_->current_app];
+    os->state_->graphics.begin_frame();app.update(c);
+    const pocketos_store::Layout l(c.width(),c.height());
+    PocketOSEvent e{};e.type=PocketOSEventType::Tap;
+    const auto r=l.chronicles();e.x=int16_t(r.x+r.w/2);e.y=int16_t(r.y+r.h/2);
+    EXPECT_FALSE(app.event(c,e));
+    EXPECT_TRUE(os->app_launch("LAUNCHER"));
+}
