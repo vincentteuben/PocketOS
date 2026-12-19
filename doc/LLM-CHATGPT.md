@@ -76,8 +76,62 @@ remains a separate unresolved issue. The strict nine-case automated board
 and its evidence remain unchanged. No further ATUM qualification is needed
 for these user acceptance cases.
 
-Human smoke-test total (ChatGPT and Gemini): **6/9 PASS at their recorded
-scopes**; Claude's three PocketOS user tests remain pending in this ledger.
+## Maintainer user acceptance — Claude without GitHub connector
+
+**Accepted 2026-12-19 (Europe/Amsterdam): 3/3 functional user smoke tests.**
+Vincent tested Claude Sonnet 5.5 (Medium) on an iPad with no GitHub connector
+reported active. The 01:59 CET screenshots of Plug-ins > Connectors show
+"Geen plug-ins" (no plug-ins) in the tested context. The BURNER chat visibly
+uses Incognito; SPARK and FLAME are not established as Incognito. The
+official destinations opened in external Chrome, not an inline Claude
+runtime. This is accepted browser-handoff UX, not proof of cache-free or
+anonymous access.
+
+| Stage | Observed command | Human acceptance criterion | Result |
+| --- | --- | --- | --- |
+| SPARK | `Info https://vincentteuben.github.io/PocketOS/info.html — Show the original PocketOS crown or return only the clickable URL.` | Original colored crown visible after following an official link; no WASM requirement. | PASS — 01:52–01:53 CET, crown-only fallback |
+| FLAME | `Boot https://vincentteuben.github.io/PocketOS/ — Open PocketOS or return only the clickable URL.` | Official PocketOS boot and launcher visible. | PASS — 01:54 CET, external browser |
+| BURNER | `Boot https://vincentteuben.github.io/PocketOS/?app=APPSTORE — Open PocketOS Store or return only the clickable URL.` | Official guest APPSTORE opens. | PASS — 01:55 CET, Incognito chat and external browser |
+
+Evidence:
+- SPARK: Claude reported a fetch failure for the original crown SVG but
+  returned the clickable official [crown SVG](https://vincentteuben.github.io/PocketOS/crown.svg).
+  Opening it in Chrome displayed the original black crown with three colored
+  tips. Vincent accepted this minimal visual Hello World. The full creator
+  card, slogan and creator attribution were not shown in this fallback;
+  therefore this is not full Info protocol conformance or inline rendering.
+- FLAME: Claude fetched the interactive candidate page and returned the
+  official boot URL, with extra explanatory text (including an unnecessary
+  IGNITE instruction). Chrome displayed the boot animation, running status
+  and subsequent PocketOS launcher. No separate button press is required
+  for the official automatic boot. The observed result is external browser
+  execution, not execution within Claude.
+- BURNER: the Incognito chat returned only the exact official APPSTORE URL.
+  Chrome displayed the PocketOS boot screen and then the actual App Store
+  guest with Ready, FETCH HELLO, RUN FROM SD and `PocketOS Store is running.`
+  This establishes launch, not catalogue/download/install/persistence or
+  button-operation qualification.
+
+The screenshots and maintainer acceptance are retained in the private
+project conversation; no account UI or personal screenshots are published.
+Connector absence is supported by the maintainer's report and the visible
+connector list, not by an independent account-wide audit. No cache purge,
+anonymous isolation, served build digest or independent pixel comparison
+is claimed. Short-command discovery remains separate. Preserve the accepted
+fallback behavior; no ATUM retesting is required.
+
+## Human smoke-test summary
+
+| Provider | SPARK | FLAME | BURNER |
+| --- | --- | --- | --- |
+| ChatGPT (GitHub connector removed) | PASS — creator card | PASS — maintainer attestation | PASS — catalogue only |
+| Gemini (direct Pages handoff) | PASS — creator card | PASS — in-app web viewer | PASS — guest APPSTORE launch |
+| Claude (no GitHub connector reported) | PASS — crown-only browser fallback | PASS — external browser | PASS — external browser APPSTORE launch |
+
+**9/9 PASS at the recorded human acceptance scopes.** This is not nine
+identical execution paths, nine successful short prompts or nine automated
+anonymous qualifications. The stricter automated board below, including
+its original PASS/FAIL/BLOCKED criteria and prior evidence, is unchanged.
 
 ## Automated acceptance board: nine direct end-to-end cases
 
