@@ -8,6 +8,7 @@
 #include "pocketos/pocket_os.h"
 #undef POCKETOS_INTERNAL_ABI
 #include "core/core.h"
+#include "core/app_private_storage.h"
 #include "drivers/drivers.h"
 #include "services/services.h"
 
@@ -238,6 +239,9 @@ struct PocketOS::State {
     static constexpr size_t ABI_APP_CAPACITY=64;
     PocketOSAbiAppHandle abi_handles[ABI_APP_CAPACITY + 1]={};
     uint8_t app_private_memory[POCKETOS_MAX_APPS][POCKETOS_PRIVATE_MEMORY_BYTES]={};
+#if POCKETOS_EXTENDED_APP_MEMORY
+    pocketos::AppPrivateStorage extended_app_memory;
+#endif
     char service_string_slots[4][40]={};
     uint8_t service_string_slot=0;
 

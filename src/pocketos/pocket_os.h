@@ -86,5 +86,7 @@ private:
     bool app_ipc_publish(const char* app_id,const char* target,const char* topic,const char* payload);
     bool app_ipc_read(const char* app_id,uint32_t after_sequence,PocketOSIPCMessage& message) const;
     void* app_private_memory(const char* app_id,size_t requested_size);
+    void* app_extended_private_memory(const char* app_id,size_t bytes,const void* type,
+                                      void (*construct)(void*),void (*destroy)(void*));
 };
 

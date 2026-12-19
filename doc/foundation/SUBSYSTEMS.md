@@ -105,3 +105,47 @@ Historical display matrix: 128x64 1BPP, 250x122 2BPP, 448x368 RGB565, 800x480 RG
 7. No release qualification until required gates pass. No architecture rewrite for Foundation.
 
 Baseline CI evidence: [acceptance](https://github.com/vincentteuben/PocketOS/actions/runs/49190849428), [Cardputer](https://github.com/vincentteuben/PocketOS/actions/runs/49190849373), [interactive WASM](https://github.com/vincentteuben/PocketOS/actions/runs/49190849355), [RAITH Linux](https://github.com/vincentteuben/PocketOS/actions/runs/49190849382). See ../qualification-ledger-2026-12-13.md and ../integration-review-2026-12-13.md. No fresh compile, coverage measurement or physical test performed for this register.
+
+## Optional native app-private storage
+
+Existing `PocketOSAppContext::private_memory()` keeps its fixed 256-byte,
+zero-initialized, per-app/per-OS byte buffer and existing bounds. It is not
+resized and does not promise object alignment. Native apps needing larger or
+typed state can explicitly opt in:
+
+```cpp
+struct AppState {
+    int selected = 0;
+    uint8_t history[1024] = {};
+};
+if (auto* state = context.private_object<AppState>()) {
+    // Use stable, value-initialized state, owned by this PocketOS instance.
+    state->selected = 2;
+}
+```
+
+Alternatively `extended_private_memory(bytes)` supplies zeroed raw storage.
+The first successful request determines the exact size and raw/typed identity;
+subsequent requests must match. These two forms share one optional allocation
+per app, separate from the legacy buffer. No allocation happens until requested,
+and no pointer moves or is freed on app exit/relaunch. The owning OS destroys
+typed objects once and releases allocations at teardown after stopping its audio
+callbacks. Constructors/destructors must not throw, access the OS, or re-enter
+the allocator; callbacks and allocations are on the cooperative OS thread, not
+audio/interrupt callbacks. Do not retain pointers beyond OS lifetime.
+
+Allocation can fail: handle a null result rather than falling back to shared
+global state. Native targets enable this by default; freestanding targets
+default off unless they provide a heap and set `POCKETOS_EXTENDED_APP_MEMORY=1`.
+The interactive WASM target opts in to its existing bounded heap, while the
+minimal FOUNTAIN target stays heap-free. The default per-app requested-payload
+limit is 32 KiB (`POCKETOS_EXTENDED_APP_MEMORY_LIMIT`, configurable by target);
+allocation also needs a small header and remaining heap. Alignment is
+`max_align_t`, not arbitrary over-alignment. `extended_private_memory_limit()`
+returns zero on disabled targets. No change to platform, hardware contract,
+native app descriptor or external package ABI.
+
+PERF is the first migrated large-state app: result table, working framebuffer,
+navigation and completion flag are owned by the instance. Its benchmark
+implementation still uses cooperative global scratch for timing individual
+operations; simultaneous multi-threaded benchmark execution is not supported.

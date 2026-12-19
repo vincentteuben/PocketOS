@@ -1026,6 +1026,129 @@ TEST(Bounds_IPCPrivateMemoryStringsAndRingWrap) {
         "This string is deliberately much longer than forty bytes");
     EXPECT_EQ(strlen(bounded.s), sizeof(bounded.s) - 1);
 }
+namespace {
+int private_constructed=0,private_destroyed=0,private_alloc_calls=0,private_free_calls=0;
+bool private_fail_allocation=false;
+struct alignas(max_align_t) PrivateProbe {
+    uint8_t bytes[1024]={};
+    int value=73;
+    PrivateProbe() {++private_constructed;}
+    ~PrivateProbe() {++private_destroyed;}
+};
+struct alignas(max_align_t) OtherPrivateProbe {
+    uint8_t bytes[1024]={};
+    int value=73;
+};
+void* private_test_alloc(size_t bytes) {
+    ++private_alloc_calls;
+    return private_fail_allocation?nullptr:malloc(bytes);
+}
+void private_test_free(void* p) {++private_free_calls;free(p);}
+}
+
+TEST(ExtendedPrivateMemory_BoundsAndIsolation) {
+    TestPlatformState pa,pb;
+    auto a=make_os(pa),b=make_os(pb);
+    PocketOSAppContext x(a.get(),"EVENTTX"),y(a.get(),"EVENTRX"),z(b.get(),"EVENTTX");
+    PocketOSAppContext missing(a.get(),"NO_APP"),empty(a.get(),""),null_context(nullptr,"EVENTTX");
+    const size_t limit=x.extended_private_memory_limit();
+    EXPECT_TRUE(limit>=1024);
+    EXPECT_EQ(x.private_memory_capacity(),256u);
+    EXPECT_TRUE(x.private_memory(257)==nullptr);
+    EXPECT_TRUE(null_context.private_memory()==nullptr);
+    EXPECT_TRUE(missing.extended_private_memory(1024)==nullptr);
+    EXPECT_TRUE(empty.extended_private_memory(1024)==nullptr);
+    EXPECT_TRUE(null_context.extended_private_memory(1024)==nullptr);
+    EXPECT_TRUE(x.extended_private_memory(0)==nullptr);
+    EXPECT_TRUE(x.extended_private_memory(limit+1)==nullptr);
+    EXPECT_TRUE(x.extended_private_memory(SIZE_MAX)==nullptr);
+    auto* legacy=static_cast<uint8_t*>(x.private_memory());
+    auto* p=static_cast<uint8_t*>(x.extended_private_memory(1024));
+    auto* q=static_cast<uint8_t*>(y.extended_private_memory(limit));
+    auto* r=static_cast<uint8_t*>(z.extended_private_memory(1024));
+    EXPECT_TRUE(legacy&&p&&q&&r);
+    if(!legacy||!p||!q||!r)return;
+    EXPECT_TRUE(p!=q&&p!=r&&q!=r&&p!=legacy);
+    EXPECT_EQ(reinterpret_cast<uintptr_t>(p)%alignof(max_align_t),0u);
+    EXPECT_EQ(reinterpret_cast<uintptr_t>(q)%alignof(max_align_t),0u);
+    for(size_t j=0;j<1024;++j)EXPECT_EQ(p[j],0u);
+    EXPECT_EQ(q[limit-1],0u);
+    p[0]=42;p[1023]=91;q[limit-1]=13;legacy[0]=7;
+    EXPECT_TRUE(x.extended_private_memory(1024)==p);
+    EXPECT_TRUE(x.extended_private_memory(1025)==nullptr);
+    EXPECT_TRUE(x.extended_private_memory(512)==nullptr);
+    EXPECT_EQ(r[0],0u);EXPECT_EQ(r[1023],0u);
+    EXPECT_EQ(q[0],0u);EXPECT_EQ(legacy[0],7u);
+    EXPECT_TRUE(a->app_launch("EVENTTX"));EXPECT_TRUE(a->app_launch("LAUNCHER"));
+    EXPECT_TRUE(x.extended_private_memory(1024)==p);
+    EXPECT_EQ(p[0],42u);EXPECT_EQ(p[1023],91u);
+    EXPECT_EQ(q[limit-1],13u);
+}
+
+TEST(ExtendedPrivateMemory_TypedLifecycleAndTypeMismatch) {
+    private_constructed=private_destroyed=0;
+    TestPlatformState pa,pb;
+    auto a=make_os(pa),b=make_os(pb);
+    PocketOSAppContext x(a.get(),"EVENTTX"),y(a.get(),"EVENTRX"),z(b.get(),"EVENTTX");
+    auto* p=x.private_object<PrivateProbe>();
+    auto* q=y.private_object<PrivateProbe>();
+    auto* r=z.private_object<PrivateProbe>();
+    EXPECT_TRUE(p&&q&&r);if(!p||!q||!r)return;
+    EXPECT_TRUE(p!=q&&p!=r&&q!=r);
+    EXPECT_EQ(private_constructed,3);
+    EXPECT_EQ(p->value,73);EXPECT_EQ(p->bytes[1023],0u);
+    EXPECT_EQ(reinterpret_cast<uintptr_t>(p)%alignof(PrivateProbe),0u);
+    p->value=99;p->bytes[1023]=0xAA;
+    EXPECT_TRUE(x.private_object<PrivateProbe>()==p);
+    EXPECT_EQ(private_constructed,3);
+    EXPECT_EQ(q->value,73);EXPECT_EQ(r->value,73);
+    EXPECT_TRUE(x.extended_private_memory(sizeof(PrivateProbe))==nullptr);
+    EXPECT_EQ(sizeof(PrivateProbe),sizeof(OtherPrivateProbe));
+    EXPECT_TRUE(x.private_object<OtherPrivateProbe>()==nullptr);
+    EXPECT_EQ(p->value,99);EXPECT_EQ(p->bytes[1023],0xAAu);
+    EXPECT_EQ(private_destroyed,0);
+    a.reset();EXPECT_EQ(private_destroyed,2);
+    EXPECT_EQ(r->value,73);
+    b.reset();EXPECT_EQ(private_destroyed,3);
+}
+
+TEST(ExtendedPrivateMemory_AllocationFailureAndNoEagerAllocation) {
+    private_alloc_calls=private_free_calls=0;private_fail_allocation=true;
+    {
+        pocketos::AppPrivateStorage store(private_test_alloc,private_test_free);
+        EXPECT_EQ(private_alloc_calls,0);
+        EXPECT_TRUE(store.acquire(POCKETOS_MAX_APPS,512)==nullptr);
+        EXPECT_TRUE(store.acquire(0,0)==nullptr);
+        EXPECT_TRUE(store.acquire(0,SIZE_MAX)==nullptr);
+        EXPECT_EQ(private_alloc_calls,0);
+        EXPECT_TRUE(store.acquire(0,512)==nullptr);
+        EXPECT_EQ(private_alloc_calls,1);EXPECT_EQ(private_free_calls,0);
+        private_fail_allocation=false;
+        auto* p=static_cast<uint8_t*>(store.acquire(0,512));
+        EXPECT_TRUE(p!=nullptr);if(!p)return;
+        EXPECT_EQ(private_alloc_calls,2);
+        EXPECT_EQ(p[0],0u);EXPECT_EQ(p[511],0u);p[511]=17;
+        EXPECT_TRUE(store.acquire(0,512)==p);
+        EXPECT_TRUE(store.acquire(0,513)==nullptr);
+        EXPECT_EQ(private_alloc_calls,2);EXPECT_EQ(p[511],17u);
+        private_fail_allocation=true;
+        EXPECT_TRUE(store.acquire(1,512)==nullptr);
+        EXPECT_EQ(p[511],17u);EXPECT_EQ(private_alloc_calls,3);
+        private_constructed=private_destroyed=0;
+        static char type;
+        auto construct=[](void* data){new(data) PrivateProbe{};};
+        auto destroy=[](void* data){static_cast<PrivateProbe*>(data)->~PrivateProbe();};
+        EXPECT_TRUE(store.acquire(2,sizeof(PrivateProbe),&type,construct,destroy)==nullptr);
+        EXPECT_EQ(private_constructed,0);EXPECT_EQ(private_destroyed,0);
+        private_fail_allocation=false;
+        EXPECT_TRUE(store.acquire(2,sizeof(PrivateProbe),&type,construct,destroy)!=nullptr);
+        EXPECT_EQ(private_constructed,1);
+    }
+    EXPECT_EQ(private_free_calls,2);
+    EXPECT_EQ(private_destroyed,1);
+    private_fail_allocation=false;
+}
+
 TEST(Bounds_StorageAndHTTPRespectExactCallerCapacity) {
     TestPlatformState hooks;
     PocketOSPlatform platform = make_platform(hooks);
@@ -3311,6 +3434,24 @@ TEST(PerformanceApp_RunsOnTargetAndPrintsCompletedReport) {
     EXPECT_TRUE(performance_output_has(*os, "Gfx:"));
     EXPECT_TRUE(performance_output_has(*os, "draw_pixel"));
     EXPECT_TRUE(performance_output_has(*os, "Benchmarks: 31 / 31"));
+}
+
+TEST(PerformanceApp_ReportsAndResetsPerInstance) {
+    TestPlatformState pa,pb;
+    auto a=make_os(pa),b=make_os(pb);
+    EXPECT_TRUE(a->app_launch("PERF"));EXPECT_TRUE(b->app_launch("PERF"));
+    auto& app=a->state_->apps[a->state_->current_app];
+    PocketOSAppContext ca(a.get(),"PERF"),cb(b.get(),"PERF");
+    pa.us+=100;app.update(ca);pa.us+=100;app.update(ca);
+    pb.us+=100;app.update(cb);
+    app.quick_actions[1].invoke(ca);app.quick_actions[1].invoke(cb);
+    EXPECT_TRUE(performance_output_has(*a,"Benchmarks: 2 / 31"));
+    EXPECT_TRUE(performance_output_has(*b,"Benchmarks: 1 / 31"));
+    ca.console_clear();cb.console_clear();
+    app.quick_actions[0].invoke(ca);
+    app.quick_actions[1].invoke(ca);app.quick_actions[1].invoke(cb);
+    EXPECT_TRUE(performance_output_has(*a,"Benchmarks: 0 / 31"));
+    EXPECT_TRUE(performance_output_has(*b,"Benchmarks: 1 / 31"));
 }
 
 int main(){return run_tests();}

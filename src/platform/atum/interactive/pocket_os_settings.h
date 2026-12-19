@@ -1,5 +1,6 @@
 #pragma once
 #define POCKET_OS_TARGET_NAME "atum_web_interactive"
+#define POCKETOS_EXTENDED_APP_MEMORY 1
 #define POCKETOS_DEFAULT_ORIENTATION 90
 #define POCKET_OS_DRIVER_VIDEO 1
 #define POCKET_OS_DRIVER_INPUT 1

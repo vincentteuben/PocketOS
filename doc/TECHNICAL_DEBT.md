@@ -43,3 +43,13 @@ read-only for the boot. In-memory edits remain available and visibly unsaved.
 - Contracts: retain pinned, qualifying offline snapshots; coordinate replacement
   with ATUM/RAITH-Ports adapters.
 - Networking: async cancellation, deadline and HTTPS require provider-level design.
+
+## Optional larger native app state
+
+The original 256-byte private buffer is unchanged. The optional target-gated
+heap-backed storage is lazy, stable, aligned and instance-owned, with exact
+size/type checks and deterministic teardown. PERF now uses a typed private
+object instead of its global suite, list and report flag. Further migrations
+(Alarm, TODO, Store, RIDDIM and games) must handle allocation failure and
+qualify their own lifecycle/audio/storage behavior; this is not a blanket
+conversion or a change to the external application ABI.

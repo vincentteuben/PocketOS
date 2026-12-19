@@ -31,3 +31,11 @@ trap 'rm -rf "$ADAPTER_DIR"' EXIT HUP INT TERM
 (cd "$ADAPTER_DIR" && "$ADAPTER_EXE")
 CXX="$CXX" sh tests/pocketgui.sh "$MODE"
 
+# The optional memory API must also work in a heap-disabled build. Link the
+# actual core/context with unused sections discarded on the Linux CI host.
+"$CXX" -std=c++17 -O0 -g -Wall -Wextra -Werror -pedantic $FLAGS \
+    -DPOCKETOS_EXTENDED_APP_MEMORY=0 -ffunction-sections -fdata-sections \
+    -Isrc -Isrc/platform/linux_sdl src/core/pocket_os.cpp src/core/context.cpp \
+    tests/foundation/extended_memory_disabled.cpp -Wl,--gc-sections \
+    -o "build/foundation/$MODE/extended_memory_disabled"
+"build/foundation/$MODE/extended_memory_disabled"

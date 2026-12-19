@@ -152,6 +152,19 @@ bool PocketOS::app_ipc_read(const char* id,uint32_t after,PocketOSIPCMessage& ou
 }
 void*PocketOS::app_private_memory(const char*id,size_t requested){if(!state_||!id||requested>POCKETOS_PRIVATE_MEMORY_BYTES)return nullptr;for(size_t i=0;i<state_->app_count&&i<POCKETOS_MAX_APPS;++i)if(pocketos::str_eq(state_->apps[i].id,id))return state_->app_private_memory[i];return nullptr;}
 
+void* PocketOS::app_extended_private_memory(const char* id,size_t bytes,const void* type,
+                                           void (*construct)(void*),void (*destroy)(void*)) {
+#if POCKETOS_EXTENDED_APP_MEMORY
+    if(!state_||!id||!*id||!state_->apps)return nullptr;
+    for(size_t i=0;i<state_->app_count&&i<POCKETOS_MAX_APPS;++i)
+        if(pocketos::str_eq(state_->apps[i].id,id))
+            return state_->extended_app_memory.acquire(i,bytes,type,construct,destroy);
+#else
+    (void)id;(void)bytes;(void)type;(void)construct;(void)destroy;
+#endif
+    return nullptr;
+}
+
 namespace {
 // Only canonical relative ASCII paths are accepted by the new scoped API.
 // The backend never receives the caller's raw path.

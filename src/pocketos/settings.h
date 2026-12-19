@@ -27,6 +27,19 @@
 #define POCKET_OS_TARGET_NAME "unknown"
 #endif
 
+// Heap-backed native app state is optional. The minimal freestanding target
+// has no allocator; a freestanding target with a bounded heap can opt in.
+#ifndef POCKETOS_EXTENDED_APP_MEMORY
+#if defined(POCKET_OS_FREESTANDING)
+#define POCKETOS_EXTENDED_APP_MEMORY 0
+#else
+#define POCKETOS_EXTENDED_APP_MEMORY 1
+#endif
+#endif
+#ifndef POCKETOS_EXTENDED_APP_MEMORY_LIMIT
+#define POCKETOS_EXTENDED_APP_MEMORY_LIMIT 32768u
+#endif
+
 // Launcher icon mask cache: desktop targets may opt into one mask per tile.
 #ifndef POCKETOS_LAUNCHER_ICON_CACHE_SLOTS
 #define POCKETOS_LAUNCHER_ICON_CACHE_SLOTS 1
