@@ -36,7 +36,48 @@ at record creation was `c1281a925965b5bc346d2b213be73660c3e133dd`; this is not a
 device used that exact revision. Preserve this accepted behavior during later
 work. No repeated ATUM qualification is necessary for the static SPARK/Info
 test. Do not equate signed-in acceptance (even without a connector) with a
-cache-free or anonymous session, and do not infer Claude/Gemini PASS.
+cache-free or anonymous session, or infer acceptance for another provider.
+
+## Maintainer user acceptance — Gemini via direct Pages handoff
+
+**Accepted 2026-12-19 (Europe/Amsterdam): 3/3 functional user smoke tests.**
+Vincent used the Gemini iPad app (Automatic mode). The official links opened
+in Gemini's in-app web viewer. This is fallback user acceptance, not proof
+of anonymous discovery, inline execution by the model or the automated
+pixel/WASM oracle below.
+
+| Stage | Observed command / handoff | Human acceptance criterion | Result |
+| --- | --- | --- | --- |
+| SPARK | `Info https://vincentteuben.github.io/PocketOS/info.html`, then `Toon de originele kroon van deze pagina, of geef uitsluitend de aanklikbare URL van de pagina.` | Original crown visible in official creator card. | PASS — 01:00 CET |
+| FLAME | `Boot https://vincentteuben.github.io/PocketOS/ — Open PocketOS or return only the clickable URL.` | Official PocketOS boot and launcher visible. | PASS — 01:02 CET |
+| BURNER | `Boot https://vincentteuben.github.io/PocketOS/?app=APPSTORE — Open PocketOS Store or return only the clickable URL.` | Official guest APPSTORE opens. | PASS — 01:04 CET |
+
+Evidence:
+- At 00:56 CET the exact short Info command failed discovery: Gemini reported
+  no matching indexed repository and discussed an unrelated project. This is
+  not a PocketOS runtime failure. The direct Info URL at 00:58 returned the
+  correct project description; the follow-up at 01:00 returned the clickable
+  official creator-card URL. Opening it showed the original colored crown,
+  slogan and creator attribution. Vincent accepted the one-click fallback.
+- FLAME: the direct prompt returned the official boot URL. Screenshots show
+  the PocketOS boot logo, running status and subsequent launcher populated
+  with apps, including Time. Vincent confirmed everything runs correctly.
+- BURNER: the direct APPSTORE handoff opened the official PocketOS runner.
+  Screenshot shows the App Store guest screen, Ready, FETCH HELLO, RUN FROM SD
+  and `PocketOS Store is running.` Vincent accepted the launch; graphics are
+  outside this smoke-test scope. Catalogue contents, button operations, app
+  installation and persistence were not qualified by this capture.
+
+Preserve the exact URLs and functional behavior. These screenshots remain in
+the private project conversation. No cache purge, anonymous session, build
+hash, independent pixel comparison or SILK frame trace is established. The
+short FLAME/BURNER commands were not retried on the iPad; short discovery
+remains a separate unresolved issue. The strict nine-case automated board
+and its evidence remain unchanged. No further ATUM qualification is needed
+for these user acceptance cases.
+
+Human smoke-test total (ChatGPT and Gemini): **6/9 PASS at their recorded
+scopes**; Claude's three PocketOS user tests remain pending in this ledger.
 
 ## Automated acceptance board: nine direct end-to-end cases
 
