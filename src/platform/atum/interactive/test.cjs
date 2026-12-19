@@ -42,6 +42,7 @@ function tap(x,y){app.touch(true,x,y);tick(3);app.touch(false,x,y);tick(20);}
 function swipe(x,y,x2,y2){app.touch(true,x,y);tick(3);app.touch(true,x2,y2);tick(3);app.touch(false,x2,y2);tick(20);}
 function launch(id){assert.ok(app.command('app launch '+id));tick(24);assert.equal(app.active(),id);}
 cold();
+assert.ok(app.heapTest(),'Cold full-heap allocator reuse/exhaustion failed');
 tap(2,90);assert.equal(app.active(),'LAUNCHER','Blank margin must not launch an app');
 tap(76,92);assert.equal(app.active(),'TODO','Pinned first launcher tile did not dispatch tap');
 launch('LAUNCHER');tap(184,92);assert.equal(app.active(),'GROVEGUARD','Second launcher tile did not dispatch tap');
@@ -64,7 +65,7 @@ app.keys(0);tick(24);assert.deepEqual([0,1,2,3].map(i=>app.inputProbe(i)),[0,0,0
 assert.equal(app.imuReady(),false);imu=[0,1,1,0,0,0];launch('LEVEL');assert.equal(app.imuReady(),true);assert.ok(Math.abs(app.imuRoll()-45)<0.1);imu=null;tick(10);assert.equal(app.imuReady(),false);
 launch('AIR');assert.equal(app.networkStatus(),0);online=true;tick(20);assert.equal(app.networkStatus(),1);online=false;tick(20);assert.equal(app.networkStatus(),0);
 assert.equal(app.powerPercent(),-1);battery={percent:73,charging:true};launch('POWER');tick(20);assert.equal(app.powerPercent(),73);assert.equal(app.powerCharging(),1);battery={percent:0,charging:false};tick(40);assert.equal(app.powerPercent(),0);assert.equal(app.powerCharging(),0);battery=null;tick(40);assert.equal(app.powerPercent(),-1);
-assert.ok(app.heapTest(),'Bounded allocator reuse/exhaustion failed');
+assert.ok(app.heapTest(),'Live allocator reuse/exhaustion with persistent PERF state failed');
 launch('PERF');for(let i=0;i<150&&!app.perfComplete();++i)tick(1);assert.ok(app.perfComplete(),'Original PERF suite did not complete');
 launch('FLAPPY');tap(400,220);assert.equal(app.active(),'FLAPPY');
 assert.equal(app.ipcPayload(),'');

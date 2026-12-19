@@ -44,3 +44,4 @@ build/fast/time_display
 build/fast/clock_outlines
 build/fast/pocketgui_components
 build/fast/pocketgui_riddim_workspace
+build/fast/wasm_heap

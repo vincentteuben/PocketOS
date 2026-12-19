@@ -149,3 +149,8 @@ PERF is the first migrated large-state app: result table, working framebuffer,
 navigation and completion flag are owned by the instance. Its benchmark
 implementation still uses cooperative global scratch for timing individual
 operations; simultaneous multi-threaded benchmark execution is not supported.
+
+The interactive acceptance runs the real allocator self-test cold and after
+PERF holds a live allocation. FAST also compiles that guest allocator under
+distinct host symbols and exercises a fragmented heap with guarded payloads,
+complete free-run exhaustion and reuse. No actual browser is implied by FAST.
