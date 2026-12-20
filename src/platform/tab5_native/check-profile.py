@@ -23,6 +23,8 @@ def values(path):
 def mismatches(profile, actual):
     want = values(ROOT / "profiles" / (profile + ".defaults"))
     want["CONFIG_IDF_TARGET"] = '"esp32p4"'
+    want["CONFIG_ESP32P4_SELECTS_REV_LESS_V3"] = "y"
+    want["CONFIG_ESP32P4_REV_MIN_1"] = "y"
     want["CONFIG_BSP_SD_FORMAT_ON_MOUNT_FAIL"] = "n"
     want["CONFIG_BSP_LCD_USE_DMA2D"] = "n"
     want["CONFIG_SPIRAM"] = "y"

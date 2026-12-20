@@ -20,7 +20,8 @@ bench=load("bench","benchmark-report.py")
 class Profiles(unittest.TestCase):
     def config(self,name):
         config=profile.values(ROOT/"profiles"/(name+".defaults"))
-        config.update({"CONFIG_IDF_TARGET":'"esp32p4"',"CONFIG_SPIRAM":"y"})
+        config.update({"CONFIG_IDF_TARGET":'"esp32p4"',"CONFIG_SPIRAM":"y",
+                       "CONFIG_ESP32P4_SELECTS_REV_LESS_V3":"y","CONFIG_ESP32P4_REV_MIN_1":"y"})
         return config
 
     def test_all_profiles(self):
@@ -49,6 +50,7 @@ class Profiles(unittest.TestCase):
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_BSP_SD_FORMAT_ON_MOUNT_FAIL="y")))
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_BSP_LCD_USE_DMA2D="y")))
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_IDF_TARGET='"esp32s3"')))
+                self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_ESP32P4_SELECTS_REV_LESS_V3="n")))
 
     def test_kconfig_comments(self):
         with tempfile.TemporaryDirectory() as d:
@@ -73,7 +75,7 @@ class FlashProfile(unittest.TestCase):
             p.write_text("test fixture only")
         self.config=self.build/"sdkconfig"
         self.config.write_text((ROOT/"profiles"/(self.profile+".defaults")).read_text()
-                               +'\nCONFIG_IDF_TARGET="esp32p4"\nCONFIG_SPIRAM=y\n')
+                               +'\nCONFIG_IDF_TARGET="esp32p4"\nCONFIG_SPIRAM=y\nCONFIG_ESP32P4_SELECTS_REV_LESS_V3=y\nCONFIG_ESP32P4_REV_MIN_1=y\n')
         self.called=self.root/"called"
         stub=self.root/"idf.py"
         stub.write_text('#!/bin/sh\nif [ "$1" = "--version" ]; then echo "$TEST_IDF"; else printf "%s\\n" "$@" > "$TEST_CALLED"; fi\n')
