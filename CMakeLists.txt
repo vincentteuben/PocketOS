@@ -40,3 +40,39 @@ endif()
 if(NOT CONFIG_PARTITION_TABLE_CUSTOM OR NOT CONFIG_PARTITION_TABLE_CUSTOM_FILENAME STREQUAL "src/platform/tab5_native/partitions.csv")
     message(FATAL_ERROR "PlatformIO must use the native 16MB factory partition table")
 endif()
+
+# PlatformIO consumes CMake's codemodel but does not execute ESP-IPA's Ninja
+# custom command. Run the exact upstream generator during configuration.
+# Use the actual registered sensor JSON list, never a placeholder or empty
+# tuning table on a camera-enabled build.
+idf_component_get_property(ipa_dir espressif__esp_ipa COMPONENT_DIR)
+idf_component_get_property(ipa_lib espressif__esp_ipa COMPONENT_LIB)
+get_target_property(ipa_build_dir "${ipa_lib}" BINARY_DIR)
+idf_build_get_property(ipa_config_files ESP_IPA_JSON_CONFIG_FILE_PATH)
+idf_build_get_property(ipa_python PYTHON)
+set(ipa_config_args)
+set(ipa_config_absolute)
+foreach(config_file IN LISTS ipa_config_files)
+    get_filename_component(config_absolute "${config_file}" ABSOLUTE
+                           BASE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+    if(NOT EXISTS "${config_absolute}")
+        message(FATAL_ERROR "Missing camera IPA configuration: ${config_absolute}")
+    endif()
+    list(APPEND ipa_config_absolute "${config_absolute}")
+endforeach()
+if(ipa_config_absolute)
+    list(JOIN ipa_config_absolute " " ipa_config_inputs)
+    list(APPEND ipa_config_args -i "${ipa_config_inputs}")
+endif()
+if(CONFIG_POCKETOS_TAB5_CAMERA AND NOT ipa_config_absolute)
+    message(FATAL_ERROR "Camera profile has no registered IPA sensor configuration")
+endif()
+set(ipa_config_output "${ipa_build_dir}/esp_video_ipa_config.c")
+file(MAKE_DIRECTORY "${ipa_build_dir}")
+execute_process(COMMAND "${ipa_python}" -B "${ipa_dir}/tools/config/esp_ipa_config.py"
+                        ${ipa_config_args} -o "${ipa_config_output}"
+                        -v "${CONFIG_ESP_IPA_CONFIG_PARAM_VERSION}"
+                RESULT_VARIABLE ipa_result)
+if(NOT ipa_result EQUAL 0 OR NOT EXISTS "${ipa_config_output}")
+    message(FATAL_ERROR "Camera IPA configuration generation failed")
+endif()
