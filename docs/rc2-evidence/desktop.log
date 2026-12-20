@@ -1,0 +1,49 @@
+PocketOS root -> src/platform/linux_sdl
+PocketOS target: desktop_sdl (Linux)
+Display: 368x448 RGB565
+Compiler: <release-root>/tools/rc2_gcc_compat.sh
+Settings: <release-root>/src/platform/linux_sdl/pocket_os_settings.h
+
+[1/4] compile PocketOS
+  core[1] registry.cpp
+  core[2] graphics.cpp
+  core[3] performance.cpp
+  core[4] logging.cpp
+  core[5] contexts.cpp
+  core[6] context.cpp
+  core[7] animation.cpp
+  core[8] boot.cpp
+  core[9] gui.cpp
+  core[10] gui_objects.cpp
+  core[11] shell.cpp
+  core[12] repl.cpp
+  core[13] bridge.cpp
+  core[14] pocket_os.cpp
+  core[15] resources.cpp
+  core[16] video.cpp
+  core[17] audio.cpp
+  core[18] input.cpp
+  core[19] sensors.cpp
+  core[20] storage.cpp
+  core[21] network.cpp
+  core[22] serial.cpp
+  core[23] register.cpp
+  core[24] video.cpp
+  core[25] datetime.cpp
+  core[26] orientation.cpp
+  core[27] power.cpp
+  core[28] storage.cpp
+  core[29] network.cpp
+  core[30] audio.cpp
+  core[31] theme.cpp
+  core[32] logging.cpp
+  core[33] input.cpp
+  core[34] register.cpp
+  core[35] application_abi.cpp
+  core[36] vm.cpp
+[2/4] build libraries
+[3/4] link desktop executable
+PocketOS desktop SDL build: PASS
+Executable: <release-root>/src/platform/linux_sdl/build/PocketOS
+
+[4/4] launch skipped (--no-run)

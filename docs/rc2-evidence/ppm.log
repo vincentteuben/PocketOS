@@ -1,0 +1,8 @@
+PocketOS root -> src/platform/ppm_800x480
+PocketOS target: ppm_800x480
+Settings: <release-root>/src/platform/ppm_800x480/pocket_os_settings.h
+[1/3] compile and link
+[2/3] render 800x480 framebuffer
+[3/3] compare golden SHA-256
+PocketOS target ppm_800x480: PASS
+Screenshot: <release-root>/src/platform/ppm_800x480/build/screenshot.ppm

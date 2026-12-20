@@ -4,16 +4,14 @@
 #include <stdint.h>
 
 #include "pocketos/resource.h"
-#include "pocketos/storage_result.h"
-#include "pocketos/resource_ids.h"
+#include "pocketos/peripheral.h"
 #include "pocketos/settings.h"
 #include "pocketos/version.h"
 
 class PocketOS;
-struct Resource;
 
 constexpr size_t POCKETOS_POS_MAX_BYTES = 768;
-constexpr size_t POCKETOS_MAX_APPS = POCKET_OS_APP_SYSTEM ? 40 : 32;
+constexpr size_t POCKETOS_MAX_APPS = 32;
 constexpr size_t POCKETOS_PRIVATE_MEMORY_BYTES = 256;
 constexpr size_t POCKETOS_IPC_MESSAGE_CAPACITY = 16;
 constexpr size_t POCKETOS_IPC_PAYLOAD_BYTES = 48;
@@ -89,7 +87,7 @@ struct PocketOSValue {
 
 enum class PocketOSSettingType : uint8_t { Bool, Int, Float };
 // Settings are deliberately plain typed metadata over stable app-owned
-// storage. PocketGUI can render them and the Core CONSOLE can enumerate/get/set
+// storage. PocketGUI can render them and the Core REPL can enumerate/get/set
 // them without either subsystem knowing an application's implementation.
 struct PocketOSSetting {
     const char* key = nullptr;
@@ -104,8 +102,7 @@ struct PocketOSSetting {
 
 enum class PocketOSEventType : uint8_t {
     Tap, SwipeLeft, SwipeRight, SwipeUp, SwipeDown,
-    DragStart, Drag, DragEnd,
-    KeyLeft, KeyRight, KeyUp, KeyDown, KeyActivate, KeyNextPage, KeyPreviousPage, KeyEscape
+    DragStart, Drag, DragEnd
 };
 struct PocketOSEvent {
     PocketOSEventType type = PocketOSEventType::Tap;
@@ -145,11 +142,9 @@ using PocketOSQuickActionValueFn = float (*)(PocketOSAppContext&);
 using PocketOSQuickActionSetFn = void (*)(PocketOSAppContext&, float);
 enum class PocketOSQuickActionKind : uint8_t { Button, Toggle, Slider };
 
-// Quick actions form the same shared control surface: the shell renders every
-// compiled app's descriptors, while `app quick` discovers and invokes them
-// through the public app catalogue. Callbacks can run while their owning app is
-// not focused and before its init callback, so they must not depend on active
-// app lifecycle state. Put shared state in a service or initialize it statically.
+// Quick actions form the same shared control surface: the shell renders them,
+// while `app quick` discovers and invokes the compiled descriptors through the
+// public app catalogue.
 struct PocketOSQuickAction {
     char id[9] = {};
     const char* description = nullptr;
@@ -191,7 +186,8 @@ enum PocketOSPermission : uint16_t {
     PocketOSPermissionNetwork = 1u << 0,
     PocketOSPermissionStorageRead = 1u << 1,
     PocketOSPermissionStorageWrite = 1u << 2,
-    PocketOSPermissionSharedMemory = 1u << 3
+    PocketOSPermissionSharedMemory = 1u << 3,
+    PocketOSPermissionPeripherals = 1u << 4
 };
 struct PocketOSIPCMessage {
     uint32_t sequence = 0;
@@ -210,8 +206,6 @@ public:
     bool service_bool(const char* service, const char* key, bool fallback = false) const;
     int service_int(const char* service, const char* key, int fallback = 0) const;
     float service_float(const char* service, const char* key, float fallback = 0.0f) const;
-    // Borrowed per-instance scratch slot; valid until four further successful
-    // string reads on the same OS, or OS destruction. Copy for longer use.
     const char* service_string(const char* service, const char* key, const char* fallback = "") const;
     void service_set_bool(const char* service, const char* key, bool value);
     void service_set_int(const char* service, const char* key, int value);
@@ -253,18 +247,12 @@ public:
     void triangle(int x0,int y0,int x1,int y1,int x2,int y2,uint16_t color);
     void fill_triangle(int x0,int y0,int x1,int y1,int x2,int y2,uint16_t color);
     void text(int x,int y,PocketOSTextSize size,uint16_t color,const char* value);
-    void text_at_height(int x,int y,PocketOSTextSize size,int height,uint16_t color,const char* value);
-    int text_width_at_height(const char* value,PocketOSTextSize size,int height) const;
     void center_text(const char* value,int y,PocketOSTextSize size,uint16_t color);
     void draw_icon_chip(const PocketOSImage& image,int cx,int cy,int radius,
                         uint16_t circle_color,uint16_t icon_color,
                         int icon_size=32);
     void draw_image(const PocketOSImage& image,int x,int y,int scale=1,uint16_t mono_color=0xFFFF);
     void draw_image_scaled(const PocketOSImage& image,int x,int y,int width,int height,uint16_t mono_color=0xFFFF);
-    // Synchronous full-frame renderer; exact dimensions only. The callback must
-    // write all native RGB565 words and must never retain the borrowed pointer.
-    bool draw_rgb565_frame(uint16_t w, uint16_t h,
-                           bool (*render)(void*, uint16_t*), void* user);
     void draw_sprite(const PocketOSImage& image,int x,int y,int width,int height,
                      uint16_t alpha_key=0xF81F,bool flip_x=false,bool flip_y=false,
                      int rotation_degrees=0);
@@ -272,16 +260,6 @@ public:
     uint16_t theme_color(PocketOSThemeColor slot) const;
     uint16_t rgb565(uint8_t r,uint8_t g,uint8_t b) const;
     void beep(int hz=-1,int duration_ms=24);
-    // Nonblocking PCM audition. Caller keeps samples immutable and alive during playback.
-    bool play_pcm(const int16_t* samples,size_t frames,uint32_t rate,uint8_t channels);
-    bool loop_pcm(const int16_t* samples,size_t frames,uint32_t rate,uint8_t channels);
-    bool stop_pcm_loop();
-    bool queue_pcm_loop(const int16_t* samples,size_t frames,uint32_t rate,uint8_t channels);
-    // Native built-in app extension; not an external app binary ABI change.
-    bool supports_stream_pcm() const;
-    bool supports_capture_pcm() const;
-    bool capture_pcm(void (*receive)(void*,const int16_t*,size_t,uint32_t),void* receive_user);
-    bool stream_pcm(void (*render)(void*,int16_t*,size_t),void* render_user);
     void alert(const char* title,const char* message,uint32_t duration_ms=3000,uint16_t accent=0);
     void animate(float& property,float target,uint32_t duration_ms,uint32_t delay_ms=0);
     bool launch_app(const char* app_id);
@@ -296,12 +274,8 @@ public:
     int http_request(const char* method,const char* url,const char* body,
                      char* output,size_t capacity);
     int http_get(const char* url,char* output,size_t capacity);
-    // Shared system resources; descriptor/payload remain valid for provider lifetime.
-    const Resource* retrieve_resource(uint32_t id) const;
-    // Low-level bridge for pocketos/app_file.h; use the typed helper there.
-    uint8_t open_file_handle(const char* path,uint8_t mode,void*& handle);
+    pocketos_peripheral::Result peripheral(const pocketos_peripheral::Request& request);
     bool read_file(const char* path,void* output,size_t capacity,size_t& size);
-    PocketOSStorageReadResult read_file_checked(const char* path,void* output,size_t capacity,size_t& size);
     bool write_file(const char* path,const void* data,size_t size);
     bool publish(const char* target,const char* topic,const char* payload);
     bool read_message(uint32_t after_sequence,PocketOSIPCMessage& message);
@@ -310,16 +284,16 @@ public:
         return POCKETOS_PRIVATE_MEMORY_BYTES;
     }
 
-    // Shared kernel CONSOLE state. The hosted auxiliary window and CONSOLE app use
+    // Shared kernel REPL state. The hosted auxiliary window and REPL app use
     // this same bounded history; applications do not parse commands locally.
-    bool console_execute(const char* line);
-    bool console_execute_script(const char* script);
+    bool repl_execute(const char* line);
+    bool repl_execute_script(const char* script);
     bool run_package(const char* package, size_t size);
-    void console_write(const char* line);
-    size_t console_output_count() const;
-    const char* console_output_line(size_t index) const;
-    const char* console_input() const;
-    void console_clear();
+    void repl_write(const char* line);
+    size_t repl_output_count() const;
+    const char* repl_output_line(size_t index) const;
+    const char* repl_input() const;
+    void repl_clear();
 
 private:
     PocketOS* os_ = nullptr;
@@ -327,4 +301,3 @@ private:
 };
 
 PocketOSApp* pocket_os_default_apps(size_t& count);
-

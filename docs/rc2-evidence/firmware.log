@@ -1,0 +1,2 @@
+PocketOS root -> src/platform/tab5_native
+ESP-IDF 5.5.x required: source export.sh first

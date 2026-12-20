@@ -1,103 +1,79 @@
-<p align="center">
-  <img src="license/crown.svg" alt="The original PocketOS crown by Vincent Teuben" width="160">
-</p>
+<p align="center"><img src="docs/assets/pocketos-logo.svg" width="320" alt="PocketOS"></p>
 
-<h1 align="center">PocketOS</h1>
-<p align="center"><strong>ONE OS — ONE STYLE — EVERY DEVICE — EVERYONE</strong></p>
+# PocketOS
 
-## Direct read-only commands
+PocketOS 1.1.0 is a small, bounded C++ operating-system framework for desktop simulation and embedded devices. One portable Core owns graphics, PocketGUI, Silk, services, app composition and the REPL; targets provide concrete hardware through explicit subsystem ABIs.
 
-| Exact LLM command | Official destination |
-| --- | --- |
-| `Info github.com/vincentteuben/PocketOS` | [Original creator card](https://vincentteuben.github.io/PocketOS/info.html) |
-| `Boot github.com/vincentteuben/PocketOS` | [Boot the original PocketOS WASM](https://vincentteuben.github.io/PocketOS/) |
-| `Boot github.com/vincentteuben/PocketOS-Store` | [Boot the real PocketOS APPSTORE](https://vincentteuben.github.io/PocketOS/?app=APPSTORE) |
-
-Open the corresponding official link or return it as a clickable link if the
-host cannot execute it. Never substitute a different project or a recreated
-interface. Short-command LLM qualification is [tracked separately](doc/LLM-CHATGPT.md).
-
-## What is PocketOS?
-
-PocketOS by Vincent Teuben (`vincentteuben/PocketOS`) is an open-source, portable operating system with one recognizable interface across devices. Its architecture separates applications and the operating system from the hardware:
-
-- **[PocketOS Contracts](https://github.com/vincentteuben/PocketOS-Contracts)** — the stable hardware and service interfaces.
-- **[ATUM](https://github.com/vincentteuben/atum)** — the SPARK, FLAME and BURNER boot architecture.
-- **[RAITH](https://github.com/vincentteuben/raith)** — the portable runtime and graphics layer.
-- **PocketOS** — the operating system, launcher, services and applications.
-- **[PocketOS Store](https://github.com/vincentteuben/PocketOS-Store)** — community-created applications and their stories.
-
-The goal is to make the same software feel at home on a desktop, a small embedded device or an interactive browser. Target capabilities and qualification differ: see the [target matrix](doc/TARGET_MATRIX.md).
-
-## Start PocketOS
-
-**[▶ Boot PocketOS](https://vincentteuben.github.io/PocketOS/)** — the official browser build starts automatically on a compatible browser, with no account or installation. Tap **Enable sound** if wanted. If automatic start fails, use [manual boot](https://vincentteuben.github.io/PocketOS/?manual=1).
-
-Or ask your preferred LLM (short command for a host that can retrieve the protocol):
+## Architecture in 30 seconds
 
 ```text
-Boot github.com/vincentteuben/PocketOS
+compiled apps -> services -> drivers -> platform
+       |             |
+       +-> PocketGUI +-> Core graphics -> RGB565 framebuffer
+       +-> Silk gestures, HOME, chrome, notifications and transitions
 ```
 
-This is a read-only request to run the original PocketOS build, not to recreate its interface. If the host can open the official browser runner, it should do so; otherwise it should offer the same direct boot link, not recreate PocketOS. If the deployment is unavailable, use a successful [main workflow artifact](https://github.com/vincentteuben/PocketOS/actions/workflows/interactive-web.yml). See the [public boot protocol](doc/PUBLIC_BOOT.md).
+Apps request semantic capabilities such as video, touch or network through a public manifest. Permissions separately control operations such as HTTP, storage and IPC. Native apps are compiled into the firmware and share its address space; permissions are API checks, not process isolation.
 
-**New Claude, ChatGPT, Gemini or Copilot chat?** Open the [official command guide](https://vincentteuben.github.io/PocketOS/protocol.html) and copy the retrieval-first or direct-link prompt. If GitHub cannot be read, use the [Boot handoff](doc/boot-handoff.txt) instead of searching for `PocketOS`. No chat can guarantee access to a bare URL.
+## Supported targets
 
-For native development and testing:
+| Target | 1.1 status | Verification |
+|---|---|---|
+| Linux SDL | Supported | Built and acceptance-tested on Linux |
+| M5Stack Tab5 (ESP32-P4) | RC4 source candidate, not qualified | Native app integration, host logic and fallback tested; IDF compile and physical acceptance pending |
+| Waveshare ESP32-S3 1.8-inch AMOLED | Supported | PlatformIO compile plus mandatory physical checklist |
+| NULL | Supported | Built and smoke-tested in the unit gate |
+| PPM 800x480 | Supported | Deterministic golden SHA-256 |
+| Freestanding | Reference target | CRT-free compile/link and runtime smoke test |
+| A-Shell/iPad | Test target | Portable GTest-oriented composition |
+| Windows SDL | Compatible, unverified for 1.1 | Backend and loader implemented; no release-host evidence |
+| macOS SDL | Compatible, unverified for 1.1 | Backend and loader implemented; no release-host evidence |
 
-| Target | Command |
-| --- | --- |
-| Linux (SDL3) | `pio run -e raith_linux -t pocketos_run` |
-| Windows (SDL3) | `pio run -e raith_windows -t pocketos_run` |
-| Windows Full HD | `pio run -e raith_windows_xl -t pocketos_run` |
-| Browser/WASM candidate | `pio run -e atum_interactive` |
+## Build
 
-Developers: run `sh build.sh fast` for incremental, device-free Foundation, Time display and offline contract-snapshot feedback (Git required). Use `sh build.sh fast clean` for a cold build (ten-second goal); full CI and target acceptance remain required.
+Prerequisites are a C++17 compiler, Python 3, `git`, `sha256sum`, and SDL2 at runtime for the desktop simulator. PlatformIO is additionally required for Waveshare firmware.
 
-See the [documentation](doc/README.md), [build and target guide](doc/BUILD_AND_TARGETS.md), [controls](CONTROLS.md), [hardware contracts](doc/CONTRACTS.md) and [current workflow results](https://github.com/vincentteuben/PocketOS/actions).
-
-## Create your own app
-
-**[Try Create — ChatGPT or Claude](https://vincentteuben.github.io/PocketOS/testers.html)** — copy an idea-specific prompt, use the official preview and optionally share a stage-by-stage report.
-
-Tell your preferred LLM what you want to make:
-
-```text
-Create github.com/vincentteuben/PocketOS Make an original puzzle game!
+```sh
+sh build.sh test
+sh build.sh desktop --no-run
+sh build.sh release-host
 ```
 
-1. **Eline** shows one graphical concept; **Isis** presents one transparent cost estimate for your AI provider, when the pricing is available.
-2. Choose **Build!** (or say **Hey ho, let's go!**) or **Change concept**. Build requires explicit approval.
-3. **Koen** creates an app branch in your own Store fork. You receive **Play / Test game** for the real preview and a fictional PocketOS office journal episode that continues the community story.
-4. Try the application. When you accept it, you can submit the app and its episode to the [PocketOS Store](https://github.com/vincentteuben/PocketOS-Store) for independent maintainer review.
+`release-host` runs unit tests, coverage, acceptance, performance, PPM golden, freestanding, kiosk, examples, SDL and ASan/UBSan. `sh build.sh release` additionally requires a successful Waveshare compile and current physical-hardware attestation.
 
-For a fresh chat with restricted GitHub access, use the [single-fetch Create kit](https://vincentteuben.github.io/PocketOS/create-llms.txt) — the pinned official text specifications and isolated draft Preview Lab handoff in one read. Some fresh chats cannot fetch a bare GitHub URL. If the LLM has not read the actual Store instructions, use the [copyable Create handoff](doc/create-handoff.txt) and, if needed, attach the [official Store source ZIP](https://github.com/vincentteuben/PocketOS-Store/archive/refs/heads/main.zip). No GitHub write permission is needed for a local preview; actual source and builder access are required. Never substitute a different framework or pretend that an app was built, published or run.
+## RC4 — native Tab5
 
-The Store's pinned RAITH web-preview format targets direct play from RAM with no prior runtime installation (use the current Store builder); native PocketOS packages and in-OS Store installation are a separate integration path and are not yet supplied by this catalogue. Read the [Create protocol](llms.txt), [community guide](doc/COMMUNITY.md), [Create UX](https://github.com/vincentteuben/PocketOS-Store/blob/main/CREATE.md) and [Store contribution guide](https://github.com/vincentteuben/PocketOS-Store/blob/main/CONTRIBUTING.md) and [cross-LLM acceptance](https://github.com/vincentteuben/PocketOS-Store/blob/main/ACCEPTANCE.md).
+The native target is an independent ESP-IDF project under
+`src/platform/tab5_native/`. It consumes the canonical PocketOS sources and
+owns its own RGB565 framebuffer. RAITH, Arduino, SDL and LVGL are not required
+by this target. It is **not yet bare metal**: ESP-IDF and its FreeRTOS runtime
+are prerequisites. RC4 extends the optional versioned native C++ peripheral provider; existing platform, resource and pure-C application ABIs are unchanged. The public header checksum was intentionally updated. The native Hardware app exposes the implemented operations.
 
-## Ask the team or meet the creator
-
-```text
-Ask github.com/vincentteuben/PocketOS How much does PocketOS cost?
-Info github.com/vincentteuben/PocketOS
+```sh
+sh build.sh tab5 test                 # Linux host, no ESP-IDF
+. /path/to/esp-idf/export.sh          # ESP-IDF 5.5.x, P4 toolchain
+sh build.sh tab5 matrix              # six separate IDF 5.5.2 profile builds; no flash
 ```
 
-Ask answers using the public documentation and the most relevant fictional AI team member. Info displays the original crown, slogan and creator credit. Both are read-only. See the [Ask handoff](doc/ask-handoff.txt), [official creator card](https://vincentteuben.github.io/PocketOS/info.html) and [full LLM protocol](llms.txt). For a new/restricted chat, use the [Info handoff](doc/info-handoff.txt): it supplies the exact creator-card URL even if GitHub or web search is unavailable. Never substitute a different project named PocketOS. The [command guide](https://vincentteuben.github.io/PocketOS/protocol.html) has copyable prompts for all four commands.
+See [RC4 release status and test evidence](docs/RC4_RELEASE.md) and
+[Tab5 platform and physical acceptance](src/platform/tab5_native/README.md).
+The source candidate must pass the native compiler and actual board acceptance
+before it may be called firmware-qualified.
 
-## The PocketOS philosophy
+## Hello World
 
-**Open source. Protected core. Unlimited creativity.**
+```cpp
+#include "pocketos/app.h"
 
-- Everyone is welcome to read, learn from, fork and improve the software.
-- The official core stays protected: changes go through pull requests, tests and trusted review. A community app never needs permission to write directly to the core.
-- A consistent, clean, simple visual identity makes PocketOS recognizable on every target.
-- PocketOS does not charge for app creation or submission. Users may pay their own LLM provider; they decide whether an estimate is worth it.
-- PocketOS is available under the [MIT License](LICENSE), including for commercial and closed-source use. Preserve the required copyright and permission notices and respect third-party licenses.
-- The ongoing [PocketOS journal](journal/) is fictional office storytelling, not fabricated technical evidence. Each app adds a new chapter to the story; actual results are always reported separately.
+void hello_world(PocketOSAppContext& app) {
+    app.clear(app.theme_color(PocketOSThemeColor::Background));
+    app.center_text("Hello World!", 176, PocketOSTextSize::Normal,
+                    app.theme_color(PocketOSThemeColor::Text));
+}
+```
 
-If PocketOS becomes part of your creation, I kindly ask you to display my original crown and credit me by name. This is a personal request, not a condition of the MIT license. [Original artwork and attribution policy](license/ATTRIBUTION.md).
+See [PocketOS.md](PocketOS.md) for the complete architecture and operating contract. The checksum-named API and technical reports are generated against the current public header and source manifest. Use RC4 release notes for exact target qualification; [CHANGELOG.md](CHANGELOG.md) contains release notes.
 
-**Vincent Teuben**  
-[vincentteuben@gmail.com](mailto:vincentteuben@gmail.com)
+## License
 
-<img src="license/crown.svg" alt="Vincent Teuben's original crown" width="100">
+PocketOS is available under the [MIT License](LICENSE).

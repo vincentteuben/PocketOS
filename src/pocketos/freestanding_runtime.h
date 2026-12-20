@@ -21,16 +21,7 @@ float fabsf(float value);
 float fminf(float left, float right);
 float fmaxf(float left, float right);
 float roundf(float value);
-float floorf(float value);
-float atan2f(float y, float x);
 float sqrtf(float value);
 float sinf(float value);
 float cosf(float value);
-float powf(float base,float exponent);
-float expf(float value);
-float logf(float value);
-float log10f(float value);
-float tanf(float value);
-float fmodf(float numerator,float denominator);
-double fmod(double numerator,double denominator);
 }

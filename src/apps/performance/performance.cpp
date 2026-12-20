@@ -1,14 +1,7 @@
-#include "apps/app_support.h"
-#include "apps/performance/runtime.h"
-#include "pocketos/performance.h"
-
 // ----------------------------------------------------------------------------
 // PERF
 // ----------------------------------------------------------------------------
 #if POCKET_OS_APP_PERF
-namespace {
-using namespace pocketos_app;
-
 constexpr uint16_t PERF_ACCENT = 0x07E0;
 static PocketOSPerformanceSuite PERF_SUITE;
 static PocketOSListViewState PERF_LIST;
@@ -19,7 +12,7 @@ static uint32_t perf_clock(void* user) {
 }
 
 static void perf_print(PocketOSAppContext& c) {
-    c.console_write("PocketOS performance results:");
+    c.repl_write("PocketOS performance results:");
     const char* category = nullptr;
     for (size_t index = 0; index < PERF_SUITE.result_count(); ++index) {
         const PocketOSPerformanceResult* result = PERF_SUITE.result(index);
@@ -28,17 +21,17 @@ static void perf_print(PocketOSAppContext& c) {
             category = result->category;
             char heading[32];
             snprintf(heading, sizeof(heading), "%s:", category);
-            c.console_write(heading);
+            c.repl_write(heading);
         }
         char line[80];
         pocket_os_performance_format(*result, line, sizeof(line));
-        c.console_write(line);
+        c.repl_write(line);
     }
     char summary[40];
     snprintf(summary, sizeof(summary), "Benchmarks: %u / %u",
              static_cast<unsigned>(PERF_SUITE.result_count()),
              static_cast<unsigned>(PERF_SUITE.total_count()));
-    c.console_write(summary);
+    c.repl_write(summary);
     PERF_REPORTED = true;
 }
 
@@ -93,13 +86,5 @@ static void perf_update(PocketOSAppContext& c) {
 static bool perf_event(PocketOSAppContext& c, const PocketOSEvent& event) {
     return c.gui_list_event(PERF_LIST, event,
                             static_cast<int>(PERF_SUITE.result_count()));
-}
-
-} // namespace
-
-PocketOSApp pocket_os_performance_app() {
-    return pocketos_app::make_descriptor("PERF", "On-target benchmark suite", pocket_os_app_icon("PERF"), perf_init,
-     perf_update, nullptr, perf_event, PERF_Q, 2, nullptr, 0,
-     PERF_ACCENT, false);
 }
 #endif

@@ -1,0 +1,11 @@
+PocketOS root -> acceptance
+[1/3] compile full display acceptance image
+[2/3] run native display profiles
+mono_128x64_2btn             PASS (128x64, 1024 native bytes)
+epaper_250x122_4btn          PASS (250x122, 7686 native bytes)
+rgb565_448x368_2btn          PASS (448x368, 329728 native bytes)
+rgb565_800x480_8btn          PASS (800x480, 768000 native bytes)
+rgb888_1280x800_32btn        PASS (1280x800, 3072000 native bytes)
+[3/3] compile and run serial-only image
+serial_only                 PASS (3 serial log lines)
+PocketOS acceptance: PASS

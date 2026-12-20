@@ -1,0 +1,7 @@
+PocketOS root -> src/platform/tab5_native
+BLOCKED default: ESP-IDF 5.5.2 not installed / exported
+BLOCKED minimal: ESP-IDF 5.5.2 not installed / exported
+BLOCKED camera-ppa: ESP-IDF 5.5.2 not installed / exported
+BLOCKED usb-ble: ESP-IDF 5.5.2 not installed / exported
+BLOCKED rs485-ppa: ESP-IDF 5.5.2 not installed / exported
+BLOCKED usb-ppa: ESP-IDF 5.5.2 not installed / exported

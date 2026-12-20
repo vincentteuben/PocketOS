@@ -12,19 +12,14 @@ bool service_audio_init(ServiceContext& c) {
 
 void service_audio_update(ServiceContext& c) {
     auto* state = S(c.os());
-    const bool was_muted=state->audio_muted;
     state->audio_muted = state->service_registry.get_bool(
         "/AUDIO/muted", state->audio_muted);
     const int volume = clamp_int(state->service_registry.get_int(
         "/AUDIO/volume", state->audio_volume), 0, 100);
-    if (volume != state->audio_volume || was_muted != state->audio_muted) {
+    if (volume != state->audio_volume) {
         state->audio_volume = volume;
         if (c.platform().audio_volume) {
-#if defined(POCKETOS_NATIVE_TOUCH_UI)
-            c.platform().audio_volume(c.platform().user, state->audio_muted ? 0 : volume);
-#else
             c.platform().audio_volume(c.platform().user, volume);
-#endif
         }
     }
 

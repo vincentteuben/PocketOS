@@ -48,7 +48,7 @@ private:
     size_t result_count_ = 0;
 };
 
-// Produces the report row shared by serial/CONSOLE and the hosted target:
+// Produces the report row shared by serial/REPL and the hosted target:
 //       draw_pixel                     12345.678 / sec.
 void pocket_os_performance_format(const PocketOSPerformanceResult& result,
                                   char* output, size_t capacity);

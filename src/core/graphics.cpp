@@ -1,26 +1,9 @@
 #include "pocketos/internal.h"
-#if defined(POCKETOS_RAITH_LINUX)
-#include "resources/fonts/clock_outlines.h"
-#endif
-#include "pocketos/display_profile.h"
 
 namespace {
 
 inline void span_fill(uint16_t* dst, int count, uint16_t color) {
-    if (!dst || count <= 0) return;
-
-    // Align once, then write two RGB565 pixels per store. This matters on
-    // external RAM targets and is also cheaper for long CPU-rendered spans.
-    if (reinterpret_cast<uintptr_t>(dst) & 3u) {
-        *dst++ = color;
-        --count;
-    }
-    const uint32_t pair = static_cast<uint32_t>(color) |
-                          (static_cast<uint32_t>(color) << 16);
-    auto* pairs = reinterpret_cast<uint32_t*>(dst);
-    const int pair_count = count >> 1;
-    for (int i = 0; i < pair_count; ++i) pairs[i] = pair;
-    if (count & 1) dst[pair_count * 2] = color;
+    for (int i = 0; i < count; ++i) dst[i] = color;
 }
 
 inline void hline_clipped(uint16_t* pixels, int width, int height,
@@ -71,19 +54,6 @@ inline uint8_t alpha_from_sample(unsigned sample, int bpp) {
     }
 }
 
-// Validate the full packed surface before any sampler can read it.
-// Guard bit-index arithmetic too, including on 32-bit embedded targets.
-inline bool valid_mask(const PocketOSSurface& surface) {
-    const int bpp = static_cast<int>(surface.format);
-    if (!surface.data || !surface.width || !surface.height ||
-        (bpp != 1 && bpp != 2 && bpp != 4 && bpp != 8)) return false;
-    const size_t count = static_cast<size_t>(surface.width) * surface.height;
-    if (count > static_cast<size_t>(-1) / static_cast<size_t>(bpp)) return false;
-    const size_t bits = count * static_cast<size_t>(bpp);
-    const size_t required = bits / 8u + (bits % 8u != 0);
-    return surface.data_size >= required;
-}
-
 inline uint8_t mask_alpha(const uint8_t* data, int surface_width, int x, int y,
                           int bpp) {
     const size_t bit = (static_cast<size_t>(y) * surface_width + x) *
@@ -99,43 +69,11 @@ inline void blend_mask_region(uint16_t* pixels, int target_width, int target_hei
                               int dst_x, int dst_y, int scale,
                               uint16_t color) {
     const int bpp = static_cast<int>(surface.format);
-    if (!pixels || scale < 1 || !valid_mask(surface)) return;
+    if (!pixels || !surface.data || scale < 1) return;
+    if (bpp != 1 && bpp != 2 && bpp != 4 && bpp != 8) return;
     const uint8_t* data = static_cast<const uint8_t*>(surface.data);
-    const bool fully_visible = dst_x >= 0 && dst_y >= 0 &&
-        dst_x + src_w * scale <= target_width &&
-        dst_y + src_h * scale <= target_height;
 
     if (scale == 1) {
-        if (fully_visible) {
-            for (int sy = 0; sy < src_h; ++sy) {
-                size_t bit = (static_cast<size_t>(src_y + sy) *
-                              surface.width + src_x) *
-                             static_cast<size_t>(bpp);
-                uint16_t* target = pixels +
-                    static_cast<size_t>(dst_y + sy) * target_width + dst_x;
-                if (bpp == 1) {
-                    for (int sx = 0; sx < src_w; ++sx, ++bit) {
-                        if (data[bit >> 3u] & (0x80u >> (bit & 7u))) {
-                            target[sx] = color;
-                        }
-                    }
-                } else {
-                    const unsigned sample_mask = (1u << bpp) - 1u;
-                    for (int sx = 0; sx < src_w;
-                         ++sx, bit += static_cast<size_t>(bpp)) {
-                        const int shift = 8 - bpp -
-                            static_cast<int>(bit & 7u);
-                        const unsigned sample =
-                            (data[bit >> 3u] >> shift) & sample_mask;
-                        if (!sample) continue;
-                        const uint8_t alpha = alpha_from_sample(sample, bpp);
-                        target[sx] = alpha == 255
-                            ? color : pocketos::mix565(target[sx], color, alpha);
-                    }
-                }
-            }
-            return;
-        }
         for (int sy = 0; sy < src_h; ++sy) {
             const int py = dst_y + sy;
             if (py < 0 || py >= target_height) continue;
@@ -152,56 +90,6 @@ inline void blend_mask_region(uint16_t* pixels, int target_width, int target_hei
                 if (alpha == 0) continue;
                 uint16_t& target = row[px];
                 target = alpha == 255 ? color : pocketos::mix565(target, color, alpha);
-            }
-        }
-        return;
-    }
-
-    if (fully_visible) {
-        for (int sy = 0; sy < src_h; ++sy) {
-            size_t bit = (static_cast<size_t>(src_y + sy) * surface.width +
-                          src_x) * static_cast<size_t>(bpp);
-            for (int sx = 0; sx < src_w;
-                 ++sx, bit += static_cast<size_t>(bpp)) {
-                const uint8_t byte = data[bit >> 3u];
-                const int shift = 8 - bpp - static_cast<int>(bit & 7u);
-                const uint8_t alpha = alpha_from_sample(
-                    (byte >> shift) & ((1u << bpp) - 1u), bpp);
-                if (alpha == 0) continue;
-                const int base_x = dst_x + sx * scale;
-                const int base_y = dst_y + sy * scale;
-                if (scale == 2 && alpha != 255) {
-                    uint16_t* top = pixels +
-                        static_cast<size_t>(base_y) * target_width + base_x;
-                    uint16_t* bottom = top + target_width;
-                    if (top[0] == top[1] && top[0] == bottom[0] &&
-                        top[0] == bottom[1]) {
-                        const uint16_t blended = pocketos::mix565(
-                            top[0], color, alpha);
-                        top[0] = blended;
-                        top[1] = blended;
-                        bottom[0] = blended;
-                        bottom[1] = blended;
-                    } else {
-                        top[0] = pocketos::mix565(top[0], color, alpha);
-                        top[1] = pocketos::mix565(top[1], color, alpha);
-                        bottom[0] = pocketos::mix565(bottom[0], color, alpha);
-                        bottom[1] = pocketos::mix565(bottom[1], color, alpha);
-                    }
-                    continue;
-                }
-                for (int yy = 0; yy < scale; ++yy) {
-                    uint16_t* target = pixels +
-                        static_cast<size_t>(base_y + yy) * target_width + base_x;
-                    if (alpha == 255) {
-                        span_fill(target, scale, color);
-                    } else {
-                        for (int xx = 0; xx < scale; ++xx) {
-                            target[xx] = pocketos::mix565(
-                                target[xx], color, alpha);
-                        }
-                    }
-                }
             }
         }
         return;
@@ -244,29 +132,6 @@ void Graphics::attach(uint16_t* b, size_t cap, int w, int h) {
     width_ = w;
     height_ = h;
     damage_ = {};
-#if defined(POCKETOS_GRAPHICS_PRESERVED_CLEAR) && POCKETOS_GRAPHICS_PRESERVED_CLEAR
-    clear_history_index_ = -1;
-    if (b && w > 0 && h > 0) {
-        for (int i = 0; i < ClearHistoryCount; ++i) {
-            const ClearHistory& history = clear_history_[i];
-            if (history.pixels == b && history.width == w &&
-                history.height == h) {
-                clear_history_index_ = i;
-                break;
-            }
-        }
-        if (clear_history_index_ < 0) {
-            clear_history_index_ = next_clear_history_;
-            next_clear_history_ = (next_clear_history_ + 1) %
-                                  ClearHistoryCount;
-            ClearHistory& history = clear_history_[clear_history_index_];
-            history = {};
-            history.pixels = b;
-            history.width = w;
-            history.height = h;
-        }
-    }
-#endif
 }
 
 void Graphics::begin_frame() { damage_ = {}; }
@@ -282,82 +147,23 @@ void Graphics::damage(int x, int y, int w, int h) {
     if (x2 <= x || y2 <= y) return;
     if (!damage_.valid) {
         damage_ = {x, y, x2 - x, y2 - y, true};
-    } else {
-        const int old_x2 = damage_.x + damage_.w;
-        const int old_y2 = damage_.y + damage_.h;
-        const int nx = x < damage_.x ? x : damage_.x;
-        const int ny = y < damage_.y ? y : damage_.y;
-        const int ex = x2 > old_x2 ? x2 : old_x2;
-        const int ey = y2 > old_y2 ? y2 : old_y2;
-        damage_ = {nx, ny, ex - nx, ey - ny, true};
+        return;
     }
-#if defined(POCKETOS_GRAPHICS_PRESERVED_CLEAR) && POCKETOS_GRAPHICS_PRESERVED_CLEAR
-    if (clear_history_index_ >= 0) {
-        ClearHistory& history = clear_history_[clear_history_index_];
-        if (!history.overflow) {
-            bool merged = false;
-            for (int i = 0; i < history.region_count; ++i) {
-                DamageRect& old = history.region[i];
-                const int old_x2 = old.x + old.w;
-                const int old_y2 = old.y + old.h;
-                if (x > old_x2 || x2 < old.x ||
-                    y > old_y2 || y2 < old.y) continue;
-                const int nx = x < old.x ? x : old.x;
-                const int ny = y < old.y ? y : old.y;
-                const int ex = x2 > old_x2 ? x2 : old_x2;
-                const int ey = y2 > old_y2 ? y2 : old_y2;
-                old = {nx, ny, ex - nx, ey - ny, true};
-                merged = true;
-                break;
-            }
-            if (!merged) {
-                if (history.region_count < ClearRegionCapacity) {
-                    history.region[history.region_count++] =
-                        {x, y, x2 - x, y2 - y, true};
-                } else {
-                    history.overflow = true;
-                }
-            }
-        }
-    }
-#endif
+    const int old_x2 = damage_.x + damage_.w;
+    const int old_y2 = damage_.y + damage_.h;
+    const int nx = x < damage_.x ? x : damage_.x;
+    const int ny = y < damage_.y ? y : damage_.y;
+    const int ex = x2 > old_x2 ? x2 : old_x2;
+    const int ey = y2 > old_y2 ? y2 : old_y2;
+    damage_ = {nx, ny, ex - nx, ey - ny, true};
 }
 
 void Graphics::clear(uint16_t c) {
     if (!ready()) return;
     uint16_t* dst = pixels_;
     const size_t total = static_cast<size_t>(width_) * height_;
-#if defined(POCKETOS_GRAPHICS_PRESERVED_CLEAR) && POCKETOS_GRAPHICS_PRESERVED_CLEAR
-    if (clear_history_index_ >= 0) {
-        ClearHistory& history = clear_history_[clear_history_index_];
-        if (history.background_valid && history.background == c &&
-            !history.overflow) {
-            for (int i = 0; i < history.region_count; ++i) {
-                const DamageRect& region = history.region[i];
-                for (int yy = 0; yy < region.h; ++yy) {
-                    span_fill(dst + static_cast<size_t>(region.y + yy) * width_ +
-                                  region.x,
-                              region.w, c);
-                }
-            }
-            history.region_count = 0;
-            damage_ = {0, 0, width_, height_, true};
-            return;
-        }
-        history.region_count = 0;
-        history.overflow = false;
-        history.background = c;
-        history.background_valid = true;
-    }
-#endif
-    // RGB565 black, white, and any other byte-uniform color can use libc's
-    // highly optimized bulk fill. Other colors use paired 32-bit stores.
-    if (static_cast<uint8_t>(c) == static_cast<uint8_t>(c >> 8)) {
-        memset(dst, static_cast<uint8_t>(c), total * sizeof(uint16_t));
-    } else {
-        span_fill(dst, static_cast<int>(total), c);
-    }
-    damage_ = {0, 0, width_, height_, true};
+    for (size_t i = 0; i < total; ++i) dst[i] = c;
+    damage(0, 0, width_, height_);
 }
 
 void Graphics::pixel(int x, int y, uint16_t c) {
@@ -437,57 +243,31 @@ void Graphics::round_rect(int x, int y, int w, int h, int r, uint16_t c, bool fi
 
     r = clamp_int(r, 1, (w < h ? w : h) / 2);
     if (fill) {
-        const int left_center = x + r;
-        const int right_center = x + w - r - 1;
-        const int top_center = y + r;
-        const int bottom_center = y + h - r - 1;
-        for (int row = top_center; row <= bottom_center; ++row) {
-            hline_clipped(pixels_, width_, height_, x, x + w - 1, row, c);
-        }
         const int radius_squared = r * r;
-        int extent = r;
-        for (int offset = 1; offset <= r; ++offset) {
-            while (extent > 0 &&
-                   extent * extent + offset * offset > radius_squared) {
-                --extent;
+        for (int row = 0; row < h; ++row) {
+            int inset = 0;
+            if (row < r) {
+                const int dy = r - row - 1;
+                inset = r - static_cast<int>(
+                    sqrtf(static_cast<float>(radius_squared - dy * dy)));
+            } else if (row >= h - r) {
+                const int dy = row - (h - r);
+                inset = r - static_cast<int>(
+                    sqrtf(static_cast<float>(radius_squared - dy * dy)));
             }
-            hline_clipped(pixels_, width_, height_, left_center - extent,
-                          right_center + extent, top_center - offset, c);
-            hline_clipped(pixels_, width_, height_, left_center - extent,
-                          right_center + extent, bottom_center + offset, c);
+            hline_clipped(pixels_, width_, height_, x + inset,
+                          x + w - inset - 1, y + row, c);
         }
     } else {
-        const int left_center = x + r;
-        const int right_center = x + w - r - 1;
-        const int top_center = y + r;
-        const int bottom_center = y + h - r - 1;
-        int dx = r;
-        int dy = 0;
-        int error = 1 - r;
-        while (dx >= dy) {
-            plot_clipped(pixels_, width_, height_, left_center - dx,
-                         top_center - dy, c);
-            plot_clipped(pixels_, width_, height_, left_center - dy,
-                         top_center - dx, c);
-            plot_clipped(pixels_, width_, height_, right_center + dx,
-                         top_center - dy, c);
-            plot_clipped(pixels_, width_, height_, right_center + dy,
-                         top_center - dx, c);
-            plot_clipped(pixels_, width_, height_, left_center - dx,
-                         bottom_center + dy, c);
-            plot_clipped(pixels_, width_, height_, left_center - dy,
-                         bottom_center + dx, c);
-            plot_clipped(pixels_, width_, height_, right_center + dx,
-                         bottom_center + dy, c);
-            plot_clipped(pixels_, width_, height_, right_center + dy,
-                         bottom_center + dx, c);
-            ++dy;
-            if (error < 0) {
-                error += 2 * dy + 1;
-            } else {
-                --dx;
-                error += 2 * (dy - dx) + 1;
-            }
+        for (int a = 0; a <= 90; ++a) {
+            const float q = a * 0.0174532925f;
+            const int dx = static_cast<int>(cosf(q) * r);
+            const int dy = static_cast<int>(sinf(q) * r);
+            plot_clipped(pixels_, width_, height_, x + r - dx, y + r - dy, c);
+            plot_clipped(pixels_, width_, height_, x + w - r - 1 + dx, y + r - dy, c);
+            plot_clipped(pixels_, width_, height_, x + r - dx, y + h - r - 1 + dy, c);
+            plot_clipped(pixels_, width_, height_, x + w - r - 1 + dx,
+                         y + h - r - 1 + dy, c);
         }
         hline_clipped(pixels_, width_, height_, x + r, x + w - r - 1, y, c);
         hline_clipped(pixels_, width_, height_, x + r, x + w - r - 1, y + h - 1, c);
@@ -523,19 +303,9 @@ void Graphics::circle(int cx, int cy, int r, uint16_t c) {
 
 void Graphics::fill_circle(int cx, int cy, int r, uint16_t c) {
     if (!ready() || r < 0) return;
-    const int radius_squared = r * r;
-    int extent = r;
-    for (int offset = 0; offset <= r; ++offset) {
-        while (extent > 0 &&
-               extent * extent + offset * offset > radius_squared) {
-            --extent;
-        }
-        hline_clipped(pixels_, width_, height_, cx - extent, cx + extent,
-                      cy + offset, c);
-        if (offset) {
-            hline_clipped(pixels_, width_, height_, cx - extent, cx + extent,
-                          cy - offset, c);
-        }
+    for (int y = -r; y <= r; ++y) {
+        const int x = static_cast<int>(sqrtf(static_cast<float>(r * r - y * y)));
+        hline_clipped(pixels_, width_, height_, cx - x, cx + x, cy + y, c);
     }
     damage(cx - r, cy - r, r * 2 + 1, r * 2 + 1);
 }
@@ -546,56 +316,64 @@ void Graphics::triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t
     line(x2, y2, x0, y0, c);
 }
 
+static int edge(int ax, int ay, int bx, int by, int cx, int cy) {
+    return (cx - ax) * (by - ay) - (cy - ay) * (bx - ax);
+}
+
 void Graphics::fill_triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t c) {
     if (!ready()) return;
-    struct Point { int x; int y; } points[3] = {
-        {x0, y0}, {x1, y1}, {x2, y2}
-    };
-    if (points[1].y < points[0].y) {
-        const Point swap = points[0]; points[0] = points[1]; points[1] = swap;
-    }
-    if (points[2].y < points[0].y) {
-        const Point swap = points[0]; points[0] = points[2]; points[2] = swap;
-    }
-    if (points[2].y < points[1].y) {
-        const Point swap = points[1]; points[1] = points[2]; points[2] = swap;
-    }
+    int minx = x0 < x1 ? (x0 < x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
+    int maxx = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
+    int miny = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
+    int maxy = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
+    const int area = edge(x0, y0, x1, y1, x2, y2);
 
-    const int min_x = x0 < x1 ? (x0 < x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
-    const int max_x = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
-    if (points[0].y == points[2].y) {
-        hline_clipped(pixels_, width_, height_, min_x, max_x, points[0].y, c);
-        damage(min_x, points[0].y, max_x - min_x + 1, 1);
-        return;
-    }
+    minx = clamp_int(minx, 0, width_ - 1);
+    maxx = clamp_int(maxx, 0, width_ - 1);
+    miny = clamp_int(miny, 0, height_ - 1);
+    maxy = clamp_int(maxy, 0, height_ - 1);
+    if (minx > maxx || miny > maxy) return;
 
-    auto draw_half = [&](const Point& a, const Point& b, bool include_last) {
-        if (a.y == b.y) return;
-        const int y_end = include_last ? b.y : b.y - 1;
-        const int long_step = ((points[2].x - points[0].x) * 65536) /
-                              (points[2].y - points[0].y);
-        const int short_step = ((b.x - a.x) * 65536) / (b.y - a.y);
-        int long_x = points[0].x * 65536 +
-                     long_step * (a.y - points[0].y);
-        int short_x = a.x * 65536;
-        for (int yy = a.y; yy <= y_end; ++yy) {
-            const int lx = long_x >> 16;
-            const int sx = short_x >> 16;
-            hline_clipped(pixels_, width_, height_, lx, sx, yy, c);
-            long_x += long_step;
-            short_x += short_step;
+    int row_w0 = edge(x1, y1, x2, y2, minx, miny);
+    int row_w1 = edge(x2, y2, x0, y0, minx, miny);
+    int row_w2 = edge(x0, y0, x1, y1, minx, miny);
+    const int step_x_w0 = y2 - y1;
+    const int step_x_w1 = y0 - y2;
+    const int step_x_w2 = y1 - y0;
+    const int step_y_w0 = x1 - x2;
+    const int step_y_w1 = x2 - x0;
+    const int step_y_w2 = x0 - x1;
+
+    for (int y = miny; y <= maxy; ++y) {
+        uint16_t* row = pixels_ + static_cast<size_t>(y) * width_;
+        int w0 = row_w0;
+        int w1 = row_w1;
+        int w2 = row_w2;
+        for (int x = minx; x <= maxx; ++x) {
+            if ((area >= 0 && w0 >= 0 && w1 >= 0 && w2 >= 0) ||
+                (area < 0 && w0 <= 0 && w1 <= 0 && w2 <= 0)) {
+                row[x] = c;
+            }
+            w0 += step_x_w0;
+            w1 += step_x_w1;
+            w2 += step_x_w2;
         }
-    };
-    draw_half(points[0], points[1], false);
-    draw_half(points[1], points[2], true);
-    damage(min_x, points[0].y, max_x - min_x + 1,
-           points[2].y - points[0].y + 1);
+        row_w0 += step_y_w0;
+        row_w1 += step_y_w1;
+        row_w2 += step_y_w2;
+    }
+    damage(minx, miny, maxx - minx + 1, maxy - miny + 1);
 }
 
 uint8_t Graphics::mask_sample(const PocketOSSurface& surface, int x, int y) {
     const int bpp = static_cast<int>(surface.format);
-    if (!valid_mask(surface) || x < 0 || y < 0 ||
-        x >= surface.width || y >= surface.height) return 0;
+    if (!surface.data || x < 0 || y < 0 || x >= surface.width || y >= surface.height ||
+        (bpp != 1 && bpp != 2 && bpp != 4 && bpp != 8)) {
+        return 0;
+    }
+    const size_t bit = (static_cast<size_t>(y) * surface.width + x) *
+                       static_cast<size_t>(bpp);
+    if (bit + static_cast<size_t>(bpp) > surface.data_size * 8u) return 0;
     return mask_alpha(static_cast<const uint8_t*>(surface.data), surface.width, x, y, bpp);
 }
 
@@ -619,7 +397,7 @@ void Graphics::glyph(const PocketOSFont& font, int x, int y, int scale, uint16_t
 
 void Graphics::text(const PocketOSFont& font, int x, int y, int scale, uint16_t c,
                     const char* t) {
-    if (!t || !font.atlas || !valid_mask(*font.atlas)) return;
+    if (!t || !font.atlas) return;
     if (scale < 1) scale = 1;
 
     const int origin_x = x;
@@ -655,137 +433,9 @@ void Graphics::text(const PocketOSFont& font, int x, int y, int scale, uint16_t 
     if (max_width > 0) damage(origin_x, origin_y, max_width, line_count * font.cell_height * scale);
 }
 
-namespace {
-int profile_text_height(int w, int h, PocketOSTextSize size) {
-    const auto t = pocketos::display_tokens(w,h);
-    return size == PocketOSTextSize::Small ? t.small_font :
-           size == PocketOSTextSize::Big ? t.large_font : t.normal_font;
-}
-int profile_advance(const PocketOSFont& font, uint8_t ch, int height) {
-    const int a = font.advances ? font.advances[ch-font.char_start] : font.cell_width;
-    const int scaled = (a*height + font.cell_height/2)/font.cell_height;
-    return scaled > 0 ? scaled : 1;
-}
-uint8_t profile_char(const PocketOSFont& font, uint8_t ch) {
-    return ch >= font.char_start && ch <= font.char_end ? ch :
-        ('?' >= font.char_start && '?' <= font.char_end ? '?' : font.char_start);
-}
-}
 void Graphics::text(int x, int y, PocketOSTextSize size, uint16_t c, const char* t) {
-    text_at_height(x,y,size,profile_text_height(width_,height_,size),c,t);
-}
-
-void Graphics::text_at_height(int x,int y,PocketOSTextSize size,int h,uint16_t c,const char* t) {
-#if defined(POCKETOS_RAITH_LINUX)
-    if(ready() && size==PocketOSTextSize::Big && h>=64 && h<=pocketos_clock_font::Cache::max_h && pocketos_clock_font::supported(t)){
-        static pocketos_clock_font::Cache cache;
-        for(;*t;++t){
-            const int i=pocketos_clock_font::index(*t),w=pocketos_clock_font::advance(i,h);
-            const auto* mask=cache.get(i,h);
-            const PocketOSSurface surface{PocketOSSurfaceFormat::Mask8Bpp,static_cast<uint16_t>(w),static_cast<uint16_t>(h),static_cast<size_t>(w*h),mask};
-            const PocketOSImage image{PocketOSImageType::Mask,&surface};
-            this->image(image,x,y,1,c);
-            x+=w;
-        }
-        return;
-    }
-#endif
     const PocketOSTextStyle style = pocket_os_text_style(size);
-    if (h<1 || !ready() || !t || !style.font || !style.font->atlas) return;
-    const auto& f = *style.font;
-    if (!f.cell_height || !f.cell_width || !f.atlas_columns || !valid_mask(*f.atlas)) return;
-    const int w = (f.cell_width*h + f.cell_height-1)/f.cell_height;
-    const int origin = x;
-#if defined(POCKETOS_RAITH_LINUX) || (defined(POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS) && POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS > 0)
-    // Keep the approved FreeSans metrics, but cache the filtered coverage.
-    // UI text normally uses only a few physical heights; no per-frame resampling.
-#if defined(POCKETOS_RAITH_LINUX)
-    static constexpr unsigned cache_slots=128, cache_edge=64;
-#else
-    static constexpr unsigned cache_slots=POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS;
-    static constexpr unsigned cache_edge=POCKETOS_GRAPHICS_GLYPH_CACHE_EDGE;
-    static_assert(cache_slots <= 128 && cache_edge > 0 && cache_edge <= 64,
-                  "bounded filtered glyph cache");
-#endif
-    struct FilteredGlyph {
-        const PocketOSFont* font=nullptr;
-        int height=0;
-        uint8_t character=0;
-        uint8_t alpha[cache_edge*cache_edge]={};
-    };
-    static FilteredGlyph glyph_cache[cache_slots];
-#endif
-    const int bpp = static_cast<int>(f.atlas->format);
-    const auto* data = static_cast<const uint8_t*>(f.atlas->data);
-    for (; *t; ++t) {
-        if (*t == '\n') { x=origin; y+=h; continue; }
-        const uint8_t ch = profile_char(f, static_cast<uint8_t>(*t));
-        const int i=ch-f.char_start;
-        const int sx=(i%f.atlas_columns)*f.cell_width, sy=(i/f.atlas_columns)*f.cell_height;
-        if (i < f.atlas_columns*f.atlas_rows && sx+f.cell_width<=f.atlas->width &&
-            sy+f.cell_height<=f.atlas->height) {
-#if defined(POCKETOS_RAITH_LINUX) || (defined(POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS) && POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS > 0)
-            FilteredGlyph* cached=nullptr;
-            bool hit=false;
-            if(w<=int(cache_edge) && h<=int(cache_edge)){
-                const unsigned key=(unsigned(ch)*37u+unsigned(h)*17u+unsigned(f.cell_height))%cache_slots;
-                cached=&glyph_cache[key];
-                hit=cached->font==&f && cached->height==h && cached->character==ch;
-                if(!hit){
-                    cached->font=&f;cached->height=h;cached->character=ch;
-                }
-            }
-#endif
-            for(int dy=0;dy<h;++dy) for(int dx=0;dx<w;++dx) {
-                const int px=x+dx, py=y+dy;
-                uint8_t alpha=0;
-#if defined(POCKETOS_RAITH_LINUX) || (defined(POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS) && POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS > 0)
-                if(hit)alpha=cached->alpha[dy*w+dx];
-                else {
-#endif
-                const int xx=dx*f.cell_width/w, yy=dy*f.cell_height/h;
-                alpha=mask_alpha(data,f.atlas->width,sx+xx,sy+yy,bpp);
-                // Area-filter coverage when shrinking a glyph atlas. Nearest
-                // sampling drops thin strokes and makes diagonal edges jagged.
-                if (w < f.cell_width || h < f.cell_height) {
-                    const int x0=dx*f.cell_width, x1=(dx+1)*f.cell_width;
-                    const int y0=dy*f.cell_height, y1=(dy+1)*f.cell_height;
-                    uint32_t sum=0;
-                    for(int ay=y0/h;ay<=(y1-1)/h;++ay) {
-                        const int bottom=(ay+1)*h, top=ay*h;
-                        const int wy=(y1<bottom?y1:bottom)-(y0>top?y0:top);
-                        for(int ax=x0/w;ax<=(x1-1)/w;++ax) {
-                            const int right=(ax+1)*w, left=ax*w;
-                            const int wx=(x1<right?x1:right)-(x0>left?x0:left);
-                            sum+=uint32_t(wx*wy)*mask_alpha(data,f.atlas->width,sx+ax,sy+ay,bpp);
-                        }
-                    }
-                    const uint32_t area=uint32_t(f.cell_width)*f.cell_height;
-                    alpha=static_cast<uint8_t>((sum+area/2)/area);
-                }
-                if (w >= f.cell_width && h >= f.cell_height && (w > f.cell_width || h > f.cell_height)) {
-                    const int fx=dx*f.cell_width*256/w, fy=dy*f.cell_height*256/h;
-                    const int ax=fx/256, ay=fy/256;
-                    const int bx=ax+1<f.cell_width?ax+1:ax, by=ay+1<f.cell_height?ay+1:ay;
-                    const unsigned wx=fx%256, wy=fy%256;
-                    const unsigned top=mask_alpha(data,f.atlas->width,sx+ax,sy+ay,bpp)*(256-wx)+mask_alpha(data,f.atlas->width,sx+bx,sy+ay,bpp)*wx;
-                    const unsigned bottom=mask_alpha(data,f.atlas->width,sx+ax,sy+by,bpp)*(256-wx)+mask_alpha(data,f.atlas->width,sx+bx,sy+by,bpp)*wx;
-                    alpha=static_cast<uint8_t>((top*(256-wy)+bottom*wy+32768)/65536);
-                }
-#if defined(POCKETOS_RAITH_LINUX) || (defined(POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS) && POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS > 0)
-                    if(cached)cached->alpha[dy*w+dx]=alpha;
-                }
-#endif
-                if(px<0 || py<0 || px>=width_ || py>=height_) continue;
-                if(alpha) {
-                    auto& dst=pixels_[static_cast<size_t>(py)*width_+px];
-                    dst=alpha==255 ? c : pocketos::mix565(dst,c,alpha);
-                }
-            }
-            damage(x,y,w,h);
-        }
-        x+=profile_advance(f,ch,h);
-    }
+    if (style.font) text(*style.font, x, y, style.scale, c, t);
 }
 
 int Graphics::text_width(const PocketOSFont& font, const char* t, int scale) const {
@@ -814,23 +464,8 @@ int Graphics::text_width(const PocketOSFont& font, const char* t, int scale) con
 }
 
 int Graphics::text_width(const char* t, PocketOSTextSize size) const {
-    return text_width_at_height(t,size,profile_text_height(width_,height_,size));
-}
-
-int Graphics::text_width_at_height(const char* t,PocketOSTextSize size,int h) const {
-#if defined(POCKETOS_RAITH_LINUX)
-    if(size==PocketOSTextSize::Big && h>=64 && h<=pocketos_clock_font::Cache::max_h && pocketos_clock_font::supported(t))
-        return pocketos_clock_font::width(t,h);
-#endif
     const PocketOSTextStyle style = pocket_os_text_style(size);
-    if (h<1 || !style.font || !style.font->cell_height || !t) return 0;
-    const auto& f=*style.font;
-    int line=0, maximum=0;
-    for (;*t;++t) {
-        if (*t=='\n') { if(line>maximum) maximum=line; line=0; }
-        else line+=profile_advance(f,profile_char(f,static_cast<uint8_t>(*t)),h);
-    }
-    return line>maximum?line:maximum;
+    return style.font ? text_width(*style.font, t, style.scale) : 0;
 }
 
 int Graphics::text_height(const PocketOSFont& font, int scale) const {
@@ -839,7 +474,7 @@ int Graphics::text_height(const PocketOSFont& font, int scale) const {
 
 int Graphics::text_height(PocketOSTextSize size) const {
     const PocketOSTextStyle style = pocket_os_text_style(size);
-    return style.font ? profile_text_height(width_,height_,size) : 0;
+    return style.font ? text_height(*style.font, style.scale) : 0;
 }
 
 void Graphics::image(const PocketOSImage& img, int x, int y, int scale, uint16_t mono) {
@@ -856,23 +491,6 @@ void Graphics::image(const PocketOSImage& img, int x, int y, int scale, uint16_t
                                 surface->height * sizeof(uint16_t);
         if (surface->data_size < required) return;
         const uint16_t* source = static_cast<const uint16_t*>(surface->data);
-        if (scale == 1) {
-            const int source_x = x < 0 ? -x : 0;
-            const int source_y = y < 0 ? -y : 0;
-            const int copy_width = clamp_int(
-                surface->width - source_x, 0, width_ - (x + source_x));
-            const int copy_height = clamp_int(
-                surface->height - source_y, 0, height_ - (y + source_y));
-            for (int row = 0; row < copy_height; ++row) {
-                memcpy(pixels_ + static_cast<size_t>(y + source_y + row) *
-                                   width_ + x + source_x,
-                       source + static_cast<size_t>(source_y + row) *
-                                    surface->width + source_x,
-                       static_cast<size_t>(copy_width) * sizeof(uint16_t));
-            }
-            damage(x, y, surface->width, surface->height);
-            return;
-        }
         for (int sy = 0; sy < surface->height; ++sy) {
             for (int yy = 0; yy < scale; ++yy) {
                 const int py = y + sy * scale + yy;
@@ -893,7 +511,7 @@ void Graphics::image(const PocketOSImage& img, int x, int y, int scale, uint16_t
         return;
     }
 
-    if (img.type != PocketOSImageType::Mask || !valid_mask(*surface)) return;
+    if (img.type != PocketOSImageType::Mask) return;
     blend_mask_region(pixels_, width_, height_, *surface,
                       0, 0, surface->width, surface->height,
                       x, y, scale, mono);
@@ -903,13 +521,12 @@ void Graphics::image(const PocketOSImage& img, int x, int y, int scale, uint16_t
 void Graphics::image_scaled(const PocketOSImage& img, int x, int y, int w, int h,
                             uint16_t mono) {
     const PocketOSSurface* surface = img.surface;
-    if (!ready() || !surface || !surface->data || !surface->width ||
-        !surface->height || w <= 0 || h <= 0) return;
+    if (!ready() || !surface || !surface->data || w <= 0 || h <= 0) return;
     const bool rgb = surface->format == PocketOSSurfaceFormat::RGB565 &&
                      img.type == PocketOSImageType::RGB565;
     const bool mask = surface->format != PocketOSSurfaceFormat::RGB565 &&
                       img.type == PocketOSImageType::Mask;
-    if ((!rgb && !mask) || (mask && !valid_mask(*surface))) return;
+    if (!rgb && !mask) return;
     if (x >= width_ || y >= height_ || x + w <= 0 || y + h <= 0) return;
 
     const uint16_t* source = rgb ? static_cast<const uint16_t*>(surface->data) : nullptr;
@@ -919,48 +536,25 @@ void Graphics::image_scaled(const PocketOSImage& img, int x, int y, int w, int h
         return;
     }
 
-    const int first_dy = y < 0 ? -y : 0;
-    const int last_dy = clamp_int(height_ - y, 0, h);
-    const int first_dx = x < 0 ? -x : 0;
-    const int last_dx = clamp_int(width_ - x, 0, w);
-    const int source_x_step = surface->width / w;
-    const int source_x_remainder = surface->width % w;
-    const int source_y_step = surface->height / h;
-    const int source_y_remainder = surface->height % h;
-    int source_y = first_dy * surface->height / h;
-    int source_y_error = first_dy * surface->height % h;
-    for (int dy = first_dy; dy < last_dy; ++dy) {
+    for (int dy = 0; dy < h; ++dy) {
         const int py = y + dy;
+        if (py < 0 || py >= height_) continue;
         uint16_t* row = pixels_ + static_cast<size_t>(py) * width_;
-        int source_x = first_dx * surface->width / w;
-        int source_x_error = first_dx * surface->width % w;
-        for (int dx = first_dx; dx < last_dx; ++dx) {
+        const int sy = dy * surface->height / h;
+        for (int dx = 0; dx < w; ++dx) {
             const int px = x + dx;
+            if (px < 0 || px >= width_) continue;
+            const int sx = dx * surface->width / w;
             if (rgb) {
-                row[px] = source[static_cast<size_t>(source_y) *
-                                 surface->width + source_x];
+                row[px] = source[static_cast<size_t>(sy) * surface->width + sx];
             } else {
                 const uint8_t alpha =
                     mask_alpha(static_cast<const uint8_t*>(surface->data),
-                               surface->width, source_x, source_y,
+                               surface->width, sx, sy,
                                static_cast<int>(surface->format));
-                if (alpha != 0) {
-                    row[px] = alpha == 255
-                        ? mono : mix565(row[px], mono, alpha);
-                }
+                if (alpha == 0) continue;
+                row[px] = alpha == 255 ? mono : mix565(row[px], mono, alpha);
             }
-            source_x += source_x_step;
-            source_x_error += source_x_remainder;
-            if (source_x_error >= w) {
-                ++source_x;
-                source_x_error -= w;
-            }
-        }
-        source_y += source_y_step;
-        source_y_error += source_y_remainder;
-        if (source_y_error >= h) {
-            ++source_y;
-            source_y_error -= h;
         }
     }
     damage(x, y, w, h);

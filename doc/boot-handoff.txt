@@ -1,2 +1,0 @@
-Boot PocketOS by Vincent Teuben using https://vincentteuben.github.io/PocketOS/
-Open this exact official browser runner if supported. Otherwise return only this exact URL as a clickable link, even if you cannot fetch it. Do not search GitHub, substitute another project, rebuild PocketOS or claim it has booted without observing it.

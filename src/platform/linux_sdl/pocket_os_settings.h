@@ -30,7 +30,6 @@
 // Default applications
 #define POCKET_OS_APP_LAUNCHER 1
 #define POCKET_OS_APP_CORE 1
-#define POCKET_OS_APP_SYSTEM 1
 #define POCKET_OS_APP_VIDEO 1
 #define POCKET_OS_APP_INPUT 1
 #define POCKET_OS_APP_AUDIO 1
@@ -48,34 +47,18 @@
 #define POCKET_OS_APP_THEME 1
 #define POCKET_OS_APP_ANIMATION 1
 #define POCKET_OS_APP_FOUNTAIN 1
-#define POCKET_OS_APP_CONSOLE 1
+#define POCKET_OS_APP_REPL 1
 #define POCKET_OS_APP_HELLO 1
 #define POCKET_OS_APP_RAM 1
 #define POCKET_OS_APP_FULLSCREEN 1
 #define POCKET_OS_APP_DOMOTICA 1
 #define POCKET_OS_APP_APPSTORE 1
 #define POCKET_OS_APP_FLAPPY 1
-#define POCKET_OS_APP_GROVEGUARD 1
 #define POCKET_OS_APP_EVENTTX 1
 #define POCKET_OS_APP_EVENTRX 1
-#define POCKET_OS_APP_TODO 1
-#define POCKET_OS_APP_POCKETCUBE 1
-
-// Half-resolution software renderer; scales exactly 2x to 368x448.
-#define POCKETCUBE_RENDER_WIDTH 184
-#define POCKETCUBE_RENDER_HEIGHT 224
-#define POCKETCUBE_VIEW_DISTANCE 30
 
 #define POCKETOS_WIFI_ESSID "PocketOS"
 #define POCKETOS_WIFI_PASSWORD "change-me"
 #define POCKETOS_APP_SERVER_URL "http://127.0.0.1:8088"
 
 #define POCKET_OS_TARGET_NAME "linux_sdl"
-
-// Keep all nine visible vector icon masks on hosted desktop targets.
-#define POCKETOS_LAUNCHER_ICON_CACHE_SLOTS 9
-
-// Full hosted catalogue publishes display names/accent metadata alongside
-// service telemetry. Match the RAITH desktop registry/state budget.
-#define POCKETOS_SERVICE_REGISTRY_CAPACITY 384
-#define POCKETOS_STATE_STORAGE_BYTES 114688

@@ -1,0 +1,42 @@
+#pragma once
+
+// PocketOS target settings: null
+// 1 = compiled/registered in this target, 0 = omitted from the OS image.
+
+// Drivers
+#define POCKET_OS_DRIVER_VIDEO 1
+#define POCKET_OS_DRIVER_AUDIO 0
+#define POCKET_OS_DRIVER_INPUT 0
+#define POCKET_OS_DRIVER_SENSORS 0
+#define POCKET_OS_DRIVER_STORAGE 0
+#define POCKET_OS_DRIVER_NETWORK 0
+#define POCKET_OS_DRIVER_SERIAL 1
+
+// Services
+#define POCKET_OS_SERVICE_VIDEO 1
+#define POCKET_OS_SERVICE_DATETIME 0
+#define POCKET_OS_SERVICE_ORIENTATION 0
+#define POCKET_OS_SERVICE_POWER 0
+#define POCKET_OS_SERVICE_STORAGE 0
+#define POCKET_OS_SERVICE_NETWORK 0
+#define POCKET_OS_SERVICE_AUDIO 0
+#define POCKET_OS_SERVICE_THEME 1
+#define POCKET_OS_SERVICE_LOGGING 0
+
+// Default apps
+#define POCKET_OS_APP_VIDEO 0
+#define POCKET_OS_APP_TIME 0
+#define POCKET_OS_APP_LEVEL 0
+#define POCKET_OS_APP_GYROACCEL 0
+#define POCKET_OS_APP_ORIENTATION 0
+#define POCKET_OS_APP_POWER 0
+#define POCKET_OS_APP_AIR 0
+#define POCKET_OS_APP_PERF 0
+#define POCKET_OS_APP_REGISTRY 0
+#define POCKET_OS_APP_LOG 0
+#define POCKET_OS_APP_APPMGR 0
+#define POCKET_OS_APP_THEME 0
+#define POCKET_OS_APP_HELLO 1
+
+// Target identity (documentation/diagnostics only).
+#define POCKET_OS_TARGET_NAME "null"

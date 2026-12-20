@@ -1,13 +1,7 @@
-#include "apps/app_support.h"
-#include "apps/fountain/runtime.h"
-
 // ----------------------------------------------------------------------------
 // FOUNTAIN
 // ----------------------------------------------------------------------------
 #if POCKET_OS_APP_FOUNTAIN
-namespace {
-using namespace pocketos_app;
-
 #if defined(ARDUINO_ARCH_ESP32)
 constexpr int FOUNTAIN_PARTICLE_COUNT = 20;
 #else
@@ -115,23 +109,10 @@ static void fountain_update(PocketOSAppContext& c) {
                                     FOUNTAIN_TICK + static_cast<uint32_t>(i),
                                     false);
         }
-        const auto icon=FOUNTAIN_ICONS[particle.icon_index];
-        const auto* asset=c.retrieve_resource(pocket_os_icon_resource_id(static_cast<uint32_t>(icon)));
-        const auto& image=asset && asset->type==Resource::Type::Image &&
-            asset->size==sizeof(PocketOSImage) && asset->data
-            ? *static_cast<const PocketOSImage*>(asset->data) : pocket_os_icon(icon);
         c.draw_icon_chip(
-            image,
+            pocket_os_icon(FOUNTAIN_ICONS[particle.icon_index]),
             static_cast<int>(particle.x), static_cast<int>(particle.y),
             particle.radius, particle.circle, particle.icon, particle.icon_size);
     }
-}
-
-} // namespace
-
-PocketOSApp pocket_os_fountain_app() {
-    return pocketos_app::make_descriptor("FOUNTAIN", "Icon fountain performance demo", pocket_os_app_icon("FOUNTAIN"),
-     fountain_init, fountain_update, nullptr, nullptr, nullptr, 0,
-     nullptr, 0, 0x3DD7, false);
 }
 #endif

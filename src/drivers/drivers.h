@@ -23,7 +23,7 @@
 // VIDEO is special only at presentation time: Core owns RGB565 rasterization,
 // while VIDEO forwards damaged regions through the platform blit. A platform
 // may then convert those pixels to its declared 1BPP, 2BPP or RGB888 format.
-// The CONSOLE exposes generic `driver list` and `driver status <id>` inspection;
+// The REPL exposes generic `driver list` and `driver status <id>` inspection;
 // controls remain service-owned so commands never write hardware registries
 // except through the corresponding service.
 //

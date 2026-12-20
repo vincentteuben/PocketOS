@@ -1,0 +1,9 @@
+PocketOS root -> src/platform/freestanding
+PocketOS target: freestanding
+Settings: <release-root>/src/platform/freestanding/pocket_os_settings.h
+[1/4] compile freestanding objects
+[2/4] link without CRT or host libraries
+[3/4] reject unresolved symbols
+[4/4] exercise custom runtime helpers
+PocketOS target freestanding: PASS
+Firmware ELF: <release-root>/src/platform/freestanding/build/PocketOS.elf

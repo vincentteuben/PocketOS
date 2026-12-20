@@ -1,0 +1,501 @@
+// PocketOS native Tab5 adapter. ESP-IDF and board drivers are confined here.
+#include "pocketos/pocket_os.h"
+#include "tab5_logic.h"
+#include "tab5_extended_logic.h"
+#include "sdkconfig.h"
+#include "bsp/m5stack_tab5.h"
+#if CONFIG_BSP_SD_FORMAT_ON_MOUNT_FAIL
+#error "PocketOS Tab5 must never format an SD card on mount failure"
+#endif
+#if CONFIG_BSP_LCD_USE_DMA2D
+#error "Synchronous native Tab5 staging requires BSP LCD DMA2D disabled"
+#endif
+#include "bsp/display.h"
+#include "bsp/touch.h"
+#include "bmi270.h"
+#include "esp_codec_dev.h"
+#include "esp_lcd_panel_ops.h"
+#include "esp_lcd_touch.h"
+#include "driver/i2c_master.h"
+#include "driver/uart.h"
+#include "driver/gpio.h"
+#include "driver/spi_master.h"
+#include "esp_io_expander.h"
+#include "esp_http_client.h"
+#include "esp_crt_bundle.h"
+#include "freertos/semphr.h"
+#if CONFIG_POCKETOS_TAB5_USB_HOST
+#include "usb/hid_host.h"
+#include "usb/msc_host.h"
+#include "usb/msc_host_vfs.h"
+#include "esp_vfs_fat.h"
+#endif
+#if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
+#include "host/ble_hs.h"
+#include "host/ble_gap.h"
+#include "host/ble_gatt.h"
+#include "os/os_mbuf.h"
+#endif
+#if CONFIG_POCKETOS_TAB5_PPA
+#include "driver/ppa.h"
+#endif
+#include "driver/usb_serial_jtag.h"
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
+#include "esp_system.h"
+#include "esp_log.h"
+#include "esp_wifi.h"
+#include "esp_netif.h"
+#include "esp_event.h"
+#include "nvs_flash.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+#include <atomic>
+#include <new>
+#include <initializer_list>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <fcntl.h>
+#if CONFIG_POCKETOS_TAB5_CAMERA
+#include <linux/videodev2.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/time.h>
+#include <cerrno>
+#include "esp_video_ioctl.h"
+#endif
+
+namespace {
+constexpr char TAG[]="PocketOS.Tab5";
+constexpr char SDROOT[]=BSP_SD_MOUNT_POINT "/pocketos";
+using namespace tab5;
+namespace hw=pocketos_peripheral;
+struct AudioCommand { int hz,ms; };
+struct Board {
+    Readiness ready;
+    bsp_lcd_handles_t lcd{};
+    esp_lcd_touch_handle_t touchscreen=nullptr;
+    bmi270_handle_t* imu=nullptr;
+    i2c_master_dev_handle_t rtc=nullptr, ina=nullptr;
+    esp_codec_dev_handle_t speaker=nullptr, mic=nullptr;
+    QueueHandle_t tones=nullptr,pcm_in=nullptr,pcm_out=nullptr,hid_events=nullptr,hid_keys=nullptr;
+    SemaphoreHandle_t camera_lock=nullptr,usb_lock=nullptr,sd_lock=nullptr;
+    std::atomic<bool> photo_requested{false};hw::CameraPhoto photo{};
+    uint64_t expansion_pins=0;bool expansion_uart=false;
+    std::atomic<bool> capture_pcm{false},camera_requested{false},camera_running{false},camera_failed{false},camera_has_frame{false},wifi_online{false},wifi_joining{false};
+    std::atomic<uint32_t> hid_count{0},usb_mib{0};
+    hw::CameraFrame* preview=nullptr;
+    hw::WifiList wifi_list{};hw::BleList ble_list{};hw::GattList gatt_list{};hw::Bytes gatt_value{};hw::Notification notification{};bool notification_pending=false;
+    std::atomic<uint16_t> ble_conn{0xffff};std::atomic<bool> ble_connecting{false},gatt_busy{false},gatt_error{false},gatt_reading{false};
+    esp_netif_t* station=nullptr;
+    esp_io_expander_handle_t exp1=nullptr,exp2=nullptr;
+    i2c_master_bus_handle_t grove=nullptr;
+    uint32_t sd_mib=0,rs_tx=0;
+    int battery_mv=-1,shunt_uv=0;bool rtc_valid=false;
+    std::atomic<int> mouse_dx{0},mouse_dy{0};std::atomic<bool> mouse_active{false},mouse_down{false};int mouse_x=360,mouse_y=640;
+    int8_t headphones=-1,charge_pin=-1,charge_enabled=-1,expansion_enabled=-1,antenna_external=-1;
+    hw::PpaBenchmark ppa_bench{};
+    std::atomic<bool> ble_ready{false},ble_scanning{false},hid_ready{false},msc_ready{false};
+    SemaphoreHandle_t ble_lock=nullptr;
+
+    std::atomic<int> volume{50}, mic_level{0}, wifi_result{0};
+    std::atomic<bool> scan_running{false}, speaker_healthy{false}, mic_healthy{false};
+    uint16_t *frame=nullptr,*stage=nullptr;
+    int rotation=0;
+    uint32_t last_sensor=0,last_slow=0,wifi_join_started=0;
+    bool serial=false, force_full=true, video_fault=false;
+    SharedPort shared=SharedPort::Idle;
+    FrameAccelerator accelerator{};
+#if CONFIG_POCKETOS_TAB5_PPA
+    ppa_client_handle_t ppa=nullptr;
+#endif
+    uint32_t full_count=0,partial_count=0;
+    uint64_t full_us=0,partial_us=0;
+    uint32_t ppa_count=0;
+    uint32_t rs_bytes=0;
+};
+Board b;
+uint32_t us(void*){return uint32_t(esp_timer_get_time());}
+uint32_t ms(void*){return uint32_t(esp_timer_get_time()/1000);}
+void delay_ms(void*,uint32_t n){vTaskDelay(pdMS_TO_TICKS(n)?pdMS_TO_TICKS(n):1);}
+void log_status(const char* item,bool ok){ESP_LOGI(TAG,"%s: %s",item,ok?"initialized":"unavailable");}
+bool add_i2c(i2c_master_dev_handle_t& dev,int address){
+    i2c_device_config_t cfg{};
+    cfg.dev_addr_length=I2C_ADDR_BIT_LEN_7;cfg.device_address=address;cfg.scl_speed_hz=400000;
+    return i2c_master_bus_add_device(bsp_i2c_get_handle(),&cfg,&dev)==ESP_OK;
+}
+bool reg_read(i2c_master_dev_handle_t dev,uint8_t reg,uint8_t* out,size_t n){
+    return dev&&i2c_master_transmit_receive(dev,&reg,1,out,n,30)==ESP_OK;
+}
+bool rtc_read(Clock& c){
+    uint8_t bytes[3],flag;
+    return reg_read(b.rtc,0x10,bytes,3)&&reg_read(b.rtc,0x1d,&flag,1)&&clock_decode(bytes,flag,c);
+}
+bool power_read(int& mv,int& uv){
+    uint8_t bus[2],shunt[2];
+    if(!reg_read(b.ina,2,bus,2)||!reg_read(b.ina,1,shunt,2))return false;
+    mv=bus_mv(uint16_t(bus[0])<<8|bus[1]);uv=shunt_uv(uint16_t(shunt[0])<<8|shunt[1]);return true;
+}
+void extended_init();
+void extended_update(PocketOSPlatformState*);
+void speaker_worker(void*){
+    int last=-1;AudioCommand cmd{};Tone t{};int16_t samples[256*2];
+    for(;;){
+        int v=b.volume.load();
+        if(v!=last){if(esp_codec_dev_set_out_vol(b.speaker,v)!=ESP_CODEC_DEV_OK){b.speaker_healthy=false;vTaskDelete(nullptr);return;}last=v;}
+        hw::PcmBlock pcm{};
+        if(b.pcm_out&&xQueueReceive(b.pcm_out,&pcm,0)==pdTRUE){
+            if(esp_codec_dev_write(b.speaker,pcm.samples,pcm.frames*4)!=ESP_CODEC_DEV_OK){b.speaker_healthy=false;vTaskDelete(nullptr);return;}
+            continue;
+        }
+        if(!t.remaining){
+            if(xQueueReceive(b.tones,&cmd,pdMS_TO_TICKS(40))!=pdTRUE)continue;
+            if(!tone_begin(t,cmd.hz,cmd.ms))continue;
+        }
+        size_t n=tone_pcm(t,samples,256);
+        if(esp_codec_dev_write(b.speaker,samples,int(n*4))!=ESP_CODEC_DEV_OK){b.speaker_healthy=false;vTaskDelete(nullptr);return;}
+        vTaskDelay(1);
+    }
+}
+void mic_worker(void*){
+    int16_t samples[256*2];
+    for(;;){
+        if(esp_codec_dev_read(b.mic,samples,sizeof(samples))!=ESP_CODEC_DEV_OK){
+            b.mic_healthy=false;b.mic_level=0;vTaskDelete(nullptr);return;
+        }
+        b.mic_level=int(peak(samples,512)*32768.f);
+        if(b.capture_pcm&&b.pcm_in){
+            hw::PcmBlock block{};block.frames=hw::PcmFrames;memcpy(block.samples,samples,sizeof(samples));
+            if(xQueueSend(b.pcm_in,&block,0)!=pdTRUE){b.capture_pcm=false; /* report overflow instead of silently losing samples */ }
+        }
+        vTaskDelay(1);
+    }
+}
+void wifi_event(void*,esp_event_base_t,int32_t id,void*){
+    if(id==WIFI_EVENT_SCAN_DONE){b.wifi_result=1;}
+    if(id==WIFI_EVENT_STA_DISCONNECTED){b.wifi_online=false;b.wifi_joining=false;}
+}
+void ip_event(void*,esp_event_base_t,int32_t,void*){b.wifi_online=true;b.wifi_joining=false;}
+bool wifi_init(){
+#if CONFIG_POCKETOS_TAB5_WIFI
+    // Do not erase NVS or connect to a network without the owner's action.
+    if(nvs_flash_init()!=ESP_OK)return false;
+    if(esp_netif_init()!=ESP_OK)return false;
+    if(esp_event_loop_create_default()!=ESP_OK)return false;
+    if(bsp_feature_enable(BSP_FEATURE_WIFI,true)!=ESP_OK)return false;
+    b.station=esp_netif_create_default_wifi_sta();if(!b.station)return false;
+    wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();
+    if(esp_wifi_init(&cfg)!=ESP_OK)return false;
+    if(esp_wifi_set_storage(WIFI_STORAGE_RAM)!=ESP_OK)return false;
+    if(esp_event_handler_register(WIFI_EVENT,WIFI_EVENT_SCAN_DONE,wifi_event,nullptr)!=ESP_OK)return false;
+    if(esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,ip_event,nullptr)!=ESP_OK)return false;
+    return esp_wifi_set_mode(WIFI_MODE_STA)==ESP_OK&&esp_wifi_start()==ESP_OK;
+#else
+    return false;
+#endif
+}
+bool shared_init(){
+#if CONFIG_POCKETOS_TAB5_USB_HOST
+    if(!claim(b.shared,SharedPort::UsbHost))return false;
+    b.ready.usb=bsp_usb_host_start(BSP_USB_HOST_POWER_MODE_USB_DEV,true)==ESP_OK;
+    return b.ready.usb;
+#elif CONFIG_POCKETOS_TAB5_RS485
+    if(!claim(b.shared,SharedPort::Rs485))return false;
+    uart_config_t cfg{};cfg.baud_rate=115200;cfg.data_bits=UART_DATA_8_BITS;cfg.parity=UART_PARITY_DISABLE;cfg.stop_bits=UART_STOP_BITS_1;cfg.flow_ctrl=UART_HW_FLOWCTRL_DISABLE;cfg.source_clk=UART_SCLK_DEFAULT;
+    if(uart_param_config(UART_NUM_1,&cfg)!=ESP_OK||
+       uart_set_pin(UART_NUM_1,20,21,34,UART_PIN_NO_CHANGE)!=ESP_OK||
+       uart_driver_install(UART_NUM_1,1024,0,0,nullptr,0)!=ESP_OK)return false;
+    b.ready.rs485=uart_set_mode(UART_NUM_1,UART_MODE_RS485_HALF_DUPLEX)==ESP_OK;
+    return b.ready.rs485;
+#else
+    return true;
+#endif
+}
+#if CONFIG_POCKETOS_TAB5_PPA
+bool ppa_rotate(void*,uint16_t* dst,const uint16_t* src,int r){
+    ppa_srm_oper_config_t cfg{};
+    cfg.in.buffer=src;cfg.in.pic_w=width(r);cfg.in.pic_h=height(r);
+    cfg.in.block_w=cfg.in.pic_w;cfg.in.block_h=cfg.in.pic_h;cfg.in.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
+    cfg.out.buffer=dst;cfg.out.buffer_size=Pixels*2;cfg.out.pic_w=PW;cfg.out.pic_h=PH;cfg.out.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
+    // PPA counterclockwise angles; our physical transform is clockwise.
+    cfg.rotation_angle=r==90?PPA_SRM_ROTATION_ANGLE_270:r==180?PPA_SRM_ROTATION_ANGLE_180:PPA_SRM_ROTATION_ANGLE_90;
+    cfg.scale_x=1.f;cfg.scale_y=1.f;cfg.mode=PPA_TRANS_MODE_BLOCKING;
+    return ppa_do_scale_rotate_mirror(b.ppa,&cfg)==ESP_OK;
+}
+// Dedicated small buffers, never the active framebuffer. An opaque blend
+// exercises a hardware blit; arbitrary-alpha compositing is not advertised.
+void ppa_extra_bench(){
+    constexpr unsigned Side=64,Count=Side*Side;constexpr size_t Size=Count*sizeof(uint16_t);
+    auto* a=static_cast<uint16_t*>(heap_caps_aligned_alloc(128,Size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    auto* f=static_cast<uint16_t*>(heap_caps_aligned_alloc(128,Size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    auto* o=static_cast<uint16_t*>(heap_caps_aligned_alloc(128,Size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    if(!a||!f||!o){heap_caps_free(a);heap_caps_free(f);heap_caps_free(o);return;}
+    uint32_t t=us(nullptr);for(unsigned j=0;j<Count;++j)a[j]=0xf800;b.ppa_bench.fill_cpu_us=us(nullptr)-t;
+    ppa_client_config_t pc{};pc.oper_type=PPA_OPERATION_FILL;pc.max_pending_trans_num=1;ppa_client_handle_t client=nullptr;
+    if(ppa_register_client(&pc,&client)==ESP_OK){
+        memset(o,0,Size);ppa_fill_oper_config_t cfg{};cfg.out.buffer=o;cfg.out.buffer_size=Size;cfg.out.pic_w=Side;cfg.out.pic_h=Side;cfg.out.fill_cm=PPA_FILL_COLOR_MODE_RGB565;
+        cfg.fill_block_w=Side;cfg.fill_block_h=Side;cfg.fill_argb_color.val=0xffff0000u;cfg.mode=PPA_TRANS_MODE_BLOCKING;
+        t=us(nullptr);bool ok=ppa_do_fill(client,&cfg)==ESP_OK;b.ppa_bench.fill_ppa_us=us(nullptr)-t;
+        b.ppa_bench.fill_verified=ok&&memcmp(a,o,Size)==0;ppa_unregister_client(client);
+    }
+    for(unsigned j=0;j<Count;++j)f[j]=uint16_t(j*1729u+13u);
+    t=us(nullptr);memcpy(o,f,Size);b.ppa_bench.blit_cpu_us=us(nullptr)-t;
+    pc.oper_type=PPA_OPERATION_BLEND;client=nullptr;
+    if(ppa_register_client(&pc,&client)==ESP_OK){
+        memset(o,0,Size);ppa_blend_oper_config_t cfg{};
+        cfg.in_bg.buffer=a;cfg.in_bg.pic_w=Side;cfg.in_bg.pic_h=Side;cfg.in_bg.block_w=Side;cfg.in_bg.block_h=Side;cfg.in_bg.blend_cm=PPA_BLEND_COLOR_MODE_RGB565;
+        cfg.in_fg.buffer=f;cfg.in_fg.pic_w=Side;cfg.in_fg.pic_h=Side;cfg.in_fg.block_w=Side;cfg.in_fg.block_h=Side;cfg.in_fg.blend_cm=PPA_BLEND_COLOR_MODE_RGB565;
+        cfg.out.buffer=o;cfg.out.buffer_size=Size;cfg.out.pic_w=Side;cfg.out.pic_h=Side;cfg.out.blend_cm=PPA_BLEND_COLOR_MODE_RGB565;
+        cfg.fg_alpha_update_mode=PPA_ALPHA_FIX_VALUE;cfg.fg_alpha_fix_val=255;cfg.mode=PPA_TRANS_MODE_BLOCKING;
+        t=us(nullptr);bool ok=ppa_do_blend(client,&cfg)==ESP_OK;b.ppa_bench.blit_ppa_us=us(nullptr)-t;
+        b.ppa_bench.blit_verified=ok&&memcmp(f,o,Size)==0;ppa_unregister_client(client);
+    }
+    ESP_LOGI(TAG,"PPA_FILL_BENCH cpu_us=%lu ppa_us=%lu verified=%u",(unsigned long)b.ppa_bench.fill_cpu_us,(unsigned long)b.ppa_bench.fill_ppa_us,unsigned(b.ppa_bench.fill_verified));
+    ESP_LOGI(TAG,"PPA_BLIT_BENCH cpu_us=%lu ppa_us=%lu verified=%u",(unsigned long)b.ppa_bench.blit_cpu_us,(unsigned long)b.ppa_bench.blit_ppa_us,unsigned(b.ppa_bench.blit_verified));
+    heap_caps_free(a);heap_caps_free(f);heap_caps_free(o);
+}
+
+#endif
+void update(void*,PocketOSPlatformState* s);
+bool init(void*,PocketOSPlatformState* s){
+    b.frame=static_cast<uint16_t*>(heap_caps_aligned_alloc(128,Pixels*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    b.stage=static_cast<uint16_t*>(heap_caps_aligned_alloc(128,Pixels*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+    if(!b.frame||!b.stage){ESP_LOGE(TAG,"RGB565 PSRAM allocation failed");heap_caps_free(b.frame);heap_caps_free(b.stage);b.frame=b.stage=nullptr;return false;}
+    memset(b.frame,0,Pixels*2);memset(b.stage,0,Pixels*2);
+#if CONFIG_POCKETOS_TAB5_PPA
+    ppa_client_config_t pc{};pc.oper_type=PPA_OPERATION_SRM;pc.max_pending_trans_num=1;
+    if(ppa_register_client(&pc,&b.ppa)==ESP_OK){
+        b.accelerator.rotate=ppa_rotate;
+        // An asymmetric deterministic pattern qualifies all rotations before OS boot.
+        for(size_t i=0;i<Pixels;++i)b.frame[i]=uint16_t((i*1237u)^(i>>3));
+        for(int r: {90,180,270}){
+            Rect out{};
+            const auto result=present(b.accelerator,b.stage,Pixels,r,{0,0,width(r),height(r)},b.frame,Pixels,width(r),out);
+            if(result!=PresentPath::Accelerated){ESP_LOGW(TAG,"PPA self-check failed: CPU fallback");break;}
+            const Rect full{0,0,width(r),height(r)};
+            uint32_t start=us(nullptr);
+            copy_damage(b.stage,Pixels,r,full,b.frame,Pixels,width(r),out);
+            const uint32_t cpu_us=us(nullptr)-start;
+            start=us(nullptr);
+            const auto measured=present(b.accelerator,b.stage,Pixels,r,full,b.frame,Pixels,width(r),out);
+            const uint32_t ppa_us=us(nullptr)-start;
+            if(measured==PresentPath::Accelerated){b.ppa_bench={cpu_us,ppa_us,1};ESP_LOGI(TAG,"ROTATE_BENCH r=%d cpu_us=%lu ppa_us=%lu",r,(unsigned long)cpu_us,(unsigned long)ppa_us);}
+            else {ESP_LOGW(TAG,"PPA benchmark failed: CPU fallback");break;}
+        }
+        memset(b.frame,0,Pixels*2);memset(b.stage,0,Pixels*2);
+        ppa_extra_bench();
+    }
+#endif
+    const bool i2c=bsp_i2c_init()==ESP_OK;
+    bsp_display_config_t display{};
+    display.dsi_bus.lane_bit_rate_mbps=BSP_LCD_MIPI_DSI_LANE_BITRATE_MBPS;
+    b.ready.video=i2c&&bsp_display_new_with_handles(&display,&b.lcd)==ESP_OK;
+    if(b.ready.video){
+        b.ready.video=esp_lcd_panel_disp_on_off(b.lcd.control?b.lcd.control:b.lcd.panel,true)==ESP_OK;
+        if(b.ready.video)bsp_display_brightness_set(80);
+    }
+    log_status("DSI RGB565",b.ready.video);
+    if(!b.ready.video){heap_caps_free(b.frame);heap_caps_free(b.stage);b.frame=b.stage=nullptr;return false;}
+    if(i2c){
+        bsp_touch_config_t cfg{};
+        b.ready.touch=bsp_touch_new(&cfg,&b.touchscreen)==ESP_OK;
+        bmi270_driver_config_t bc{};bc.addr=0x68;bc.interface=BMI270_USE_I2C;bc.i2c_bus=bsp_i2c_get_handle();
+        if(bmi270_create(&bc,&b.imu)==ESP_OK&&b.imu){
+            bmi270_config_t ic{};ic.acce_odr=BMI270_ACC_ODR_100_HZ;ic.acce_range=BMI270_ACC_RANGE_4_G;ic.gyro_odr=BMI270_GYR_ODR_100_HZ;ic.gyro_range=BMI270_GYR_RANGE_1000_DPS;
+            b.ready.imu=bmi270_start(b.imu,&ic)==ESP_OK;
+        }
+        b.ready.rtc=add_i2c(b.rtc,0x32);
+        b.ready.power=add_i2c(b.ina,0x41);
+    }
+    b.sd_lock=xSemaphoreCreateMutex();
+    b.ready.sd=b.sd_lock&&bsp_sdcard_mount()==ESP_OK;
+    if(b.ready.sd){
+        const sdmmc_card_t* card=bsp_sdcard_get_handle();
+        if(card)b.sd_mib=s->storage_mb=capacity_mib(card->csd.capacity,card->csd.sector_size);
+        else b.ready.sd=false;
+    }
+    esp_codec_dev_sample_info_t fmt{};fmt.sample_rate=AudioRate;fmt.channel=2;fmt.bits_per_sample=16;
+    b.speaker=bsp_audio_codec_speaker_init();
+    const bool speaker_open=b.speaker&&esp_codec_dev_open(b.speaker,&fmt)==ESP_CODEC_DEV_OK;
+    bool mic_open=false;
+#if CONFIG_POCKETOS_TAB5_MIC_ON_BOOT
+    b.mic=bsp_audio_codec_microphone_init();
+    mic_open=b.mic&&esp_codec_dev_open(b.mic,&fmt)==ESP_CODEC_DEV_OK;
+#endif
+    // Both codecs share clocks/I2S: finish configuring before either worker runs.
+    if(speaker_open){
+        b.tones=xQueueCreate(4,sizeof(AudioCommand));b.pcm_out=xQueueCreate(8,sizeof(hw::PcmBlock));
+        if(b.tones){b.speaker_healthy=true;b.ready.speaker=xTaskCreate(speaker_worker,"tab5_spk",4096,nullptr,3,nullptr)==pdPASS;if(!b.ready.speaker)b.speaker_healthy=false;}
+    }
+    if(mic_open){
+        b.pcm_in=xQueueCreate(32,sizeof(hw::PcmBlock));b.mic_healthy=true;b.ready.mic=xTaskCreate(mic_worker,"tab5_mic",4096,nullptr,3,nullptr)==pdPASS;if(!b.ready.mic)b.mic_healthy=false;
+    }
+    b.ready.wifi=wifi_init();
+    usb_serial_jtag_driver_config_t serial_cfg{};serial_cfg.rx_buffer_size=256;serial_cfg.tx_buffer_size=256;
+    b.serial=usb_serial_jtag_driver_install(&serial_cfg)==ESP_OK;
+    shared_init();
+    extended_init();
+    log_status("touch",b.ready.touch);log_status("BMI270",b.ready.imu);log_status("SD",b.ready.sd);
+    log_status("speaker",b.ready.speaker);log_status("mic",b.ready.mic);log_status("WiFi scan",b.ready.wifi);
+    log_status("USB host",b.ready.usb);log_status("RS485",b.ready.rs485);
+    s->video_ready=true;s->touch_ready=b.ready.touch;s->storage_ready=b.ready.sd;
+    s->audio_ready=b.ready.speaker;s->network_ready=b.ready.wifi;s->serial_ready=b.serial;
+    s->cpu_cores=2;s->cpu_mhz=CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
+    s->battery_percent=-1;s->battery_mv=-1;
+    update(nullptr,s);
+    return true;
+}
+void update(void*,PocketOSPlatformState* s){
+    const uint32_t now=ms(nullptr);
+    s->video_ready=b.ready.video&&!b.video_fault;
+    s->touching=false;
+    if(b.ready.touch){
+        uint16_t x=0,y=0,strength=0;uint8_t count=0;Point point{};
+        const bool ok=esp_lcd_touch_read_data(b.touchscreen)==ESP_OK;
+        s->touch_ready=ok;
+        s->touching=ok&&esp_lcd_touch_get_coordinates(b.touchscreen,&x,&y,&strength,&count,1)&&count&&touch(b.rotation,{x,y},point);
+        if(s->touching){s->touch_x=uint16_t(point.x);s->touch_y=uint16_t(point.y);}
+    }
+    if(now-b.last_sensor>=50||b.last_sensor==0){
+        b.last_sensor=now;
+        if(b.ready.imu){
+            float ax,ay,az,gx,gy,gz;
+            s->imu_ready=bmi270_get_acce_data(b.imu,&ax,&ay,&az)==ESP_OK&&bmi270_get_gyro_data(b.imu,&gx,&gy,&gz)==ESP_OK;
+            if(s->imu_ready){s->accel_x=ax;s->accel_y=ay;s->accel_z=az;s->gyro_x=gx;s->gyro_y=gy;s->gyro_z=gz;}
+        }
+    }
+    if(now-b.last_slow>=1000||b.last_slow==0){
+        b.last_slow=now;
+        Clock c{};s->rtc_ready=rtc_read(c);b.rtc_valid=s->rtc_ready;
+        if(s->rtc_ready){s->rtc_hour=c.h;s->rtc_minute=c.m;s->rtc_second=c.s;}
+        int mv,uv;
+        s->power_ready=power_read(mv,uv);b.battery_mv=s->power_ready?mv:-1;b.shunt_uv=s->power_ready?uv:0;
+        s->battery_mv=s->power_ready?mv:-1;
+        s->battery_percent=-1; // INA226 voltage/current monitor, not a fuel gauge.
+        // Neither the supply source nor the battery state of charge can be
+        // inferred reliably from rail voltage alone. Report the raw sample.
+        if(s->power_ready)ESP_LOGD(TAG,"INA226 bus %d mV, shunt %d uV",mv,uv);
+    }
+    s->audio_ready=b.speaker_healthy.load();
+    s->microphone_level=b.mic_healthy.load()?float(b.mic_level.load())/32768.f:0;
+    if(b.wifi_result.exchange(0)){
+        uint16_t count=0;
+        if(esp_wifi_scan_get_ap_num(&count)==ESP_OK){
+            s->wifi_count=count;
+            wifi_ap_record_t records[12]{};uint16_t n=count>12?12:count;b.wifi_list={};
+            if(n&&esp_wifi_scan_get_ap_records(&n,records)==ESP_OK){
+                b.wifi_list.count=uint8_t(n);
+                for(unsigned i=0;i<n;++i){auto& a=b.wifi_list.entries[i];snprintf(a.ssid,sizeof(a.ssid),"%.32s",reinterpret_cast<const char*>(records[i].ssid));a.rssi=records[i].rssi;a.auth=uint8_t(records[i].authmode);}
+                s->wifi_rssi=records[0].rssi;snprintf(s->wifi_ssid,sizeof(s->wifi_ssid),"%.31s",reinterpret_cast<const char*>(records[0].ssid));
+            }else{s->wifi_rssi=0;snprintf(s->wifi_ssid,sizeof(s->wifi_ssid),"-");}
+            esp_wifi_clear_ap_list();
+        }
+        b.scan_running=false;
+    }
+    s->wifi_scanning=b.scan_running.load();
+    if(b.wifi_joining&&now-b.wifi_join_started>20000){esp_wifi_disconnect();b.wifi_joining=false;}
+    if(b.serial){
+        uint8_t ch;
+        for(int i=0;i<32&&usb_serial_jtag_read_bytes(&ch,1,0)==1;++i){
+            if(ch==13||ch==10){if(ch==13||!s->repl_submit_count)++s->repl_submit_count;}
+            else if(ch==8||ch==127)++s->repl_backspace_count;
+            else if(ch>=32&&s->repl_text_length<sizeof(s->repl_text)-1){s->repl_text[s->repl_text_length++]=char(ch);s->repl_text[s->repl_text_length]=0;}
+        }
+    }
+    extended_update(s);
+}
+uint16_t* fb(void*,size_t* n){if(n)*n=b.frame?Pixels:0;return b.frame;}
+void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
+    if(!b.ready.video||b.video_fault||!b.frame||!b.stage||!p||!logical_valid(b.rotation,{x,y,w,h})||stride!=width(b.rotation))return;
+    // The Core contract passes a pointer into its own registered framebuffer.
+    size_t off=size_t(y)*stride+x;
+    if(p!=b.frame+off)return;
+    Rect damage{x,y,w,h},physical_damage{};
+    if(b.force_full){damage={0,0,width(b.rotation),height(b.rotation)};p=b.frame;off=0;}
+    const uint32_t start=us(nullptr);
+    const auto route=present(b.accelerator,b.stage,Pixels,b.rotation,damage,p,Pixels-off,stride,physical_damage);
+    if(route==PresentPath::Rejected)return;
+    const bool full=size_t(damage.w)*damage.h==Pixels;
+    if(route==PresentPath::Accelerated)++b.ppa_count;
+    // Full-width band is contiguous; the non-DMA2D IDF path copies synchronously.
+    // Keep staging valid for the entire call and never mutate scanout ourselves.
+    const int top=physical_damage.y,bottom=top+physical_damage.h;
+    if(esp_lcd_panel_draw_bitmap(b.lcd.panel,0,top,PW,bottom,b.stage+size_t(top)*PW)!=ESP_OK){
+        b.video_fault=true;ESP_LOGE(TAG,"DSI present failed; restart to recover");return;
+    }
+    b.force_full=false;
+    const uint32_t elapsed=us(nullptr)-start;
+    if(full){++b.full_count;b.full_us+=elapsed;}
+    else{++b.partial_count;b.partial_us+=elapsed;}
+    if((b.full_count+b.partial_count)%120==0){
+        ESP_LOGI(TAG,"PRESENT count full=%lu partial=%lu ppa=%lu avg_full_us=%llu avg_partial_us=%llu",
+          (unsigned long)b.full_count,(unsigned long)b.partial_count,(unsigned long)b.ppa_count,
+          (unsigned long long)(b.full_count?b.full_us/b.full_count:0),
+          (unsigned long long)(b.partial_count?b.partial_us/b.partial_count:0));
+    }
+}
+void orientation(void*,int r){if(rotation_ok(r)&&r!=b.rotation){b.rotation=r;b.force_full=true;}}
+void brightness(void*,int n){if(b.ready.video)bsp_display_brightness_set(n<0?0:n>100?100:n);}
+void tone(void*,int hz,int duration){Tone t;if(b.speaker_healthy&&b.tones&&tone_begin(t,hz,duration)){AudioCommand c{hz,duration};xQueueSend(b.tones,&c,0);}}
+void volume(void*,int v){b.volume=v<0?0:v>100?100:v;}
+void scan(void*){if(!b.ready.wifi||b.scan_running.exchange(true))return;if(esp_wifi_scan_start(nullptr,false)!=ESP_OK)b.scan_running=false;}
+struct UsbGuard {
+    bool locked=false,usb=false;SemaphoreHandle_t lock=nullptr;
+    explicit UsbGuard(const char* path):usb(path&&strncmp(path,"/usb/",5)==0){
+        lock=usb?b.usb_lock:b.sd_lock;
+        if(lock)locked=xSemaphoreTake(lock,pdMS_TO_TICKS(100))==pdTRUE;
+    }
+    ~UsbGuard(){if(locked)xSemaphoreGive(lock);}
+};
+const char* storage_root(const UsbGuard& guard,const char*& path){
+    if(guard.usb){if(!guard.locked||!b.usb_mib.load())return nullptr;path+=5;return "/usb/pocketos";}
+    return guard.locked&&b.ready.sd?SDROOT:nullptr;
+}
+bool storage_read(void*,const char* path,void* out,size_t cap,size_t* n){
+    if(n)*n=0;
+    char resolved[256];
+    UsbGuard guard(path);const char* root=storage_root(guard,path);
+    if(!root||!out||!storage_path(root,path,resolved,sizeof(resolved)))return false;
+    FILE* f=fopen(resolved,"rb");if(!f)return false;
+    const long length=fseek(f,0,SEEK_END)==0?ftell(f):-1;
+    const bool fits=length>=0&&uint64_t(length)<=cap&&fseek(f,0,SEEK_SET)==0;
+    size_t len=fits?fread(out,1,size_t(length),f):0;
+    const bool read_ok=fits&&len==size_t(length)&&!ferror(f);
+    const bool closed=fclose(f)==0;
+    if(read_ok&&closed&&n)*n=len;
+    return read_ok&&closed;
+}
+bool storage_write(void*,const char* path,const void* data,size_t n){
+    char resolved[256];
+    UsbGuard guard(path);const char* root=storage_root(guard,path);
+    if(!root||(!data&&n)||!storage_path(root,path,resolved,sizeof(resolved)))return false;
+    // Make directories only inside PocketOS' dedicated folder. No card format.
+    for(char* q=resolved+(guard.usb?strlen("/usb"):strlen(BSP_SD_MOUNT_POINT))+1;*q;++q)if(*q=='/'){*q=0;mkdir(resolved,0770);*q='/';}
+    FILE* f=fopen(resolved,"wb");if(!f)return false;
+    const bool written=!n||fwrite(data,1,n,f)==n;
+    const bool flushed=fflush(f)==0;
+    const bool closed=fclose(f)==0;return written&&flushed&&closed;
+}
+void serial_write(void*,const char* text){if(text){fputs(text,stdout);fflush(stdout);}}
+void restart(void*){esp_restart();}
+#include "extended.hpp"
+}
+PocketOSPlatform pocket_os_platform_default(){
+    PocketOSPlatform p{};p.user=&b;p.video_width=tab5::PW;p.video_height=tab5::PH;p.button_count=0;
+    p.init=init;p.update=update;p.millis=ms;p.micros=us;p.delay_ms=delay_ms;p.video_framebuffer=fb;
+    p.video_blit_rgb565=blit;p.video_orientation=orientation;p.video_brightness=brightness;
+    p.storage_read=storage_read;p.storage_write=storage_write;p.audio_tone=tone;p.audio_volume=volume;
+    p.network_scan=scan;p.network_http=network_http;p.serial_write=serial_write;p.repl_write=serial_write;p.restart=restart;return p;
+}
+extern "C" void app_main(){
+    auto platform=pocket_os_platform_default();
+    void* mem=heap_caps_aligned_alloc(alignof(PocketOS),sizeof(PocketOS),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+    if(!mem){ESP_LOGE(TAG,"PocketOS state allocation failed");return;}
+    auto* os=new(mem) PocketOS(platform,hw::Provider{hw::Version,&b,peripheral_call,peripheral_release});
+    if(!os->init()){ESP_LOGE(TAG,"PocketOS native boot failed");os->~PocketOS();heap_caps_free(mem);return;}
+    ESP_LOGI(TAG,"PocketOS native ESP-IDF boot; no RAITH or Arduino");
+    for(;;){os->loop();platform.delay_ms(platform.user,1);}
+}

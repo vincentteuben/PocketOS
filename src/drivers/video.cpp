@@ -86,17 +86,6 @@ bool driver_video_present(PocketOS& os) {
         P(&os).user, damage.x, damage.y, damage.w, damage.h,
         s->graphics.pixels() + (size_t)damage.y * s->graphics.stride() + damage.x,
         s->graphics.stride());
-    // A zero-copy page-flipping platform can expose a different writable
-    // framebuffer after presentation. Single-buffer platforms return the
-    // same address and take this branch only for the pointer comparison.
-    if (P(&os).video_framebuffer) {
-        size_t capacity = 0;
-        uint16_t* next = P(&os).video_framebuffer(P(&os).user, &capacity);
-        if (next && next != s->graphics.pixels()) {
-            s->graphics.attach(next, capacity,
-                               P(&os).video_width, P(&os).video_height);
-        }
-    }
     const uint32_t end_us = P(&os).micros
         ? P(&os).micros(P(&os).user)
         : start_us;
@@ -128,10 +117,6 @@ void driver_video_frame_complete(PocketOS& os, uint32_t now_ms) {
         s->fps_epoch_ms = now_ms;
         core_log(os, LogLevel::Debug, "VIDEO",
                  "fps %.1f frame %.1fms", s->fps, s->video_frame_ms);
-#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-        core_log(os, LogLevel::Debug, "VIDEO",
-                 "draw_us %lu", static_cast<unsigned long>(s->draw_us));
-#endif
     }
 
     DriverContext context(&os, "VIDEO");

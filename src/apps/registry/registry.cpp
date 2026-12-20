@@ -1,19 +1,13 @@
-#include "apps/list_state.h"
-#include "apps/registry/runtime.h"
-
 // ----------------------------------------------------------------------------
 // REGISTRY
 // ----------------------------------------------------------------------------
 #if POCKET_OS_APP_REGISTRY
-namespace {
-using namespace pocketos_app;
-
 constexpr uint16_t REGISTRY_ACCENT = 0x07FF;
+static PocketOSListViewState REG_LIST;
 
 static void registry_update(PocketOSAppContext& c) {
-    ScopedListState list(c);
     const int count = c.service_int("SYSREG", "count");
-    auto view = c.gui_list_begin(list.value, "REGISTRY", "SYSTEM", count, 76);
+    auto view = c.gui_list_begin(REG_LIST, "REGISTRY", "SYSTEM", count, 76);
     if (count <= 0) return;
 
     c.service_set_int("SYSREG", "view_start", view.first);
@@ -30,18 +24,10 @@ static void registry_update(PocketOSAppContext& c) {
 
         c.gui_list_item(view, i, path, group, value, false);
     }
-    c.gui_list_end(view, list.value);
+    c.gui_list_end(view, REG_LIST);
 }
 
 static bool registry_event(PocketOSAppContext& c, const PocketOSEvent& event) {
-    ScopedListState list(c);
-    return c.gui_list_event(list.value, event, c.service_int("SYSREG", "count"));
-}
-
-} // namespace
-
-PocketOSApp pocket_os_registry_app() {
-    return pocketos_app::make_descriptor("REGISTRY", "Registry inspector", pocket_os_app_icon("REGISTRY"), nullptr, registry_update,
-     nullptr, registry_event, nullptr, 0, nullptr, 0, REGISTRY_ACCENT, false);
+    return c.gui_list_event(REG_LIST, event, c.service_int("SYSREG", "count"));
 }
 #endif

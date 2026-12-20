@@ -33,8 +33,7 @@ bool pocket_os_vm_validate(PocketOSVm&vm){
 
 bool pocket_os_vm_instantiate(PocketOSVm&vm){
     if(vm.status!=PocketOSVmStatus::Ready)return false;
-    for(size_t i=0;i<vm.memory_size;++i)vm.memory[i]=0;
-    return true;
+    for(size_t i=0;i<vm.memory_size;++i)vm.memory[i]=0;return true;
 }
 
 PocketOSVmStatus pocket_os_vm_run(PocketOSVm&vm,PocketOSApplicationAbi&host,

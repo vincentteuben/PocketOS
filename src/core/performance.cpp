@@ -1,12 +1,7 @@
 #include "pocketos/internal.h"
 #include "pocketos/performance.h"
 
-#if defined(POCKET_OS_FREESTANDING)
-extern "C" void* malloc(size_t);
-extern "C" void free(void*);
-#else
 #include <stdlib.h>
-#endif
 
 namespace {
 

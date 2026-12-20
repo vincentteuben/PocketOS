@@ -1,0 +1,195 @@
+PocketOS sanitizers [1/2] unit suite
+PocketOS target: a-shell_gtest
+Build ID: 2026-08-20-TARGETS-ASHELL-V2
+Compiler: <release-root>/tools/rc2_gcc_compat.sh
+Compiler target: x86_64-linux-gnu
+Settings: <release-root>/src/platform/a-shell_gtest/pocket_os_settings.h
+
+[1/6] compile libraries
+  core[1] registry.cpp
+  core[2] graphics.cpp
+  core[3] performance.cpp
+  core[4] logging.cpp
+  core[5] contexts.cpp
+  core[6] context.cpp
+  core[7] animation.cpp
+  core[8] boot.cpp
+  core[9] gui.cpp
+  core[10] gui_objects.cpp
+  core[11] shell.cpp
+  core[12] repl.cpp
+  core[13] bridge.cpp
+  core[14] pocket_os.cpp
+  core[15] resources.cpp
+  core[16] video.cpp
+  core[17] audio.cpp
+  core[18] input.cpp
+  core[19] sensors.cpp
+  core[20] storage.cpp
+  core[21] network.cpp
+  core[22] serial.cpp
+  core[23] register.cpp
+  core[24] video.cpp
+  core[25] datetime.cpp
+  core[26] orientation.cpp
+  core[27] power.cpp
+  core[28] storage.cpp
+  core[29] network.cpp
+  core[30] audio.cpp
+  core[31] theme.cpp
+  core[32] logging.cpp
+  core[33] input.cpp
+  core[34] register.cpp
+  core[35] application_abi.cpp
+  core[36] vm.cpp
+[2/6] unit tests
+PocketOS tests: 58
+[ RUN ] CoreRegistry_ValueAndCapacity
+[  OK  ] CoreRegistry_ValueAndCapacity
+[ RUN ] Graphics_PixelsLinesShapes
+[  OK  ] Graphics_PixelsLinesShapes
+[ RUN ] Graphics_RGB565Image
+[  OK  ] Graphics_RGB565Image
+[ RUN ] Graphics_Mono1Bpp32x32ReadableExpectedImage
+[  OK  ] Graphics_Mono1Bpp32x32ReadableExpectedImage
+[ RUN ] GUI_RenderIconChipSupportsCutoutIcons
+[  OK  ] GUI_RenderIconChipSupportsCutoutIcons
+[ RUN ] FontRenderer_Supports1Bpp2Bpp4BppAnd8Bpp
+[  OK  ] FontRenderer_Supports1Bpp2Bpp4BppAnd8Bpp
+[ RUN ] FontRenderer_BlendsIntermediate2BppCoverage
+[  OK  ] FontRenderer_BlendsIntermediate2BppCoverage
+[ RUN ] Resources_SystemTypographyUsesOnly16And32Px2BppFaces
+[  OK  ] Resources_SystemTypographyUsesOnly16And32Px2BppFaces
+[ RUN ] Resources_ComponentIconsArePacked32x32OneBppMasks
+[  OK  ] Resources_ComponentIconsArePacked32x32OneBppMasks
+[ RUN ] Resources_CrownKeepsNestedRGB565SurfaceAndRenders
+[  OK  ] Resources_CrownKeepsNestedRGB565SurfaceAndRenders
+[ RUN ] PerformanceSuite_ProfilesCompleteManifestAndFormatsRates
+[  OK  ] PerformanceSuite_ProfilesCompleteManifestAndFormatsRates
+[ RUN ] PerformanceApp_RunsOnTargetAndPrintsCompletedReport
+[  OK  ] PerformanceApp_RunsOnTargetAndPrintsCompletedReport
+[ RUN ] DriverVideo_CoreGraphicsBlitsRGB565
+[  OK  ] DriverVideo_CoreGraphicsBlitsRGB565
+[ RUN ] DriverVideo_PublishesFpsAndLastFrameTime
+[  OK  ] DriverVideo_PublishesFpsAndLastFrameTime
+[ RUN ] DriverVideo_LandscapeReattachesFramebufferWithLogicalDimensions
+[  OK  ] DriverVideo_LandscapeReattachesFramebufferWithLogicalDimensions
+[ RUN ] Sensors_PublishesRawGyroscopeAndAccelerometer
+[  OK  ] Sensors_PublishesRawGyroscopeAndAccelerometer
+[ RUN ] Orientation_ExposesRawMotionAndLocksClassifiedMode
+[  OK  ] Orientation_ExposesRawMotionAndLocksClassifiedMode
+[ RUN ] Orientation_ClassifiesUpsideDownAndLeftLandscape
+[  OK  ] Orientation_ClassifiesUpsideDownAndLeftLandscape
+[ RUN ] CoreBeep_RoutesThroughAudioService
+[  OK  ] CoreBeep_RoutesThroughAudioService
+[ RUN ] CoreAlert_IsSemanticShellState
+[  OK  ] CoreAlert_IsSemanticShellState
+[ RUN ] Services_DateTimeOrientationPower
+[  OK  ] Services_DateTimeOrientationPower
+[ RUN ] InputService_PropagatesTouchAndGenericButtons
+[  OK  ] InputService_PropagatesTouchAndGenericButtons
+[ RUN ] GUI_UsesCoreGraphicsOnly
+[  OK  ] GUI_UsesCoreGraphicsOnly
+[ RUN ] GUI_ListScrolls
+[  OK  ] GUI_ListScrolls
+[ RUN ] GUIObjects_ContainerAlignsAndRendersChildren
+[  OK  ] GUIObjects_ContainerAlignsAndRendersChildren
+[ RUN ] GUIObjects_ToggleAndSliderDispatchValues
+[  OK  ] GUIObjects_ToggleAndSliderDispatchValues
+[ RUN ] GUIObjects_ChoiceRendersAndSelectsAnOption
+[  OK  ] GUIObjects_ChoiceRendersAndSelectsAnOption
+[ RUN ] DefaultApps_ContainsAndRendersCompleteCatalogue
+[  OK  ] DefaultApps_ContainsAndRendersCompleteCatalogue
+[ RUN ] DefaultApps_ShellNavigationWrapsCompleteCatalogue
+[  OK  ] DefaultApps_ShellNavigationWrapsCompleteCatalogue
+[ RUN ] DefaultApps_HardwareButtonsNavigateCatalogue
+[  OK  ] DefaultApps_HardwareButtonsNavigateCatalogue
+[ RUN ] VideoQuickActions_OpenRenderAndControlDriver
+[  OK  ] VideoQuickActions_OpenRenderAndControlDriver
+[ RUN ] LevelQuickAction_RendersAndInvokesButtonCard
+[  OK  ] LevelQuickAction_RendersAndInvokesButtonCard
+[ RUN ] OrientationQuickAction_TogglesServiceLock
+[  OK  ] OrientationQuickAction_TogglesServiceLock
+[ RUN ] CoreQuickActions_ControlKernelTelemetrySettings
+[  OK  ] CoreQuickActions_ControlKernelTelemetrySettings
+[ RUN ] AudioQuickActions_RouteMuteVolumeAndTone
+[  OK  ] AudioQuickActions_RouteMuteVolumeAndTone
+[ RUN ] REPL_StartsReadyAndGeneratesCompiledHelp
+[  OK  ] REPL_StartsReadyAndGeneratesCompiledHelp
+[ RUN ] REPL_ParsesCommentsColorsAndQuotedLabels
+[  OK  ] REPL_ParsesCommentsColorsAndQuotedLabels
+[ RUN ] REPL_ConsumesPlatformTextAndRendersAuxiliaryDisplay
+[  OK  ] REPL_ConsumesPlatformTextAndRendersAuxiliaryDisplay
+[ RUN ] REPL_RoutesVideoAndApplicationControls
+[  OK  ] REPL_RoutesVideoAndApplicationControls
+[ RUN ] Scripts_RunRepositoryFilesAndValidateVideoOutput
+[  OK  ] Scripts_RunRepositoryFilesAndValidateVideoOutput
+[ RUN ] BootScreen_StagesResourcesAndFadesToLauncher
+[  OK  ] BootScreen_StagesResourcesAndFadesToLauncher
+[ RUN ] Animation_LerpsDelayedPropertiesAndHonoursDisableSetting
+[  OK  ] Animation_LerpsDelayedPropertiesAndHonoursDisableSetting
+[ RUN ] Shell_RecognisesTouchSwipesAsButtonsAndQuickActions
+[  OK  ] Shell_RecognisesTouchSwipesAsButtonsAndQuickActions
+[ RUN ] Launcher_UsesThreeByThreeFlatBlueTilesAndLaunchesSelectedApplication
+[  OK  ] Launcher_UsesThreeByThreeFlatBlueTilesAndLaunchesSelectedApplication
+[ RUN ] HelloButton_PostsFiveSecondNotificationBelowQuickActions
+[  OK  ] HelloButton_PostsFiveSecondNotificationBelowQuickActions
+[ RUN ] CoreQuickAction_RestartsThroughPlatform
+[  OK  ] CoreQuickAction_RestartsThroughPlatform
+[ RUN ] AnimationApp_OffersDirectSmoothAndNoneMotion
+[  OK  ] AnimationApp_OffersDirectSmoothAndNoneMotion
+[ RUN ] CoreLoop_SchedulesAndPresents
+[  OK  ] CoreLoop_SchedulesAndPresents
+[ RUN ] Release_CoreModesIdentityAndIPC
+[  OK  ] Release_CoreModesIdentityAndIPC
+[ RUN ] Release_ColorKeySpriteAndHomeGesture
+[  OK  ] Release_ColorKeySpriteAndHomeGesture
+[ RUN ] AppContract_CompatibilityAndManifestSemantics
+[  OK  ] AppContract_CompatibilityAndManifestSemantics
+[ RUN ] PosPackage_EnforcesBoundedGraphicsOnlyTrustModel
+[  OK  ] PosPackage_EnforcesBoundedGraphicsOnlyTrustModel
+[ RUN ] Bounds_GUIAnimationsHistoryAndButtonsReachExactMaximum
+[  OK  ] Bounds_GUIAnimationsHistoryAndButtonsReachExactMaximum
+[ RUN ] Bounds_IPCPrivateMemoryStringsAndRingWrap
+[  OK  ] Bounds_IPCPrivateMemoryStringsAndRingWrap
+[ RUN ] Bounds_StorageAndHTTPRespectExactCallerCapacity
+[  OK  ] Bounds_StorageAndHTTPRespectExactCallerCapacity
+[ RUN ] ApplicationABI_RejectsTruncatedAndUnsupportedVersions
+[  OK  ] ApplicationABI_RejectsTruncatedAndUnsupportedVersions
+[ RUN ] ApplicationRuntime_ValidatesBackendBounds
+[  OK  ] ApplicationRuntime_ValidatesBackendBounds
+[ RUN ] VM_LoadValidateInstantiateAndRunHelloWorld
+[  OK  ] VM_LoadValidateInstantiateAndRunHelloWorld
+Tests: 58, assertions: 2155, failed: 0
+[3/6] NULL target cross-check
+NULL target: PASS
+[4/6] target settings matrix
+  a-shell_gtest                             PASS
+  freestanding                              PASS
+  kiosk                                     PASS
+  linux_sdl                                 PASS
+  null                                      PASS
+  performance                               PASS
+  ppm_800x480                               PASS
+  tab5_native                               PASS
+  waveshare_esp32s3_1_8_superamoled         PASS
+  invalid_air dependency rejection          PASS
+[5/6] coverage
+AddressSanitizer + UndefinedBehaviorSanitizer: PASS
+[6/6] done
+PocketOS target a-shell_gtest: PASS
+Libraries:
+  <release-root>/src/platform/a-shell_gtest/build-sanitize/pocket_os.o
+  <release-root>/src/platform/a-shell_gtest/build-sanitize/pocket_os_platform.o
+  <release-root>/src/platform/a-shell_gtest/build-sanitize/pocket_os_apps.o
+PocketOS sanitizers [2/2] acceptance suite
+[1/3] compile full display acceptance image
+[2/3] run native display profiles
+mono_128x64_2btn             PASS (128x64, 1024 native bytes)
+epaper_250x122_4btn          PASS (250x122, 7686 native bytes)
+rgb565_448x368_2btn          PASS (448x368, 329728 native bytes)
+rgb565_800x480_8btn          PASS (800x480, 768000 native bytes)
+rgb888_1280x800_32btn        PASS (1280x800, 3072000 native bytes)
+[3/3] compile and run serial-only image
+serial_only                 PASS (3 serial log lines)
+PocketOS acceptance: PASS

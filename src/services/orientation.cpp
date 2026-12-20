@@ -51,16 +51,6 @@ OrientationSample classify_orientation(float ax, float ay,
 namespace pocketos {
 
 bool service_orientation_init(ServiceContext& c) {
-    constexpr int initial_rotation = POCKETOS_DEFAULT_ORIENTATION;
-    constexpr bool initial_landscape = initial_rotation == 90 ||
-                                       initial_rotation == 270;
-    constexpr const char* initial_mode = initial_landscape
-        ? "LANDSCAPE" : "PORTRAIT";
-    constexpr const char* initial_detail = initial_rotation == 180
-        ? "PORTRAIT DOWN"
-        : initial_rotation == 90 ? "LANDSCAPE RIGHT"
-        : initial_rotation == 270 ? "LANDSCAPE LEFT"
-        : "PORTRAIT UP";
     c.push("ax", PocketOSValue::real(0.0f));
     c.push("ay", PocketOSValue::real(0.0f));
     c.push("az", PocketOSValue::real(1.0f));
@@ -69,20 +59,16 @@ bool service_orientation_init(ServiceContext& c) {
     c.push("gz", PocketOSValue::real(0.0f));
     c.push("roll", PocketOSValue::real(0.0f));
     c.push("pitch", PocketOSValue::real(0.0f));
-    c.push("rotation", PocketOSValue::integer(initial_rotation));
-    c.push("landscape", PocketOSValue::boolean(initial_landscape));
-    c.push("portrait", PocketOSValue::boolean(!initial_landscape));
-    c.push("mode", PocketOSValue::string(initial_mode));
-    c.push("detail", PocketOSValue::string(initial_detail));
+    c.push("rotation", PocketOSValue::integer(0));
+    c.push("landscape", PocketOSValue::boolean(false));
+    c.push("portrait", PocketOSValue::boolean(true));
+    c.push("mode", PocketOSValue::string("PORTRAIT"));
+    c.push("detail", PocketOSValue::string("PORTRAIT UP"));
     c.push("locked", PocketOSValue::boolean(false));
     return true;
 }
 
 void service_orientation_update(ServiceContext& c) {
-#if POCKET_OS_WEB_IMU
-    c.push("ready",PocketOSValue::boolean(c.hw().imu_ready));
-    if(!c.hw().imu_ready)return;
-#endif
     const float raw_ax = c.driver_float("SENSORS", "ax");
     const float raw_ay = c.driver_float("SENSORS", "ay");
     const float az = c.driver_float("SENSORS", "az", 1.0f);

@@ -1,17 +1,19 @@
 # PocketOS scripts
 
-Recovered from PocketOS V1.1 RC1; all five .pos files are preserved verbatim.
-The historical REPL is now CONSOLE. Scripts contain newline-separated commands,
-comments, quoted strings and RGB/RGB565 colors. The interactive CONSOLE and
-script runner share a parser. Scripts stop at the first invalid command.
+PocketOS scripts are plain REPL commands separated by newlines. They use `#`
+comments, quoted strings and RGB/RGB565 colors. The interactive REPL and script
+runner intentionally share one parser, so every command can be tested before it
+is moved into a script.
 
-- video_smoke.pos: representative 368x448 panel.
-- acceptance_video.pos: universal probe inside 64x64.
-- system_smoke.pos: Core, app and service controls.
-- validation.pos: GUI and graphics examples.
-- serial_smoke.pos: framebuffer-free command probe.
+```text
+# Draw through Core Graphics and PocketGUI.
+gfx clear #001018
+gfx line 0 0 63 63 #ffffff
+gui label 8 8 small #ffffff "Hello"
+```
 
-The Foundation suite runs scripts from the repository root using
-pocket_os_console_execute_script. These trusted local scripts are not equivalent
-to downloaded .pos packages, which have a graphics-only command allowlist.
-Physical display and headless-target acceptance remain separate.
+- `video_smoke.pos` renders a representative PocketOS panel.
+- `acceptance_video.pos` stays inside 64x64 so every display profile can run it.
+- `system_smoke.pos` exercises Core, app and service controls without drawing.
+
+Scripts execute without allocation and stop at the first invalid command.

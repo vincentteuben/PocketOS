@@ -19,32 +19,6 @@ static void publish_input(ServiceContext& c) {
         c.driver_int("INPUT", "button_count")));
     c.push("total_presses", PocketOSValue::integer(
         c.driver_int("INPUT", "total_presses")));
-    c.push("move_x", PocketOSValue::real(
-        c.driver_float("INPUT", "move_x")));
-    c.push("move_y", PocketOSValue::real(
-        c.driver_float("INPUT", "move_y")));
-    c.push("look_x", PocketOSValue::real(
-        c.driver_float("INPUT", "look_x")));
-    c.push("look_y", PocketOSValue::real(
-        c.driver_float("INPUT", "look_y")));
-    c.push("look_dx", PocketOSValue::integer(
-        c.driver_int("INPUT", "look_dx")));
-    c.push("look_dy", PocketOSValue::integer(
-        c.driver_int("INPUT", "look_dy")));
-    c.push("look_sequence", PocketOSValue::integer(
-        c.driver_int("INPUT", "look_sequence")));
-    c.push("jump_count", PocketOSValue::integer(
-        c.driver_int("INPUT", "jump_count")));
-    c.push("primary_count", PocketOSValue::integer(
-        c.driver_int("INPUT", "primary_count")));
-    c.push("secondary_count", PocketOSValue::integer(
-        c.driver_int("INPUT", "secondary_count")));
-    c.push("reset_count", PocketOSValue::integer(
-        c.driver_int("INPUT", "reset_count")));
-    c.push("select_count", PocketOSValue::integer(
-        c.driver_int("INPUT", "select_count")));
-    c.push("selected_slot", PocketOSValue::integer(
-        c.driver_int("INPUT", "selected_slot", -1)));
 }
 
 bool service_input_init(ServiceContext& c) {

@@ -1,24 +1,13 @@
-#include "apps/app_state.h"
-#include "apps/air/runtime.h"
-
 // ----------------------------------------------------------------------------
 // AIR
 // ----------------------------------------------------------------------------
 #if POCKET_OS_APP_AIR
-namespace {
-using namespace pocketos_app;
-
 constexpr uint16_t AIR_ACCENT = 0x55BF;
-struct AirState { bool was_scanning = false; };
+static bool AIR_WAS_SCANNING = false;
 
 static void air_scan(PocketOSAppContext& c) {
-    #if POCKET_OS_WEB_NETWORK
-    c.alert("AIR", "WiFi scan unavailable in browser",2500,AIR_ACCENT);
-    return;
-    #endif
     c.service_set_bool("NETWORK", "scan_request", true);
-    ScopedAppState<AirState> state(c);
-    if (state) state.value.was_scanning = true;
+    AIR_WAS_SCANNING = true;
     c.beep(920, 18);
 }
 
@@ -28,22 +17,14 @@ static PocketOSQuickAction AIR_Q[] = {
 
 static void air_update(PocketOSAppContext& c) {
     c.gui_page("AIR", "NETWORK");
-#if POCKET_OS_WEB_NETWORK
-    c.gui_panel(18,86,c.width()-36,130,24,true);
-    c.center_text(c.service_int("NETWORK","browser_online")==1?"BROWSER ONLINE":"BROWSER OFFLINE",130,PocketOSTextSize::Normal,c.theme_color(STD1));
-    c.center_text("Internet reachability not verified",260,PocketOSTextSize::Small,c.theme_color(STD0));
-    c.center_text("WiFi scan / SSID / RSSI unavailable",302,PocketOSTextSize::Small,c.theme_color(STD0));
-    return;
-#endif
 
     const bool scanning = c.service_bool("NETWORK", "scanning");
     const int count = c.service_int("NETWORK", "count");
     const int rssi = c.service_int("NETWORK", "rssi");
     const char* ssid = c.service_string("NETWORK", "ssid", "-");
 
-    ScopedAppState<AirState> state(c);
-    if (state.value.was_scanning && !scanning) {
-        state.value.was_scanning = false;
+    if (AIR_WAS_SCANNING && !scanning) {
+        AIR_WAS_SCANNING = false;
         char message[48];
         snprintf(message, sizeof(message), "%d found | %s", count, ssid);
         c.alert("WiFi scan complete", message, 3000, AIR_ACCENT);
@@ -70,12 +51,5 @@ static bool air_event(PocketOSAppContext& c, const PocketOSEvent& event) {
     if (event.type != PocketOSEventType::Tap || event.y < 200) return false;
     air_scan(c);
     return true;
-}
-
-} // namespace
-
-PocketOSApp pocket_os_air_app() {
-    return pocketos_app::make_descriptor("AIR", "Wireless scanner", pocket_os_app_icon("AIR"), nullptr, air_update, nullptr,
-     air_event, AIR_Q, 1, nullptr, 0, AIR_ACCENT, true);
 }
 #endif

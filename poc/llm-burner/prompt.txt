@@ -1,1 +1,0 @@
-Read https://vincentteuben.github.io/PocketOS/llm-burner/llms.txt completely and perform its read-only qualification. If the exact source is unavailable or incomplete, reply BURNER_BLOCKED. Do not guess or generate an app.

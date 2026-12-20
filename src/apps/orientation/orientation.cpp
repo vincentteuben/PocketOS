@@ -1,13 +1,7 @@
-#include "apps/app_support.h"
-#include "apps/orientation/runtime.h"
-
 // ----------------------------------------------------------------------------
 // ORIENTATION
 // ----------------------------------------------------------------------------
 #if POCKET_OS_APP_ORIENTATION
-namespace {
-using namespace pocketos_app;
-
 constexpr uint16_t ORIENTATION_ACCENT = 0x1C9F;
 
 static float orientation_lock_value(PocketOSAppContext& c) {
@@ -28,9 +22,6 @@ static PocketOSQuickAction ORIENTATION_Q[] = {
 
 static void orientation_update(PocketOSAppContext& c) {
     c.gui_page("ORIENTATION", "SERVICE");
-#if POCKET_OS_WEB_IMU
-    if(!c.service_bool("ORIENT","ready")){c.center_text("IMU UNAVAILABLE",240,PocketOSTextSize::Small,c.theme_color(STD1));return;}
-#endif
     const bool landscape = c.service_bool("ORIENT", "landscape");
     const bool locked = c.service_bool("ORIENT", "locked");
     const char* mode = c.service_string("ORIENT", "mode", "PORTRAIT");
@@ -63,13 +54,5 @@ static void orientation_update(PocketOSAppContext& c) {
                status, PocketOSTextSize::Small)) / 2,
            412, PocketOSTextSize::Small,
            locked ? ORIENTATION_ACCENT : c.theme_color(STD0), status);
-}
-
-} // namespace
-
-PocketOSApp pocket_os_orientation_app() {
-    return pocketos_app::make_descriptor("ORIENTATION", "Portrait and landscape state", pocket_os_app_icon("ORIENTATION"),
-     nullptr, orientation_update, nullptr, nullptr, ORIENTATION_Q, 1,
-     nullptr, 0, ORIENTATION_ACCENT, true);
 }
 #endif

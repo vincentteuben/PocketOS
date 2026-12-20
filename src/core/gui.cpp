@@ -1,5 +1,4 @@
 #include "pocketos/internal.h"
-#include "pocketos/gui.h"
 
 #if defined(POCKET_OS_FREESTANDING)
 #include "pocketos/freestanding_runtime.h"
@@ -24,14 +23,6 @@ Graphics& graphics(PocketOS& os) {
 }
 
 uint16_t color(PocketOS& os, int slot) {
-    if(slot==ThemeAccentLow||slot==ThemeAccentHigh){
-        const auto* state=S(&os);
-        if(state&&state->app_count){
-            const auto& app=state->apps[state->current_app];
-            if(app.accent&&!str_eq(app.id,"LAUNCHER")&&!str_eq(app.id,"THEME"))
-                return slot==ThemeAccentHigh?app.accent:mix565(app.accent,0,65);
-        }
-    }
     return os.theme_color(slot);
 }
 
@@ -133,13 +124,31 @@ void gui_button(PocketOS& os, int x, int y, int w, int h, const char* label,
 }
 
 void gui_toggle(PocketOS& os, int x, int y, int w, bool on) {
-    // Legacy stateless drawing API uses the same standard artwork at the
-    // requested endpoint. Persistent PocketGUIToggle objects animate.
-    const auto* state=S(&os);
-    const char* id=state->app_count ? state->apps[state->current_app].id : "";
-    PocketOSAppContext context(&os,id);
-    PocketGUIToggle toggle({x,y,w,36},on);
-    toggle.render(context);
+    Graphics& target = graphics(os);
+    constexpr int height = 36;
+    const int half = w / 2;
+    const uint16_t base = mix565(color(os, ThemeBackgroundHigh),
+                                 color(os, ThemeStandardLow), 70);
+    const uint16_t selected = on ? color(os, ThemeAccentLow)
+                                 : color(os, ThemeStandardLow);
+    target.round_rect(x, y, w, height, 18, base, true);
+    target.round_rect(on ? x + half - 2 : x, y, half + 2, height, 18,
+                      selected, true);
+
+    const uint16_t white = rgb565(255, 255, 255);
+    char off[8];
+    char enabled[8];
+    fit_text(target, "OFF", TEXT_SMALL, half - 8, off, sizeof(off));
+    fit_text(target, "ON", TEXT_SMALL, w - half - 8, enabled,
+             sizeof(enabled));
+    const int text_y = y + (height - target.text_height(TEXT_SMALL)) / 2;
+    target.text(x + (half - target.text_width(off, TEXT_SMALL)) / 2,
+                text_y, TEXT_SMALL,
+                on ? color(os, ThemeStandardLow) : white, off);
+    target.text(x + half +
+                    (w - half - target.text_width(enabled, TEXT_SMALL)) / 2,
+                text_y, TEXT_SMALL,
+                on ? white : color(os, ThemeStandardLow), enabled);
 }
 
 void gui_progress(PocketOS& os, int x, int y, int w, float value,

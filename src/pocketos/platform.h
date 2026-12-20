@@ -2,9 +2,6 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "pocketos/storage_result.h"
-
-struct Resource;
 
 constexpr size_t POCKETOS_MAX_BUTTONS = 32;
 
@@ -73,49 +70,19 @@ struct PocketOSPlatformState {
     uint32_t video_bytes_last = 0;
     uint16_t video_regions_last = 0;
 
-    // Transient CONSOLE input produced by the platform during update(). Core
+    // Transient REPL input produced by the platform during update(). Core
     // consumes and clears these fields once per loop. Text is UTF-8 transport;
     // the current system font renders its supported byte range.
-    char console_text[96] = {};
-    uint8_t console_text_length = 0;
-    uint8_t console_backspace_count = 0;
-    uint8_t console_submit_count = 0;
-    int8_t console_history_delta = 0;
+    char repl_text[96] = {};
+    uint8_t repl_text_length = 0;
+    uint8_t repl_backspace_count = 0;
+    uint8_t repl_submit_count = 0;
+    int8_t repl_history_delta = 0;
     bool text_input_focus = false;
 
     uint32_t cpu_mhz = 0;
     uint8_t cpu_cores = 1;
     float cpu_load_percent = 0.0f;
-
-    // Append-only semantic game/navigation input. Platforms map native
-    // controls to axes and monotonic action counters; applications consume
-    // them through the INPUT service and never depend on a platform backend.
-    float move_x = 0.0f;
-    float move_y = 0.0f;
-    float look_x = 0.0f;
-    float look_y = 0.0f;
-    int16_t look_delta_x = 0;
-    int16_t look_delta_y = 0;
-    uint32_t look_sequence = 0;
-    uint32_t jump_count = 0;
-    uint32_t primary_count = 0;
-    uint32_t secondary_count = 0;
-    uint32_t reset_count = 0;
-    uint32_t select_count = 0;
-    int8_t selected_slot = -1;
-    // Ordered transient navigation events, consumed by the shell each loop.
-    uint8_t navigation_keys[16] = {};
-    uint8_t navigation_count = 0;
-
-    // Optional alarm calendar snapshot (local civil time on hosted targets,
-    // UTC on null targets). Zero year means unavailable. The original RTC
-    // fields retain the platform clock contract without timezone conversion.
-    uint16_t rtc_year = 0;
-    uint8_t rtc_month = 0;
-    uint8_t rtc_day = 0;
-    uint8_t rtc_alarm_hour = 0;
-    uint8_t rtc_alarm_minute = 0;
-    uint8_t rtc_alarm_second = 0;
 };
 
 struct PocketOSPlatform {
@@ -125,10 +92,6 @@ struct PocketOSPlatform {
     PocketOSPixelFormat video_format = PocketOSPixelFormat::RGB565;
     uint8_t button_count = 2;
 
-    // Optional early reservation hook for memory-constrained targets. The
-    // dynamic embedded entry point calls this before allocating Core state.
-    // Implementations must be idempotent.
-    bool (*reserve_memory)(void* user) = nullptr;
     bool (*init)(void* user, PocketOSPlatformState* state) = nullptr;
     void (*shutdown)(void* user) = nullptr;
     void (*update)(void* user, PocketOSPlatformState* state) = nullptr;
@@ -138,8 +101,6 @@ struct PocketOSPlatform {
 
     // Core always renders RGB565. The platform converts each blit to the
     // declared native format when the physical display is 1BPP, 2BPP or RGB888.
-    // Core queries this again after each blit. Page-flipping targets can return
-    // their next writable buffer; single-buffer targets return the same one.
     uint16_t* (*video_framebuffer)(void* user, size_t* pixel_capacity) = nullptr;
     void (*video_blit_rgb565)(void* user,
                               int x, int y, int w, int h,
@@ -148,25 +109,20 @@ struct PocketOSPlatform {
     void (*video_brightness)(void* user, int percent) = nullptr;
     void (*video_orientation)(void* user, int degrees) = nullptr;
 
-    // Optional auxiliary display used by hosted targets for the kernel CONSOLE.
+    // Optional auxiliary display used by hosted targets for the kernel REPL.
     // Core renders this framebuffer with the same graphics/font engine as the
     // device display. A platform only allocates and presents the RGB565 pixels.
-    uint16_t console_width = 0;
-    uint16_t console_height = 0;
-    uint16_t* (*console_framebuffer)(void* user,
+    uint16_t repl_width = 0;
+    uint16_t repl_height = 0;
+    uint16_t* (*repl_framebuffer)(void* user,
                                   size_t* pixel_capacity) = nullptr;
-    void (*console_blit_rgb565)(void* user,
+    void (*repl_blit_rgb565)(void* user,
                              const uint16_t* pixels,
                              int width, int height) = nullptr;
-    void (*console_write)(void* user, const char* text) = nullptr;
+    void (*repl_write)(void* user, const char* text) = nullptr;
     void (*virtual_keyboard)(void* user, bool visible) = nullptr;
 
     void (*audio_tone)(void* user, int hz, int duration_ms) = nullptr;
-    // Starts playback of signed interleaved PCM without blocking Core. The
-    // sample storage remains valid for the duration of playback.
-    bool (*audio_play_pcm_s16)(void* user, const int16_t* samples,
-                               size_t frame_count, uint32_t sample_rate,
-                               uint8_t channels) = nullptr;
     void (*audio_volume)(void* user, int percent) = nullptr;
     void (*network_scan)(void* user) = nullptr;
     // Synchronous, bounded REST primitive. Implementations return the HTTP
@@ -183,40 +139,6 @@ struct PocketOSPlatform {
     // Process-lifecycle hint for hosted targets. Embedded targets leave this
     // null and keep running forever.
     bool (*should_quit)(void* user) = nullptr;
-
-    // Optional repeating PCM clip. Starts/replaces immediately; nullptr and
-    // zero frames stop the loop source. Pending device frames may drain.
-    // Caller owns immutable samples until replacement or stop returns.
-    bool (*audio_loop_pcm_s16)(void* user,const int16_t* samples,size_t frames,
-                               uint32_t rate,uint8_t channels) = nullptr;
-    // Copy a replacement clip for the next loop boundary. Latest request wins.
-    // The backend owns the copy; caller may reuse its buffer after return.
-    bool (*audio_queue_loop_pcm_s16)(void* user,const int16_t* samples,size_t frames,
-                                     uint32_t rate,uint8_t channels) = nullptr;
-
-    // Optional extension provider for non-system resource IDs. The kernel
-    // resolves built-in resources itself before invoking this callback.
-    const Resource* (*resource_retrieve)(void* user,uint32_t id) = nullptr;
-
-    // File::Mode/Result wire values; successful handle is a File* converted
-    // to void*. On failure the backend returns a null handle. Kept opaque
-    // here to avoid collisions with native SDKs that also declare File.
-    uint8_t (*storage_open)(void* user,const char* path,uint8_t mode,void*& handle) = nullptr;
-
-    // Optional native PCM pull source, 44100 Hz stereo signed PCM16. Callback
-    // receives at most 256 frames, must overwrite both channels, never block.
-    // nullptr synchronously detaches the source; queued device frames may drain.
-    // The adapter must keep at most a bounded block if a write is partial.
-    // Source and context remain alive until successful detach.
-    bool (*audio_stream_pcm_s16)(void* user,void (*render)(void*,int16_t*,size_t),void* render_user) = nullptr;
-
-    // Optional explicit mono PCM16 capture. Callback receives borrowed samples
-    // and the actual sample rate (constant throughout one recording).
-    // Start can fail (device/permission unavailable). Null synchronously
-    // stops delivery and releases capture; no callback after detach.
-    bool (*audio_capture_pcm_s16)(void* user,void (*receive)(void*,const int16_t*,size_t,uint32_t),void* receive_user) = nullptr;
-    // Optional precise whole-file read, without changing the existing bool API.
-    PocketOSStorageReadResult (*storage_read_checked)(void*,const char*,void*,size_t,size_t*) = nullptr;
 };
 
 PocketOSPlatform pocket_os_platform_default();
@@ -232,15 +154,12 @@ struct PocketOSGTestHooks {
                     const uint16_t* pixels, int stride) = nullptr;
     void (*on_serial)(void*, const char*) = nullptr;
     void (*on_tone)(void*, int hz, int duration_ms) = nullptr;
-    bool (*on_play_pcm_s16)(void*, const int16_t* samples,
-                            size_t frame_count, uint32_t sample_rate,
-                            uint8_t channels) = nullptr;
     void (*on_volume)(void*, int percent) = nullptr;
     void (*on_brightness)(void*, int percent) = nullptr;
     void (*on_orientation)(void*, int degrees) = nullptr;
-    void (*on_console_blit)(void*, const uint16_t* pixels,
+    void (*on_repl_blit)(void*, const uint16_t* pixels,
                          int width, int height) = nullptr;
-    void (*on_console_write)(void*, const char*) = nullptr;
+    void (*on_repl_write)(void*, const char*) = nullptr;
     void (*on_network_scan)(void*) = nullptr;
     void (*on_restart)(void*) = nullptr;
 };
@@ -248,4 +167,3 @@ struct PocketOSGTestHooks {
 void pocket_os_platform_gtest_set_hooks(const PocketOSGTestHooks& hooks);
 PocketOSPlatform pocket_os_platform_gtest();
 #endif
-

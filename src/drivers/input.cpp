@@ -24,26 +24,5 @@ void driver_input_update(DriverContext& c) {
         static_cast<int>(c.hw().button_right_count)));
     c.push("button_count", PocketOSValue::integer(c.platform().button_count));
     c.push("total_presses", PocketOSValue::integer(static_cast<int>(total)));
-    c.push("move_x", PocketOSValue::real(c.hw().move_x));
-    c.push("move_y", PocketOSValue::real(c.hw().move_y));
-    c.push("look_x", PocketOSValue::real(c.hw().look_x));
-    c.push("look_y", PocketOSValue::real(c.hw().look_y));
-    c.push("look_dx", PocketOSValue::integer(c.hw().look_delta_x));
-    c.push("look_dy", PocketOSValue::integer(c.hw().look_delta_y));
-    c.push("look_sequence", PocketOSValue::integer(
-        static_cast<int>(c.hw().look_sequence)));
-    c.push("jump_count", PocketOSValue::integer(
-        static_cast<int>(c.hw().jump_count)));
-    c.push("primary_count", PocketOSValue::integer(
-        static_cast<int>(c.hw().primary_count)));
-    c.push("secondary_count", PocketOSValue::integer(
-        static_cast<int>(c.hw().secondary_count)));
-    c.push("reset_count", PocketOSValue::integer(
-        static_cast<int>(c.hw().reset_count)));
-    c.push("select_count", PocketOSValue::integer(
-        static_cast<int>(c.hw().select_count)));
-    c.push("selected_slot", PocketOSValue::integer(c.hw().selected_slot));
-    c.hw().look_delta_x = 0;
-    c.hw().look_delta_y = 0;
 }
 }

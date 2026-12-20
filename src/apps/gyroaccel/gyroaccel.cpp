@@ -1,13 +1,7 @@
-#include "apps/app_support.h"
-#include "apps/gyroaccel/runtime.h"
-
 // ----------------------------------------------------------------------------
 // GYROACCEL
 // ----------------------------------------------------------------------------
 #if POCKET_OS_APP_GYROACCEL
-namespace {
-using namespace pocketos_app;
-
 constexpr uint16_t GYROACCEL_ACCENT = 0x1C9F;
 
 static void motion_bar(PocketOSAppContext& c, int x, const char* axis,
@@ -42,9 +36,6 @@ static void motion_bar(PocketOSAppContext& c, int x, const char* axis,
 
 static void gyroaccel_update(PocketOSAppContext& c) {
     c.gui_page("GYRO / ACCEL", "RAW IMU");
-#if POCKET_OS_WEB_IMU
-    if(!c.service_bool("ORIENT","ready")){c.center_text("IMU UNAVAILABLE",240,PocketOSTextSize::Small,c.theme_color(STD1));return;}
-#endif
     const char* axes[] = {"X", "Y", "Z"};
     const int gyro_x[] = {18, 72, 126};
     const int accel_x[] = {210, 264, 318};
@@ -65,13 +56,5 @@ static void gyroaccel_update(PocketOSAppContext& c) {
            c.theme_color(STD0), "DEG/S");
     c.text(268, 414, PocketOSTextSize::Small,
            c.theme_color(STD0), "G");
-}
-
-} // namespace
-
-PocketOSApp pocket_os_gyroaccel_app() {
-    return pocketos_app::make_descriptor("GYROACCEL", "Raw gyroscope and accelerometer", pocket_os_app_icon("GYROACCEL"),
-     nullptr, gyroaccel_update, nullptr, nullptr, nullptr, 0, nullptr, 0,
-     GYROACCEL_ACCENT, true);
 }
 #endif

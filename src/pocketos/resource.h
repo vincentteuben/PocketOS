@@ -2,8 +2,6 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include "pocketos/contracts/Resource.h"
-#include "pocketos/resource_ids.h"
 
 // Packed mask samples are stored most-significant sample first. RGB565 surfaces
 // store one native-endian uint16_t per pixel.
@@ -54,16 +52,6 @@ struct PocketOSImage {
     const PocketOSSurface* surface = nullptr;
 };
 
-// System sounds use signed, interleaved 16-bit PCM. frame_count counts sample
-// frames rather than individual values, so stereo data contains twice as many
-// int16_t values as frame_count.
-struct PocketOSAudioClip {
-    uint32_t sample_rate = 0;
-    uint8_t channels = 0;
-    size_t frame_count = 0;
-    const int16_t* samples = nullptr;
-};
-
 // Stable semantic icon names. Every registered driver, service and default
 // application resolves to one of these 32x32 1 bpp mask resources.
 enum class PocketOSIcon : uint8_t {
@@ -99,7 +87,3 @@ const PocketOSImage& pocket_os_driver_icon(const char* id);
 const PocketOSImage& pocket_os_service_icon(const char* id);
 const PocketOSImage& pocket_os_app_icon(const char* id);
 const PocketOSImage& pocket_os_crown_image();
-const PocketOSAudioClip& pocket_os_boot_sound();
-
-// Immutable embedded system assets, shared by every target. No heap allocation.
-const Resource* pocket_os_builtin_resource(uint32_t id);

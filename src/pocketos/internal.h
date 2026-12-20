@@ -13,25 +13,6 @@
 
 #include <new>
 
-#ifndef POCKETOS_CORE_REGISTRY_CAPACITY
-#define POCKETOS_CORE_REGISTRY_CAPACITY 32
-#endif
-#ifndef POCKETOS_DRIVER_REGISTRY_CAPACITY
-#define POCKETOS_DRIVER_REGISTRY_CAPACITY 96
-#endif
-#ifndef POCKETOS_SERVICE_REGISTRY_CAPACITY
-#define POCKETOS_SERVICE_REGISTRY_CAPACITY 240
-#endif
-#ifndef POCKETOS_APP_REGISTRY_CAPACITY
-#define POCKETOS_APP_REGISTRY_CAPACITY 80
-#endif
-#ifndef POCKETOS_CONSOLE_OUTPUT_LINES
-#define POCKETOS_CONSOLE_OUTPUT_LINES 96
-#endif
-#ifndef POCKETOS_CONSOLE_DRAW_OPS
-#define POCKETOS_CONSOLE_DRAW_OPS 64
-#endif
-
 #if defined(POCKET_OS_FREESTANDING)
 #include "pocketos/freestanding_runtime.h"
 #else
@@ -70,34 +51,28 @@ template<size_t N>
 class FixedRegistry {
 public:
     bool set(const char*path,const PocketOSValue&value,uint32_t now){
-        if(!path||!path[0])return reject();
-        size_t length=0;while(length<sizeof(RegistryEntry::path)&&path[length])++length;
-        if(length==sizeof(RegistryEntry::path))return reject();
-        const uint32_t h=registry_hash(path);
-        // Entries are append-only and therefore dense. Restrict searches to
-        // count_ instead of walking the unused tail of larger registries.
-        for(size_t i=0;i<count_;++i){
+        if(!path||!path[0])return false;
+        const uint32_t h=registry_hash(path);int free_index=-1;
+        for(size_t i=0;i<N;++i){
             RegistryEntry&e=entries_[i];
             if(e.hash==h&&str_eq(e.path,path)){if(value_equal(e.value,value))return true;e.value=value;e.changed_ms=now;return true;}
+            if(e.hash==0&&free_index<0)free_index=(int)i;
         }
-        if(count_>=N)return reject();
-        RegistryEntry&e=entries_[count_++];e.hash=h;str_copy(e.path,sizeof(e.path),path);e.value=value;e.changed_ms=now;return true;
+        if(free_index<0)return false;
+        RegistryEntry&e=entries_[free_index];e.hash=h;str_copy(e.path,sizeof(e.path),path);e.value=value;e.changed_ms=now;++count_;return true;
     }
     bool get(const char*path,PocketOSValue&out)const{
         if(!path)return false;
         const uint32_t h=registry_hash(path);
-        for(size_t i=0;i<count_;++i){const RegistryEntry&e=entries_[i];if(e.hash==h&&str_eq(e.path,path)){out=e.value;return true;}}return false;
+        for(size_t i=0;i<N;++i){const RegistryEntry&e=entries_[i];if(e.hash==h&&str_eq(e.path,path)){out=e.value;return true;}}return false;
     }
     bool get_bool(const char*p,bool fb=false)const{PocketOSValue v;if(!get(p,v))return fb;if(v.type==PocketOSValueType::Bool)return v.b;if(v.type==PocketOSValueType::Int)return v.i!=0;return fb;}
     int get_int(const char*p,int fb=0)const{PocketOSValue v;if(!get(p,v))return fb;if(v.type==PocketOSValueType::Int)return (int)v.i;if(v.type==PocketOSValueType::Bool)return v.b?1:0;if(v.type==PocketOSValueType::Float)return (int)v.f;return fb;}
     float get_float(const char*p,float fb=0)const{PocketOSValue v;if(!get(p,v))return fb;if(v.type==PocketOSValueType::Float)return v.f;if(v.type==PocketOSValueType::Int)return (float)v.i;return fb;}
     const char* get_string(const char*p,const char*fb="")const{PocketOSValue v;if(!get(p,v)||v.type!=PocketOSValueType::String)return fb;static char scratch[4][40];static uint8_t slot=0;slot=(slot+1)&3;str_copy(scratch[slot],sizeof(scratch[slot]),v.s);return scratch[slot];}
     size_t size()const{return count_;}
-    uint32_t rejected_writes()const{return rejected_;}
-    const RegistryEntry*nth(size_t n)const{return n<count_?&entries_[n]:nullptr;}
-private:
-    bool reject(){if(rejected_<INT32_MAX)++rejected_;return false;}
-    RegistryEntry entries_[N]={};size_t count_=0;uint32_t rejected_=0;
+    const RegistryEntry*nth(size_t n)const{size_t c=0;for(size_t i=0;i<N;++i){if(!entries_[i].hash)continue;if(c++==n)return &entries_[i];}return nullptr;}
+private: RegistryEntry entries_[N]={};size_t count_=0;
 };
 
 struct DamageRect { int x=0,y=0,w=0,h=0; bool valid=false; };
@@ -125,8 +100,6 @@ public:
     void triangle(int x0,int y0,int x1,int y1,int x2,int y2,uint16_t c);
     void fill_triangle(int x0,int y0,int x1,int y1,int x2,int y2,uint16_t c);
     void text(int x,int y,PocketOSTextSize size,uint16_t c,const char*text);
-    void text_at_height(int x,int y,PocketOSTextSize size,int height,uint16_t c,const char*text);
-    int text_width_at_height(const char*text,PocketOSTextSize size,int height)const;
     void text(const PocketOSFont&font,int x,int y,int scale,uint16_t c,const char*text);
     int text_width(const char*text,PocketOSTextSize size)const;
     int text_width(const PocketOSFont&font,const char*text,int scale)const;
@@ -143,24 +116,6 @@ private:
     void glyph(const PocketOSFont&font,int x,int y,int scale,uint16_t c,uint8_t ch);
     static uint8_t mask_sample(const PocketOSSurface&surface,int x,int y);
     uint16_t*pixels_=nullptr;size_t capacity_=0;int width_=0,height_=0;DamageRect damage_={};
-#if defined(POCKETOS_GRAPHICS_PRESERVED_CLEAR) && POCKETOS_GRAPHICS_PRESERVED_CLEAR
-    // Opt-in history for page-flipped framebuffers. It lets clear() restore
-    // only regions changed on that particular page's previous use.
-    static constexpr int ClearHistoryCount=3;
-    static constexpr int ClearRegionCapacity=48;
-    struct ClearHistory {
-        uint16_t*pixels=nullptr;
-        int width=0,height=0;
-        uint16_t background=0;
-        bool background_valid=false;
-        bool overflow=false;
-        int region_count=0;
-        DamageRect region[ClearRegionCapacity]={};
-    };
-    ClearHistory clear_history_[ClearHistoryCount]={};
-    int clear_history_index_=-1;
-    int next_clear_history_=0;
-#endif
 };
 
 enum ThemeSlot:uint8_t { ThemeBackgroundLow,ThemeBackgroundHigh,ThemeStandardLow,ThemeStandardHigh,ThemeAccentLow,ThemeAccentHigh,ThemeSlotCount };
@@ -178,13 +133,13 @@ struct Animation {
 enum class LogLevel:uint8_t{Trace,Debug,Info,Warn,Error};
 struct LogRecord{uint32_t seq=0,ms=0;LogLevel level=LogLevel::Info;char source[9]={};char message[64]={};};
 
-enum class ConsoleDrawType:uint8_t{
+enum class ReplDrawType:uint8_t{
     Pixel,Line,Rect,FillRect,RoundRect,FillRoundRect,Circle,FillCircle,
     Triangle,FillTriangle,
     Text,Crown,Icon,Panel,Button,Progress
 };
-struct ConsoleDrawOp {
-    ConsoleDrawType type=ConsoleDrawType::Pixel;
+struct ReplDrawOp {
+    ReplDrawType type=ReplDrawType::Pixel;
     int16_t a=0,b=0,c=0,d=0,e=0,f=0;
     uint16_t color=0;
     PocketOSTextSize text_size=PocketOSTextSize::Normal;
@@ -193,77 +148,57 @@ struct ConsoleDrawOp {
 
 } // namespace pocketos
 
-struct PocketOSAbiAppHandle {
-    PocketOS* os;
-    const char* app_id;
-};
-
 struct PocketOS::State {
+    pocketos_peripheral::Provider peripherals{};
     PocketOSPlatformState hw={};
-    pocketos::FixedRegistry<POCKETOS_CORE_REGISTRY_CAPACITY> core_registry;
-    pocketos::FixedRegistry<POCKETOS_DRIVER_REGISTRY_CAPACITY> driver_registry;
-    pocketos::FixedRegistry<POCKETOS_SERVICE_REGISTRY_CAPACITY> service_registry;
-    pocketos::FixedRegistry<POCKETOS_APP_REGISTRY_CAPACITY> app_registry;
+    pocketos::FixedRegistry<32> core_registry;
+    pocketos::FixedRegistry<96> driver_registry;
+    pocketos::FixedRegistry<240> service_registry;
+    pocketos::FixedRegistry<80> app_registry;
     pocketos::Graphics graphics;
-    pocketos::Graphics console_graphics;
+    pocketos::Graphics repl_graphics;
 
     PocketOSApp*apps=nullptr;size_t app_count=0;int current_app=0;
     pocketos::DriverDescriptor drivers[POCKETOS_DRIVER_CAPACITY]={};size_t driver_count=0;
     pocketos::ServiceDescriptor services[POCKETOS_SERVICE_CAPACITY]={};size_t service_count=0;
 
-    bool boot_active=true;bool boot_fade_started=false;bool boot_sound_played=false;uint32_t boot_started_ms=0;float boot_fade=0.0f;
+    bool boot_active=true;bool boot_fade_started=false;uint32_t boot_started_ms=0;float boot_fade=0.0f;
     bool driver_init_ok[POCKETOS_DRIVER_CAPACITY]={};bool service_init_ok[POCKETOS_SERVICE_CAPACITY]={};
     pocketos::Animation animation_slots[POCKETOS_ANIMATION_CAPACITY]={};
-    pocketos::Silk silk{POCKETOS_TITLE_BAR_ON!=0, POCKETOS_SILK_ENABLED!=0};
+    float app_transition=1.0f;float quick_actions_progress=0.0f;float control_feedback=1.0f;
+    int feedback_x=0;int feedback_y=0;
 
     bool dirty=true;uint32_t last_frame_ms=0,frame_count=0,fps_epoch_ms=0;float fps=0;uint32_t draw_us=0,loop_us=0,last_bridge_ms=0;
     PocketOSCoreMode core_mode=PocketOSCoreMode::SleepyCore;bool one_tick_complete=false;
     bool video_frame_seen=false;uint32_t video_last_present_us=0;float video_frame_ms=0;
-#ifdef POCKETOS_RAITH_LINUX
-    bool host_perf_visible=false;
-    float host_cpu_percent=-1.0f;
-    uint64_t host_rss_kib=0;
-#endif
-    int target_fps=50;bool animations=true;int audio_volume=70;bool audio_muted=false;int display_brightness=80;int display_orientation=POCKETOS_DEFAULT_ORIENTATION;int ui_beep_hz=760;
-    bool theme_dark=false;
+    bool previous_touch=false;int start_x=0,start_y=0,last_x=0,last_y=0;int drag_dispatch_x=0,drag_dispatch_y=0;uint32_t gesture_started_ms=0;uint32_t old_left_count=0,old_right_count=0;
+    bool quick_actions_open=false;
+    int target_fps=50;bool animations=true;int audio_volume=70;bool audio_muted=false;int display_brightness=80;int display_orientation=0;int ui_beep_hz=760;
+    bool theme_dark=false;bool title_bar_on=POCKETOS_TITLE_BAR_ON!=0;bool silk_enabled=POCKETOS_SILK_ENABLED!=0;
     pocketos::Theme light={{pocketos::rgb565(255,255,255),pocketos::rgb565(225,225,225),pocketos::rgb565(100,100,100),pocketos::rgb565(8,8,8),pocketos::rgb565(20,101,172),pocketos::rgb565(43,148,235)}};
     pocketos::Theme dark={{pocketos::rgb565(0,22,40),pocketos::rgb565(34,34,34),pocketos::rgb565(118,118,118),pocketos::rgb565(245,245,245),pocketos::rgb565(20,101,172),pocketos::rgb565(43,148,235)}};
-    static constexpr unsigned LOG_CAPACITY=24;
-    pocketos::LogRecord logs[LOG_CAPACITY]={};
-    uint32_t log_write_seq=0;
-    unsigned log_head=0,log_count=0,log_serial_pending=0;
-    int log_min_level=1;bool log_serial=true;
+    pocketos::LogRecord logs[24]={};uint32_t log_write_seq=0,log_serial_seq=0;int log_min_level=1;bool log_serial=true;
+    char alert_source[12]={},alert_title[32]={},alert_message[64]={};uint32_t alert_start=0,alert_duration=0;uint16_t alert_accent=0;bool alert_active=false;
     PocketOSIPCMessage ipc[POCKETOS_IPC_MESSAGE_CAPACITY]={};uint32_t ipc_sequence=0;
-    size_t ipc_count=0;
-    static constexpr size_t ABI_APP_CAPACITY=64;
-    PocketOSAbiAppHandle abi_handles[ABI_APP_CAPACITY + 1]={};
     uint8_t app_private_memory[POCKETOS_MAX_APPS][POCKETOS_PRIVATE_MEMORY_BYTES]={};
-    char service_string_slots[4][40]={};
-    uint8_t service_string_slot=0;
 
     // A complete generated `?` listing must fit without evicting Core commands.
-    static constexpr size_t CONSOLE_OUTPUT_LINES=POCKETOS_CONSOLE_OUTPUT_LINES;
-    static constexpr size_t CONSOLE_LINE_BYTES=POCKETOS_CONSOLE_LINE_BYTES;
-    char console_output[CONSOLE_OUTPUT_LINES][CONSOLE_LINE_BYTES]={};
-    size_t console_output_head=0,console_output_count=0;
-    char console_input[CONSOLE_LINE_BYTES]={};size_t console_input_length=0;
-    char console_history[POCKETOS_CONSOLE_HISTORY_CAPACITY][CONSOLE_LINE_BYTES]={};size_t console_history_count=0;
-    int console_history_cursor=-1;
-    bool console_dirty=true,console_canvas_enabled=false,console_canvas_clear=false;
-    uint16_t console_canvas_color=0;
-    pocketos::ConsoleDrawOp console_draw_ops[POCKETOS_CONSOLE_DRAW_OPS]={};size_t console_draw_count=0;
+    static constexpr size_t REPL_OUTPUT_LINES=96;
+    static constexpr size_t REPL_LINE_BYTES=POCKETOS_REPL_LINE_BYTES;
+    char repl_output[REPL_OUTPUT_LINES][REPL_LINE_BYTES]={};
+    size_t repl_output_head=0,repl_output_count=0;
+    char repl_input[REPL_LINE_BYTES]={};size_t repl_input_length=0;
+    char repl_history[POCKETOS_REPL_HISTORY_CAPACITY][REPL_LINE_BYTES]={};size_t repl_history_count=0;
+    int repl_history_cursor=-1;
+    bool repl_dirty=true,repl_canvas_enabled=false,repl_canvas_clear=false;
+    uint16_t repl_canvas_color=0;
+    pocketos::ReplDrawOp repl_draw_ops[64]={};size_t repl_draw_count=0;
 };
 
 static_assert(sizeof(PocketOS::State)<=PocketOS::STATE_STORAGE_BYTES,"PocketOS state storage too small");
 
 namespace pocketos {
 inline PocketOS::State*S(PocketOS*os){return os->state_;}
-inline const LogRecord* log_at_age(const PocketOS::State& state,unsigned age) {
-    if(age>=state.log_count || age>=PocketOS::State::LOG_CAPACITY) return nullptr;
-    constexpr unsigned capacity=PocketOS::State::LOG_CAPACITY;
-    return &state.logs[(state.log_head+capacity-1-age)%capacity];
-}
-
 inline PocketOSPlatform&P(PocketOS*os){return os->platform_;}
 
 // GUI implementation.

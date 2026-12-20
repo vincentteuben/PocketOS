@@ -1,25 +1,6 @@
-#include "apps/app_support.h"
-#include "apps/ram/runtime.h"
-
 #if POCKET_OS_APP_RAM
-namespace {
-using namespace pocketos_app;
-
 constexpr uint16_t RAM_ACCENT = 0x55BF;
 static void ram_update(PocketOSAppContext& c) {
-    if (pocketos::display_profile(c.width(),c.height()) == pocketos::DisplayProfile::XS) {
-        const auto tokens=pocketos::display_tokens(c.width(),c.height());
-        c.clear(c.theme_color(BG0));
-        [[maybe_unused]] char line[64];
-        auto row=[&](const char* value,int i) {
-            c.center_text(value,tokens.titlebar+tokens.gap+i*(tokens.normal_font+tokens.gap),
-                          PocketOSTextSize::Normal,c.theme_color(STD1));
-        };
-        snprintf(line,sizeof(line),"State %d bytes",c.service_int("SYSINFO","state_bytes")); row(line,0);
-        snprintf(line,sizeof(line),"Capacity %d bytes",c.service_int("SYSINFO","state_capacity")); row(line,1);
-        snprintf(line,sizeof(line),"Framebuffer %d bytes",c.service_int("SYSINFO","framebuffer_bytes")); row(line,2);
-        return;
-    }
     c.gui_page("RAM", "MEMORY");
     const int used = c.service_int("SYSINFO", "state_bytes") +
                      c.service_int("SYSINFO", "framebuffer_bytes");
@@ -45,12 +26,5 @@ static void ram_update(PocketOSAppContext& c) {
     c.fill_rect(x + 18, y + 218 - fill, 148, fill, 12, RAM_ACCENT);
     c.center_text(percentage, y + 100, PocketOSTextSize::Normal,
                   c.rgb565(255, 255, 255));
-}
-
-} // namespace
-
-PocketOSApp pocket_os_ram_app() {
-    return pocketos_app::make_descriptor("RAM", "Live memory chip", pocket_os_app_icon("RAM"), nullptr,
-     ram_update, nullptr, nullptr, nullptr, 0, nullptr, 0, RAM_ACCENT, false);
 }
 #endif

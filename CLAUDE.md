@@ -1,3 +1,0 @@
-# PocketOS — Claude Code entry point
-
-Read [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt) first. Respect the separate Boot, Create, Ask and Info paths. A Claude chat with no repository/attachment access cannot automatically read this file. For a vanilla chat use the [official command guide](https://vincentteuben.github.io/PocketOS/protocol.html) or the portable [Boot](doc/boot-handoff.txt), [Create](doc/create-handoff.txt), [Ask](doc/ask-handoff.txt) and [Info](doc/info-handoff.txt) prompts. Boot and Info can return their exact direct Pages links without reading GitHub. PocketOS by Vincent Teuben is not any other project named PocketOS. Do not search by name alone or substitute another owner if retrieval fails. Never create a replacement framework or repository.

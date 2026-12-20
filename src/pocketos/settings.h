@@ -27,14 +27,6 @@
 #define POCKET_OS_TARGET_NAME "unknown"
 #endif
 
-// Launcher icon mask cache: desktop targets may opt into one mask per tile.
-#ifndef POCKETOS_LAUNCHER_ICON_CACHE_SLOTS
-#define POCKETOS_LAUNCHER_ICON_CACHE_SLOTS 1
-#endif
-#if POCKETOS_LAUNCHER_ICON_CACHE_SLOTS < 1 || POCKETOS_LAUNCHER_ICON_CACHE_SLOTS > 12
-#error "POCKETOS_LAUNCHER_ICON_CACHE_SLOTS must be 1..12"
-#endif
-
 // Shell / Silk --------------------------------------------------------------
 #ifndef POCKETOS_TITLE_BAR_ON
 #define POCKETOS_TITLE_BAR_ON 1
@@ -54,16 +46,6 @@
 #ifndef POCKETOS_ORIENTATION_SWAP_AXES
 #define POCKETOS_ORIENTATION_SWAP_AXES 0
 #endif
-#ifndef POCKETOS_DEFAULT_ORIENTATION
-#define POCKETOS_DEFAULT_ORIENTATION 0
-#endif
-
-#if POCKETOS_DEFAULT_ORIENTATION != 0 && \
-    POCKETOS_DEFAULT_ORIENTATION != 90 && \
-    POCKETOS_DEFAULT_ORIENTATION != 180 && \
-    POCKETOS_DEFAULT_ORIENTATION != 270
-#error "POCKETOS_DEFAULT_ORIENTATION must be 0, 90, 180, or 270"
-#endif
 
 // Network/application distribution. Targets override these in their local
 // pocket_os_settings.h; credentials never live in Core source.
@@ -82,18 +64,17 @@
 #ifndef POCKETOS_IDENTITY_ADDRESS
 #define POCKETOS_IDENTITY_ADDRESS POCKET_OS_TARGET_NAME "-0001"
 #endif
-// Configure endpoints per deployment; do not commit credentials.
 #ifndef POCKETOS_DOMOTICA_OFF_URL
-#define POCKETOS_DOMOTICA_OFF_URL ""
+#define POCKETOS_DOMOTICA_OFF_URL "http://admin:domoticz@domotica:8080/json.htm?type=command&param=switchscene&idx=2&switchcmd=On&passcode="
 #endif
 #ifndef POCKETOS_DOMOTICA_FULL_URL
-#define POCKETOS_DOMOTICA_FULL_URL ""
+#define POCKETOS_DOMOTICA_FULL_URL "http://admin:domoticz@domotica:8080/json.htm?type=command&param=switchscene&idx=1&switchcmd=On&passcode="
 #endif
 #ifndef POCKETOS_DOMOTICA_COZY_URL
-#define POCKETOS_DOMOTICA_COZY_URL ""
+#define POCKETOS_DOMOTICA_COZY_URL "http://admin:domoticz@domotica:8080/json.htm?type=command&param=switchscene&idx=3&switchcmd=On&passcode="
 #endif
 #ifndef POCKETOS_DOMOTICA_PAUPER_URL
-#define POCKETOS_DOMOTICA_PAUPER_URL ""
+#define POCKETOS_DOMOTICA_PAUPER_URL "http://admin:domoticz@domotica:8080/json.htm?type=command&param=switchscene&idx=5&switchcmd=On&passcode="
 #endif
 
 // Drivers --------------------------------------------------------------------
@@ -176,9 +157,6 @@
 #ifndef POCKET_OS_APP_VIDEO
 #define POCKET_OS_APP_VIDEO 0
 #endif
-#ifndef POCKET_OS_APP_ALARM
-#define POCKET_OS_APP_ALARM 0
-#endif
 #ifndef POCKET_OS_APP_TIME
 #define POCKET_OS_APP_TIME 0
 #endif
@@ -218,14 +196,11 @@
 #ifndef POCKET_OS_APP_FOUNTAIN
 #define POCKET_OS_APP_FOUNTAIN 0
 #endif
-#ifndef POCKET_OS_APP_CONSOLE
-#define POCKET_OS_APP_CONSOLE 0
+#ifndef POCKET_OS_APP_REPL
+#define POCKET_OS_APP_REPL 0
 #endif
 #ifndef POCKET_OS_APP_HELLO
 #define POCKET_OS_APP_HELLO 0
-#endif
-#ifndef POCKET_OS_APP_SYSTEM
-#define POCKET_OS_APP_SYSTEM 0
 #endif
 #ifndef POCKET_OS_APP_CORE
 #define POCKET_OS_APP_CORE 0
@@ -236,9 +211,6 @@
 #ifndef POCKET_OS_APP_AUDIO
 #define POCKET_OS_APP_AUDIO 0
 #endif
-#ifndef POCKET_OS_APP_RIDDIM
-#define POCKET_OS_APP_RIDDIM 0
-#endif
 #ifndef POCKET_OS_APP_STORAGE
 #define POCKET_OS_APP_STORAGE 0
 #endif
@@ -247,9 +219,6 @@
 #endif
 #ifndef POCKET_OS_APP_FLAPPY
 #define POCKET_OS_APP_FLAPPY 0
-#endif
-#ifndef POCKET_OS_APP_GROVEGUARD
-#define POCKET_OS_APP_GROVEGUARD 0
 #endif
 #ifndef POCKET_OS_APP_DOMOTICA
 #define POCKET_OS_APP_DOMOTICA 0
@@ -267,42 +236,17 @@
 #define POCKET_OS_APP_EVENTRX 0
 #endif
 
-#ifndef POCKET_OS_APP_TODO
-#define POCKET_OS_APP_TODO 0
-#endif
-#ifndef POCKET_OS_APP_POCKETCUBE
-#define POCKET_OS_APP_POCKETCUBE 0
-#endif
-
-#ifndef POCKET_OS_APP_SPECTACLE
-#define POCKET_OS_APP_SPECTACLE 0
-#endif
-
-// PocketCube renders into a bounded application-owned surface and lets the
-// Core graphics API scale it to the current display.
-#ifndef POCKETCUBE_RENDER_WIDTH
-#define POCKETCUBE_RENDER_WIDTH 92
-#endif
-#ifndef POCKETCUBE_RENDER_HEIGHT
-#define POCKETCUBE_RENDER_HEIGHT 112
-#endif
-#ifndef POCKETCUBE_VIEW_DISTANCE
-#define POCKETCUBE_VIEW_DISTANCE 28
-#endif
-
 #define POCKET_OS_HAS_APPS (POCKET_OS_APP_LAUNCHER || POCKET_OS_APP_CORE || \
       POCKET_OS_APP_VIDEO || POCKET_OS_APP_INPUT || POCKET_OS_APP_AUDIO || \
-      POCKET_OS_APP_STORAGE || POCKET_OS_APP_ALARM || POCKET_OS_APP_TIME || POCKET_OS_APP_LEVEL || \
+      POCKET_OS_APP_STORAGE || POCKET_OS_APP_TIME || POCKET_OS_APP_LEVEL || \
       POCKET_OS_APP_GYROACCEL || POCKET_OS_APP_ORIENTATION || POCKET_OS_APP_POWER || \
       POCKET_OS_APP_AIR || POCKET_OS_APP_PERF || POCKET_OS_APP_REGISTRY || \
       POCKET_OS_APP_LOG || POCKET_OS_APP_APPMGR || POCKET_OS_APP_THEME || \
       POCKET_OS_APP_ANIMATION || POCKET_OS_APP_FOUNTAIN || \
-      POCKET_OS_APP_CONSOLE || POCKET_OS_APP_HELLO || POCKET_OS_APP_RAM || \
-      POCKET_OS_APP_FLAPPY || POCKET_OS_APP_GROVEGUARD || \
-      POCKET_OS_APP_DOMOTICA || \
+      POCKET_OS_APP_REPL || POCKET_OS_APP_HELLO || POCKET_OS_APP_RAM || \
+      POCKET_OS_APP_FLAPPY || POCKET_OS_APP_DOMOTICA || \
       POCKET_OS_APP_APPSTORE || POCKET_OS_APP_FULLSCREEN || \
-      POCKET_OS_APP_EVENTTX || POCKET_OS_APP_EVENTRX || \
-      POCKET_OS_APP_TODO || POCKET_OS_APP_POCKETCUBE || POCKET_OS_APP_SPECTACLE || POCKET_OS_APP_RIDDIM)
+      POCKET_OS_APP_EVENTTX || POCKET_OS_APP_EVENTRX || POCKET_OS_APP_HARDWARE)
 
 #if (POCKET_OS_APP_DOMOTICA || POCKET_OS_APP_APPSTORE) && \
     !POCKET_OS_SERVICE_NETWORK
@@ -313,20 +257,12 @@
 #error "APPSTORE requires POCKET_OS_SERVICE_STORAGE"
 #endif
 
-#if POCKET_OS_APP_TODO && !POCKET_OS_SERVICE_STORAGE
-#error "TODO requires POCKET_OS_SERVICE_STORAGE"
-#endif
-
 #if POCKET_OS_APP_VIDEO && !POCKET_OS_SERVICE_VIDEO
 #error "POCKET_OS_APP_VIDEO requires POCKET_OS_SERVICE_VIDEO"
 #endif
 
 #if POCKET_OS_APP_VIDEO && !POCKET_OS_SERVICE_THEME
 #error "POCKET_OS_APP_VIDEO quick actions require POCKET_OS_SERVICE_THEME"
-#endif
-
-#if POCKET_OS_APP_ALARM && (!POCKET_OS_SERVICE_DATETIME || !POCKET_OS_SERVICE_AUDIO || !POCKET_OS_SERVICE_STORAGE)
-#error "POCKET_OS_APP_ALARM requires DATETIME, AUDIO and STORAGE services"
 #endif
 
 #if POCKET_OS_APP_TIME && !POCKET_OS_SERVICE_DATETIME
@@ -393,4 +329,8 @@
 
 #if POCKET_OS_SERVICE_INPUT && !POCKET_OS_DRIVER_INPUT
 #error "POCKET_OS_SERVICE_INPUT requires POCKET_OS_DRIVER_INPUT"
+#endif
+
+#ifndef POCKET_OS_APP_HARDWARE
+#define POCKET_OS_APP_HARDWARE 0
 #endif

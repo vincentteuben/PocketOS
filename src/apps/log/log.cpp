@@ -1,19 +1,13 @@
-#include "apps/list_state.h"
-#include "apps/log/runtime.h"
-
 // ----------------------------------------------------------------------------
 // LOG
 // ----------------------------------------------------------------------------
 #if POCKET_OS_APP_LOG
-namespace {
-using namespace pocketos_app;
-
 constexpr uint16_t LOG_ACCENT = 0xFD20;
+static PocketOSListViewState LOG_LIST;
 
 static void log_update(PocketOSAppContext& c) {
-    ScopedListState list(c);
     const int count = c.service_int("LOG", "count");
-    auto view = c.gui_list_begin(list.value, "LOG", "SERVICE", count, 92);
+    auto view = c.gui_list_begin(LOG_LIST, "LOG", "SERVICE", count, 92);
     if (count <= 0) return;
 
     c.service_set_int("LOG", "view_offset", view.first);
@@ -25,18 +19,10 @@ static void log_update(PocketOSAppContext& c) {
         c.gui_list_item(view, i, message, c.service_string("LOG", key, ""),
                         nullptr, false);
     }
-    c.gui_list_end(view, list.value);
+    c.gui_list_end(view, LOG_LIST);
 }
 
 static bool log_event(PocketOSAppContext& c, const PocketOSEvent& event) {
-    ScopedListState list(c);
-    return c.gui_list_event(list.value, event, c.service_int("LOG", "count"));
-}
-
-} // namespace
-
-PocketOSApp pocket_os_log_app() {
-    return pocketos_app::make_descriptor("LOG", "Logging monitor", pocket_os_app_icon("LOG"), nullptr, log_update, nullptr,
-     log_event, nullptr, 0, nullptr, 0, LOG_ACCENT, false);
+    return c.gui_list_event(LOG_LIST, event, c.service_int("LOG", "count"));
 }
 #endif

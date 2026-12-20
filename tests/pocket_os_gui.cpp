@@ -1,0 +1,4 @@
+#include "test.h"
+#include "fixture.h"
+TEST(GUI_UsesCoreGraphicsOnly){TestPlatformState st;auto os=make_os(st);auto&s=*os->state_;st.blits=0;s.graphics.begin_frame();pocketos::gui_page(*os,"TITLE","SUB");pocketos::gui_panel(*os,10,80,100,60,12,true);pocketos::gui_button(*os,20,160,100,50,"OK",false,true);pocketos::gui_progress(*os,20,230,200,0.5f,0,true);EXPECT_TRUE(s.graphics.damage().valid);EXPECT_EQ(st.blits,0);pocketos::driver_video_present(*os);EXPECT_EQ(st.blits,1);}
+TEST(GUI_ListScrolls){TestPlatformState st;auto os=make_os(st);PocketOSListViewState s;s.selected=8;auto l=pocketos::gui_list_begin(*os,s,"LIST","TEST",20,56);EXPECT_TRUE(l.last>=l.first);EXPECT_TRUE(s.target_scroll>0);PocketOSEvent e;e.type=PocketOSEventType::SwipeUp;EXPECT_TRUE(pocketos::gui_list_event(*os,s,e,20));EXPECT_EQ(s.selected,9);}

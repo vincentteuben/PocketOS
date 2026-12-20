@@ -1,0 +1,10 @@
+#pragma once
+#include "pocketos/internal.h"
+#include <memory>
+struct TestPlatformState{uint32_t ms=0,us=0;int blits=0,last_x=0,last_y=0,last_w=0,last_h=0,last_stride=0;int repl_blits=0,repl_w=0,repl_h=0,repl_writes=0;int tones=0,last_hz=0,last_ms=0;int volume=-1,brightness=-1,orientation=-1;int scans=0;int serial=0;int restarts=0;};
+static TestPlatformState*TP=nullptr;
+static uint32_t t_ms(void*){return TP?TP->ms:0;}static uint32_t t_us(void*){return TP?TP->us:0;}static void t_blit(void*,int x,int y,int w,int h,const uint16_t*,int stride){++TP->blits;TP->last_x=x;TP->last_y=y;TP->last_w=w;TP->last_h=h;TP->last_stride=stride;}static void t_repl_blit(void*,const uint16_t*,int w,int h){++TP->repl_blits;TP->repl_w=w;TP->repl_h=h;}static void t_repl_write(void*,const char*){++TP->repl_writes;}static void t_tone(void*,int h,int m){++TP->tones;TP->last_hz=h;TP->last_ms=m;}static void t_volume(void*,int v){TP->volume=v;}static void t_bright(void*,int v){TP->brightness=v;}static void t_orientation(void*,int v){TP->orientation=v;}static void t_scan(void*){++TP->scans;}static void t_serial(void*,const char*){++TP->serial;}static void t_restart(void*){++TP->restarts;}
+static PocketOSPlatform make_platform(TestPlatformState&st){TP=&st;PocketOSGTestHooks h;h.millis=t_ms;h.micros=t_us;h.on_blit=t_blit;h.on_repl_blit=t_repl_blit;h.on_repl_write=t_repl_write;h.on_tone=t_tone;h.on_volume=t_volume;h.on_brightness=t_bright;h.on_orientation=t_orientation;h.on_network_scan=t_scan;h.on_serial=t_serial;h.on_restart=t_restart;pocket_os_platform_gtest_set_hooks(h);return pocket_os_platform_gtest();}
+static std::unique_ptr<PocketOS> make_booting_os(TestPlatformState&st){auto os=std::make_unique<PocketOS>(make_platform(st));EXPECT_TRUE(os->init());return os;}
+static void finish_boot(TestPlatformState&st,PocketOS&os){for(int i=0;i<180&&os.state_->boot_active;++i){st.ms+=20;st.us=st.ms*1000;os.loop();}EXPECT_FALSE(os.state_->boot_active);for(int i=0;i<12;++i){st.ms+=20;st.us=st.ms*1000;os.loop();}}
+static std::unique_ptr<PocketOS> make_os(TestPlatformState&st){auto os=make_booting_os(st);finish_boot(st,*os);return os;}

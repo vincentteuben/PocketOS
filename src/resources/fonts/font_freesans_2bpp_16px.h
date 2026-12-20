@@ -1,17 +1,15 @@
 // Auto-generated PocketOS bitmap font resource
-// Advances corrected from actual atlas ink bounds: 1px right sidebearing.
-// Glyph masks, baseline and cell dimensions are unchanged.
 #pragma once
 
 #include "pocketos/resource.h"
 
 inline constexpr uint8_t font_freesans_2bpp_16px_sizes[0x7f - 0x20 + 1] = {
-    5, 5, 8, 10, 10, 15, 12, 4, 6, 6, 7, 10, 4, 6, 4, 5,
-    10, 6, 10, 10, 10, 10, 10, 10, 10, 10, 5, 5, 10, 10, 10, 9,
-    16, 12, 11, 12, 11, 10, 10, 13, 11, 4, 9, 11, 10, 13, 11, 13,
-    10, 13, 11, 11, 11, 11, 11, 16, 11, 11, 11, 5, 7, 5, 8, 12,
-    4, 10, 11, 10, 10, 10, 6, 10, 9, 4, 5, 10, 4, 15, 9, 10,
-    10, 10, 6, 10, 6, 10, 10, 13, 10, 10, 9, 6, 3, 6, 9, 10,
+	5, 4, 7, 9, 9, 14, 12, 4, 5, 5, 6, 9, 3, 5, 3, 5,
+	9, 6, 9, 9, 9, 9, 9, 9, 9, 9, 4, 4, 9, 9, 9, 8,
+	16, 12, 10, 11, 10, 9, 9, 12, 10, 3, 8, 11, 9, 12, 10, 12,
+	10, 12, 10, 11, 10, 10, 11, 15, 11, 11, 10, 4, 6, 5, 8, 11,
+	4, 9, 10, 9, 9, 9, 6, 9, 8, 3, 4, 9, 3, 14, 8, 10,
+	10, 9, 5, 9, 5, 9, 9, 13, 9, 9, 8, 6, 2, 5, 9, 9,
 };
 
 inline constexpr uint8_t font_freesans_2bpp_16px_pixels[6528] = {

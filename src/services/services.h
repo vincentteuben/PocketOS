@@ -20,7 +20,7 @@
 //
 // Writes from applications also enter through ServiceContext, allowing a
 // service to validate and route controls such as brightness or theme changes.
-// The CONSOLE follows the same route. It provides generic service inspection and
+// The REPL follows the same route. It provides generic service inspection and
 // focused commands for stable public semantics (video, input, audio, theme,
 // network, storage, power, date/time, orientation and logging), plus generic
 // `service set` access for newly compiled public service controls.

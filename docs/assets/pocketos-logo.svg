@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" role="img" aria-labelledby="title desc">
+  <title id="title">PocketOS</title>
+  <desc id="desc">A compact blue crown beside the PocketOS wordmark.</desc>
+  <rect width="320" height="96" rx="22" fill="#071c2f"/>
+  <path d="M25 63 18 29l24 16 18-27 18 27 24-16-7 34Z" fill="#35a7ff"/>
+  <path d="M29 69h62v9H29z" fill="#f3f8fc"/>
+  <text x="116" y="62" fill="#f3f8fc" font-family="Trebuchet MS, sans-serif" font-size="37" font-weight="700">PocketOS</text>
+</svg>

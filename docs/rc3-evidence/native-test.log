@@ -1,0 +1,17 @@
+PocketOS root -> src/platform/tab5_native
+Tab5 host logic: PASS (18435414 assertions)
+HOST ONLY rotation=0 RGB565 0.101 ms/frame
+HOST ONLY rotation=90 RGB565 0.776 ms/frame
+HOST ONLY rotation=180 RGB565 0.797 ms/frame
+HOST ONLY rotation=270 RGB565 1.078 ms/frame
+Tab5 host logic: PASS (18435414 assertions)
+HOST ONLY rotation=0 RGB565 0.085 ms/frame
+HOST ONLY rotation=90 RGB565 3.602 ms/frame
+HOST ONLY rotation=180 RGB565 3.851 ms/frame
+HOST ONLY rotation=270 RGB565 3.465 ms/frame
+RC3 peripheral contract / RTC / RGB565 thumbnail / HID: PASS (109642 assertions)
+RC3 peripheral contract / RTC / RGB565 thumbnail / HID: PASS (109642 assertions)
+PocketOS Hardware app: complete simulated gesture -> service -> provider -> file/render lifecycle PASS
+Integration assertions: 205
+PocketOS Hardware app: complete simulated gesture -> service -> provider -> file/render lifecycle PASS
+Integration assertions: 205

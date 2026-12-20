@@ -1,13 +1,7 @@
-#include "apps/app_support.h"
-#include "apps/animation/runtime.h"
-
 // ----------------------------------------------------------------------------
 // ANIMATION
 // ----------------------------------------------------------------------------
 #if POCKET_OS_APP_ANIMATION
-namespace {
-using namespace pocketos_app;
-
 constexpr uint16_t ANIMATION_ACCENT = 0xFD20;
 constexpr int ANIMATION_DURATION_MS = 900;
 enum AnimationMode { AnimationDirect, AnimationSmooth, AnimationNone };
@@ -78,14 +72,5 @@ static bool animation_event(PocketOSAppContext& c,
     pocketos::PocketGUIButton start(
         {62, 330, c.width() - 124, 64}, "PLAY", animation_start);
     return start.event(c, event) || choice.event(c, event);
-}
-
-} // namespace
-
-PocketOSApp pocket_os_animation_app() {
-    return pocketos_app::make_descriptor("ANIMATION", "Animation modes", pocket_os_app_icon("ANIMATION"), animation_init,
-     animation_update, nullptr, animation_event, nullptr, 0,
-     ANIMATION_SETTINGS, 1,
-     ANIMATION_ACCENT, false);
 }
 #endif

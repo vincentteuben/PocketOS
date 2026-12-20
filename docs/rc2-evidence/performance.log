@@ -1,0 +1,49 @@
+PocketOS root -> src/platform/performance
+PocketOS target: performance
+Compiler: <release-root>/../gxx-compat
+Optimization: -O2
+[1/2] compile benchmark target
+[2/2] execute benchmark suite
+PocketOS performance results
+
+Memory:
+      alloc                        127617152.000 / sec.
+      free                         120832000.000 / sec.
+      memcpy_256b                  109510088.000 / sec.
+      memset_256b                  218181824.000 / sec.
+
+Core:
+      rgb565                       794044672.000 / sec.
+      mix565                       250000000.000 / sec.
+      registry_hash                116387336.000 / sec.
+      registry_set                 54184808.000 / sec.
+      registry_get                 67164176.000 / sec.
+
+Gfx:
+      attach                       508228480.000 / sec.
+      begin_frame                  707213568.000 / sec.
+      clear                          809323.375 / sec.
+      draw_pixel                   163465472.000 / sec.
+      draw_line                    13925152.000 / sec.
+      draw_rect                    26188168.000 / sec.
+      fill_rect                     4794520.500 / sec.
+      draw_round_rect                904159.125 / sec.
+      fill_round_rect               1672240.750 / sec.
+      draw_circle                   7269423.000 / sec.
+      fill_circle                   1487462.875 / sec.
+      draw_triangle                 6789524.500 / sec.
+      fill_triangle                  329924.125 / sec.
+      draw_text_small                253565.766 / sec.
+      draw_text_normal               115662.648 / sec.
+      draw_text_big                   45146.727 / sec.
+      text_width                   97605064.000 / sec.
+      text_height                  281690112.000 / sec.
+      draw_icon_1bpp                 626468.312 / sec.
+      draw_image_rgb565              264200.781 / sec.
+      draw_image_scaled              252525.250 / sec.
+      fade_to                         73982.734 / sec.
+
+Benchmarks: 31
+
+PocketOS target performance: PASS
+Report: <release-root>/src/platform/performance/build/performance.txt
