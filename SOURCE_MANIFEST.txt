@@ -2,6 +2,7 @@
 .gitignore
 AGENTS.md
 CHANGELOG.md
+CMakeLists.txt
 LICENSE
 Makefile
 PUBLIC_API.sha256
@@ -34,12 +35,14 @@ examples/05_game/game.cpp
 examples/06_http_storage/http_storage.cpp
 examples/07_vm_hello/vm_hello.cpp
 packages/hello.pos
+platformio.ini
 scripts/README.md
 scripts/acceptance_video.pos
 scripts/serial_smoke.pos
 scripts/system_smoke.pos
 scripts/validation.pos
 scripts/video_smoke.pos
+sdkconfig.pio.defaults
 src/abi/README.md
 src/abi/application.h
 src/api/README.md

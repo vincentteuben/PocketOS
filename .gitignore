@@ -18,3 +18,9 @@
 
 __pycache__/
 *.pyc
+
+# Root PlatformIO ESP-IDF build products
+/.pio/
+/sdkconfig.tab5*
+/managed_components/
+/dependencies.lock
