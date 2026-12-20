@@ -8,7 +8,7 @@ RC2 architecture and original physical checklist are retained in
 PocketOS Core owns GUI and RGB565 drawing, with an independent C++ provider
 for native peripherals. RAITH, Arduino, SDL and LVGL are not required.
 ESP-IDF and its FreeRTOS runtime are required. The C6 must already have
-compatible ESP-Hosted firmware; this target does not flash it.
+compatible ESP-Hosted firmware for the radio-enabled profiles; this target does not flash it. The default PlatformIO profile is camera-ppa-offline; see [test instructions](../../../TEST_TAB5.md).
 
 ## Build and configuration
 
@@ -22,7 +22,7 @@ sh build.sh tab5 matrix
 sh build.sh tab5 profile usb-ble
 ```
 
-All six named configs are isolated; actual IDF 5.5.2 builds and resolved
+All seven named configs are isolated; actual IDF 5.5.2 builds and resolved
 configuration checks must pass. USB host and RS485 are mutually exclusive.
 See [RC4 physical qualification](../../../docs/RC4_TAB5_ACCEPTANCE.md).
 Retain real firmware and generated dependency lockfile after successful CI.

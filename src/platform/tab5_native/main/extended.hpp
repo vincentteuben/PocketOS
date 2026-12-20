@@ -188,12 +188,12 @@ int gatt_complete(uint16_t,const struct ble_gatt_error* error,struct ble_gatt_at
     }
     b.gatt_error=!ok;b.gatt_busy=false;return 0;
 }
-void ble_sync(){b.ble_ready=ble_hs_id_infer_auto(0,&ble_addr_type)==0;}
+void ble_sync(){b.ble_ready=!b.radio.failed()&&ble_hs_id_infer_auto(0,&ble_addr_type)==0;}
 void ble_reset(int){b.ble_ready=false;b.ble_scanning=false;b.ble_conn=0xffff;b.ble_connecting=false;b.gatt_busy=false;b.gatt_error=true;}
 void ble_worker(void*){nimble_port_run();nimble_port_freertos_deinit();}
 void ble_init(){
     b.ble_lock=xSemaphoreCreateMutex();
-    if(!b.ready.wifi||!b.ble_lock||nimble_port_init()!=ESP_OK)return;
+    if(!radio_ready()||!b.ble_lock||nimble_port_init()!=ESP_OK)return;
     ble_hs_cfg.sync_cb=ble_sync;ble_hs_cfg.reset_cb=ble_reset;
     nimble_port_freertos_init(ble_worker);
 }
@@ -360,7 +360,7 @@ esp_err_t http_event(esp_http_client_event_t* ev){
 }
 int network_http(void*,const char* method,const char* url,const char* body,char* out,size_t cap){
     if(out&&cap)out[0]=0;
-    if(!b.wifi_online||!method||!url||!out||!cap||strnlen(url,1025)>1024||(body&&strnlen(body,16385)>16384))return -1;
+    if(!radio_ready()||!b.wifi_online||!method||!url||!out||!cap||strnlen(url,1025)>1024||(body&&strnlen(body,16385)>16384))return -1;
     if(strncmp(url,"https://",8)&&strncmp(url,"http://",7))return -1;
     esp_http_client_method_t m;
     if(!strcmp(method,"GET"))m=HTTP_METHOD_GET;else if(!strcmp(method,"POST"))m=HTTP_METHOD_POST;else if(!strcmp(method,"PUT"))m=HTTP_METHOD_PUT;else if(!strcmp(method,"DELETE"))m=HTTP_METHOD_DELETE;else return -1;
@@ -381,9 +381,9 @@ hw::Snapshot snapshot(){
 #if CONFIG_POCKETOS_TAB5_CAMERA
     feature(hw::Camera,b.preview&&b.camera_lock,b.camera_has_frame&&!b.camera_failed,b.camera_requested);
 #endif
-    feature(hw::Wifi,true,b.ready.wifi,b.scan_running||b.wifi_joining);
+    feature(hw::Wifi,true,radio_ready(),b.scan_running||b.wifi_joining);
 #if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
-    feature(hw::Ble,true,b.ble_ready,b.ble_scanning||b.ble_connecting||b.gatt_busy);s.ble_connected=b.ble_ready?int8_t(b.ble_conn!=0xffff):-1;
+    feature(hw::Ble,true,!b.radio.failed()&&b.ble_ready,b.ble_scanning||b.ble_connecting||b.gatt_busy);s.ble_connected=!b.radio.failed()&&b.ble_ready?int8_t(b.ble_conn!=0xffff):-1;
 #endif
     feature(hw::Rs485,b.shared==SharedPort::Rs485,b.ready.rs485);
     feature(hw::UsbHid,b.shared==SharedPort::UsbHost,b.hid_ready);feature(hw::UsbDisk,b.shared==SharedPort::UsbHost,b.usb_mib!=0);
@@ -400,8 +400,8 @@ hw::Snapshot snapshot(){
     s.sd_mib=b.sd_mib;s.usb_mib=b.usb_mib;s.rs_rx=b.rs_bytes;s.rs_tx=b.rs_tx;s.hid_reports=b.hid_count;
     s.battery_mv=b.battery_mv;s.shunt_uv=b.shunt_uv;s.mic_peak=b.mic_healthy?b.mic_level.load():-1;
     s.headphones=b.headphones;s.charge_pin=b.charge_pin;s.charge_enabled=b.charge_enabled;s.expansion_enabled=b.expansion_enabled;s.antenna_external=b.antenna_external;
-    s.wifi_online=b.ready.wifi?int8_t(b.wifi_online.load()):-1;s.shared_mode=int8_t(b.shared);
-    if(b.station&&b.wifi_online){esp_netif_ip_info_t ip{};if(esp_netif_get_ip_info(b.station,&ip)==ESP_OK)snprintf(s.ip,sizeof(s.ip),IPSTR,IP2STR(&ip.ip));}
+    s.wifi_online=radio_ready()?int8_t(b.wifi_online.load()):-1;s.shared_mode=int8_t(b.shared);
+    if(radio_ready()&&b.station&&b.wifi_online){esp_netif_ip_info_t ip{};if(esp_netif_get_ip_info(b.station,&ip)==ESP_OK)snprintf(s.ip,sizeof(s.ip),IPSTR,IP2STR(&ip.ip));}
     return s;
 }
 hw::Result peripheral_call(void*,const hw::Request& r){
@@ -436,36 +436,36 @@ hw::Result peripheral_call(void*,const hw::Request& r){
         if(!b.camera_requested||!b.preview||!b.camera_lock)return result(Status::NotReady);
         if(xSemaphoreTake(b.camera_lock,0)!=pdTRUE)return result(Status::Busy);
         auto res=b.preview->sequence?hw::output(r,*b.preview):result(Status::Busy);xSemaphoreGive(b.camera_lock);return res;}
-    case Op::WifiScan:if(!b.ready.wifi)return result(Status::NotReady);if(b.scan_running||b.wifi_joining)return result(Status::Busy);scan(nullptr);return result(b.scan_running?Status::Ok:Status::IoError);
-    case Op::WifiList:if(!b.ready.wifi)return result(Status::NotReady);if(b.scan_running)return result(Status::Busy);return hw::output(r,b.wifi_list);
+    case Op::WifiScan:if(!radio_ready())return result(Status::NotReady);if(b.scan_running||b.wifi_joining)return result(Status::Busy);scan(nullptr);return result(b.scan_running?Status::Ok:Status::IoError);
+    case Op::WifiList:if(!radio_ready())return result(Status::NotReady);if(b.scan_running)return result(Status::Busy);return hw::output(r,b.wifi_list);
     case Op::WifiJoin:{
-        if(!b.ready.wifi)return result(Status::NotReady);if(b.scan_running||b.wifi_joining||b.wifi_online)return result(Status::Busy);
+        if(!radio_ready())return result(Status::NotReady);if(b.scan_running||b.wifi_joining||b.wifi_online)return result(Status::Busy);
         auto p=hw::unpack<hw::WifiCredentials>(r.input);wifi_config_t cfg{};memcpy(cfg.sta.ssid,p.ssid,strlen(p.ssid));memcpy(cfg.sta.password,p.password,strlen(p.password));
         bool ok=esp_wifi_set_config(WIFI_IF_STA,&cfg)==ESP_OK;b.wifi_join_started=ms(nullptr);b.wifi_joining=ok;
         ok=ok&&esp_wifi_connect()==ESP_OK;if(!ok)b.wifi_joining=false;
         // Password is held in RAM only; never log.
         volatile unsigned char* wipe=reinterpret_cast<volatile unsigned char*>(&cfg);for(size_t i=0;i<sizeof(cfg);++i)wipe[i]=0;
         return result(ok?Status::Ok:Status::IoError);}
-    case Op::WifiLeave:if(!b.ready.wifi)return result(Status::NotReady);return result(esp_wifi_disconnect()==ESP_OK?Status::Ok:Status::IoError);
+    case Op::WifiLeave:if(!radio_ready())return result(Status::NotReady);return result(esp_wifi_disconnect()==ESP_OK?Status::Ok:Status::IoError);
     case Op::BleScan:
 #if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
-        if(!b.ble_ready)return result(Status::NotReady);if(b.ble_scanning.exchange(true))return result(Status::Busy);
+        if(b.radio.failed()||!b.ble_ready)return result(Status::NotReady);if(b.ble_scanning.exchange(true))return result(Status::Busy);
         if(xSemaphoreTake(b.ble_lock,0)!=pdTRUE){b.ble_scanning=false;return result(Status::Busy);}b.ble_list={};xSemaphoreGive(b.ble_lock);
         {struct ble_gap_disc_params p{};p.passive=1;p.filter_duplicates=1;if(ble_gap_disc(ble_addr_type,5000,&p,ble_gap_event,nullptr)!=0){b.ble_scanning=false;return result(Status::IoError);}}
         return result(Status::Ok);
 #else
         return result(Status::Unsupported);
 #endif
-    case Op::BleList:if(!b.ble_ready||!b.ble_lock)return result(Status::NotReady);if(xSemaphoreTake(b.ble_lock,0)!=pdTRUE)return result(Status::Busy);{auto v=hw::output(r,b.ble_list);xSemaphoreGive(b.ble_lock);return v;}
+    case Op::BleList:if(b.radio.failed()||!b.ble_ready||!b.ble_lock)return result(Status::NotReady);if(xSemaphoreTake(b.ble_lock,0)!=pdTRUE)return result(Status::Busy);{auto v=hw::output(r,b.ble_list);xSemaphoreGive(b.ble_lock);return v;}
     case Op::BleStop:
 #if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
-        if(b.ble_scanning)ble_gap_disc_cancel();b.ble_scanning=false;return result(Status::Ok);
+        if(b.radio.failed())return result(Status::NotReady);if(b.ble_scanning)ble_gap_disc_cancel();b.ble_scanning=false;return result(Status::Ok);
 #else
         return result(Status::Unsupported);
 #endif
     case Op::BleConnect:
 #if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
-        if(!b.ble_ready)return result(Status::NotReady);
+        if(b.radio.failed()||!b.ble_ready)return result(Status::NotReady);
         if(b.ble_scanning||b.ble_conn!=0xffff||b.ble_connecting.exchange(true))return result(Status::Busy);
         {auto p=hw::unpack<hw::BlePeer>(r.input);ble_addr_t peer{};peer.type=p.address_type;memcpy(peer.val,p.address,6);
         if(ble_gap_connect(ble_addr_type,&peer,10000,nullptr,ble_gap_event,nullptr)!=0){b.ble_connecting=false;return result(Status::IoError);}}
@@ -475,7 +475,7 @@ hw::Result peripheral_call(void*,const hw::Request& r){
 #endif
     case Op::BleDisconnect:
 #if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
-        if(b.ble_connecting){ble_gap_conn_cancel();b.ble_connecting=false;}
+        if(b.radio.failed())return result(Status::NotReady);if(b.ble_connecting){ble_gap_conn_cancel();b.ble_connecting=false;}
         if(b.ble_conn!=0xffff)return result(ble_gap_terminate(b.ble_conn,BLE_ERR_REM_USER_CONN_TERM)==0?Status::Ok:Status::IoError);
         return result(Status::Ok);
 #else
@@ -483,7 +483,7 @@ hw::Result peripheral_call(void*,const hw::Request& r){
 #endif
     case Op::BleDiscover:
 #if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
-        if(b.ble_conn==0xffff)return result(Status::NotReady);if(b.gatt_busy.exchange(true))return result(Status::Busy);
+        if(b.radio.failed()||b.ble_conn==0xffff)return result(Status::NotReady);if(b.gatt_busy.exchange(true))return result(Status::Busy);
         if(xSemaphoreTake(b.ble_lock,0)!=pdTRUE){b.gatt_busy=false;return result(Status::Busy);}b.gatt_list={};xSemaphoreGive(b.ble_lock);b.gatt_error=false;
         if(ble_gattc_disc_all_chrs(b.ble_conn,1,0xffff,gatt_characteristic,nullptr)!=0){b.gatt_busy=false;return result(Status::IoError);}return result(Status::Ok);
 #else
@@ -492,7 +492,7 @@ hw::Result peripheral_call(void*,const hw::Request& r){
     case Op::BleGattList:if(b.ble_conn==0xffff||!b.ble_lock)return result(Status::NotReady);if(b.gatt_busy)return result(Status::Busy);if(b.gatt_error)return result(Status::IoError);if(xSemaphoreTake(b.ble_lock,0)!=pdTRUE)return result(Status::Busy);{auto v=hw::output(r,b.gatt_list);xSemaphoreGive(b.ble_lock);return v;}
     case Op::BleGattRead:case Op::BleGattWrite:
 #if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
-        if(b.ble_conn==0xffff)return result(Status::NotReady);if(b.gatt_busy.exchange(true))return result(Status::Busy);b.gatt_error=false;b.gatt_reading=r.op==Op::BleGattRead;
+        if(b.radio.failed()||b.ble_conn==0xffff)return result(Status::NotReady);if(b.gatt_busy.exchange(true))return result(Status::Busy);b.gatt_error=false;b.gatt_reading=r.op==Op::BleGattRead;
         {int rc;
         if(b.gatt_reading){auto w=hw::unpack<hw::GattHandle>(r.input);rc=ble_gattc_read(b.ble_conn,w.handle,gatt_complete,nullptr);}
         else{auto w=hw::unpack<hw::GattWrite>(r.input);rc=ble_gattc_write_flat(b.ble_conn,w.handle,w.bytes,w.count,gatt_complete,nullptr);}
@@ -540,7 +540,7 @@ hw::Result peripheral_call(void*,const hw::Request& r){
         {auto v=hw::output(r,b.photo);xSemaphoreGive(b.camera_lock);return v;}
     case Op::BleSecure:
 #if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
-        if(b.ble_conn==0xffff)return result(Status::NotReady);
+        if(b.radio.failed()||b.ble_conn==0xffff)return result(Status::NotReady);
         return result(ble_gap_security_initiate(b.ble_conn)==0?Status::Ok:Status::IoError);
 #else
         return result(Status::Unsupported);
@@ -558,7 +558,7 @@ void peripheral_release(void*){
     b.camera_requested=false;
     expansion_release();
 #if CONFIG_POCKETOS_TAB5_BLE && CONFIG_BT_NIMBLE_ENABLED
-    if(b.ble_scanning)ble_gap_disc_cancel();b.ble_scanning=false;
+    if(b.radio.failed())return result(Status::NotReady);if(b.ble_scanning)ble_gap_disc_cancel();b.ble_scanning=false;
     if(b.ble_connecting)ble_gap_conn_cancel();if(b.ble_conn!=0xffff)ble_gap_terminate(b.ble_conn,BLE_ERR_REM_USER_CONN_TERM);
 #endif
 }

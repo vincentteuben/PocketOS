@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [default, minimal, camera-ppa, usb-ble, rs485-ppa, usb-ppa]
+        profile: [default, minimal, camera-ppa, camera-ppa-offline, usb-ble, rs485-ppa, usb-ppa]
     steps:
       - uses: actions/checkout@v4
       - name: Native ESP32-P4 firmware compile
@@ -58,7 +58,7 @@ jobs:
         run: pio run -e tab5
       - name: Verify native profile and factory partition
         run: |
-          python3 src/platform/tab5_native/check-profile.py camera-ppa sdkconfig.tab5
+          python3 src/platform/tab5_native/check-profile.py camera-ppa-offline sdkconfig.tab5
           test -s .pio/build/tab5/firmware.bin
           test -s .pio/build/tab5/firmware.elf
           test -s .pio/build/tab5/bootloader.bin

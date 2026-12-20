@@ -19,7 +19,8 @@ bench=load("bench","benchmark-report.py")
 
 class Profiles(unittest.TestCase):
     def config(self,name):
-        config=profile.values(ROOT/"profiles"/(name+".defaults"))
+        config=profile.values(ROOT/"sdkconfig.defaults")
+        config.update(profile.values(ROOT/"profiles"/(name+".defaults")))
         config.update({"CONFIG_IDF_TARGET":'"esp32p4"',"CONFIG_SPIRAM":"y",
                        "CONFIG_ESP32P4_SELECTS_REV_LESS_V3":"y","CONFIG_ESP32P4_REV_MIN_1":"y"})
         return config
@@ -42,6 +43,11 @@ class Profiles(unittest.TestCase):
                                 "CONFIG_CAMERA_SC202CS_MIPI_RAW8_1600X1200_30FPS"):
                         self.assertEqual(actual.get(key),"y")
                         self.assertTrue(profile.mismatches(name,dict(actual,**{key:"n"})))
+                for key in ("CONFIG_ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN",
+                            "CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE"):
+                    self.assertTrue(profile.mismatches(name,dict(actual,**{key:"y"})))
+                self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_ESP_HOSTED_HOST_CP_BRINGUP_ON_TIMEOUT_NONE="n")))
+                self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_FATFS_LFN_HEAP="n")))
                 for port in profile.PORTS:
                     actual2=actual.copy()
                     sym=profile.P+port
@@ -51,6 +57,15 @@ class Profiles(unittest.TestCase):
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_BSP_LCD_USE_DMA2D="y")))
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_IDF_TARGET='"esp32s3"')))
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_ESP32P4_SELECTS_REV_LESS_V3="n")))
+
+    def test_offline_profile_keeps_local_hardware(self):
+        original=self.config("camera-ppa")
+        offline=self.config("camera-ppa-offline")
+        self.assertEqual(original[profile.P+"WIFI"],"y")
+        self.assertEqual(offline[profile.P+"WIFI"],"n")
+        self.assertEqual({k:v for k,v in original.items() if k != profile.P+"WIFI"},
+                         {k:v for k,v in offline.items() if k != profile.P+"WIFI"})
+        self.assertTrue(profile.mismatches("camera-ppa-offline",original))
 
     def test_kconfig_comments(self):
         with tempfile.TemporaryDirectory() as d:
@@ -74,7 +89,7 @@ class FlashProfile(unittest.TestCase):
             p.parent.mkdir(parents=True,exist_ok=True)
             p.write_text("test fixture only")
         self.config=self.build/"sdkconfig"
-        self.config.write_text((ROOT/"profiles"/(self.profile+".defaults")).read_text()
+        self.config.write_text((ROOT/"sdkconfig.defaults").read_text()+"\n"+(ROOT/"profiles"/(self.profile+".defaults")).read_text()
                                +'\nCONFIG_IDF_TARGET="esp32p4"\nCONFIG_SPIRAM=y\nCONFIG_ESP32P4_SELECTS_REV_LESS_V3=y\nCONFIG_ESP32P4_REV_MIN_1=y\n')
         self.called=self.root/"called"
         stub=self.root/"idf.py"

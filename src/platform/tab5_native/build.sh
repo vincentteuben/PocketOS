@@ -9,7 +9,7 @@ case "${1:-build}" in
   build) command -v idf.py >/dev/null || { echo 'ESP-IDF 5.5.x required: source export.sh first'; exit 2; }; exec idf.py build;;
   flash-profile|monitor-profile)
     [ "$#" -eq 3 ] || { echo "Usage: build.sh $1 PROFILE PORT"; exit 2; }
-    case "$2" in default|minimal|camera-ppa|usb-ble|rs485-ppa|usb-ppa) ;; *) echo "Unknown profile: $2"; exit 2;; esac
+    case "$2" in default|minimal|camera-ppa|camera-ppa-offline|usb-ble|rs485-ppa|usb-ppa) ;; *) echo "Unknown profile: $2"; exit 2;; esac
     command -v idf.py >/dev/null || { echo "Export ESP-IDF v5.5.2 first"; exit 2; }
     version=$(idf.py --version)
     case "$version" in *'v5.5.2'|*'v5.5.2 '*) ;; *) echo "Requires ESP-IDF v5.5.2, got $version"; exit 2;; esac

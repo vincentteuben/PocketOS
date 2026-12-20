@@ -152,6 +152,7 @@ src/platform/tab5_native/main/platform.cpp
 src/platform/tab5_native/partitions.csv
 src/platform/tab5_native/pocket_os_settings.h
 src/platform/tab5_native/profile-build.sh
+src/platform/tab5_native/profiles/camera-ppa-offline.defaults
 src/platform/tab5_native/profiles/camera-ppa.defaults
 src/platform/tab5_native/profiles/default.defaults
 src/platform/tab5_native/profiles/minimal.defaults

@@ -33,3 +33,11 @@ CONFIG_ESP_HOSTED_CP_TARGET_ESP32C6=y
 
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 # Hosted BLE is opt-in in the optional build profile, subject to C6 compatibility.
+
+# Hosted radio is optional. Start only after BSP power/peripheral initialization,
+# and never reboot the P4 when the optional C6 SDIO link fails.
+CONFIG_ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN=n
+CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE=n
+CONFIG_ESP_HOSTED_HOST_CP_BRINGUP_ON_TIMEOUT_NONE=y
+# PocketOS applications use normal long file names.
+CONFIG_FATFS_LFN_HEAP=y

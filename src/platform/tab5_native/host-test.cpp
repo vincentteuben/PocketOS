@@ -111,8 +111,16 @@ static void audio_shared(){
     p=SharedPort::Idle;CHECK(claim(p,SharedPort::Rs485));CHECK(!claim(p,SharedPort::UsbHost));
     Readiness idle{};CHECK(!idle.video&&!idle.touch&&!idle.imu&&!idle.rtc&&!idle.power&&!idle.sd&&!idle.speaker&&!idle.mic&&!idle.wifi&&!idle.camera&&!idle.usb&&!idle.rs485);
 }
+static void radio_gate(){
+    RadioGate offline;CHECK(!offline.ready(false));CHECK(offline.ready(true));
+    offline.fail();CHECK(offline.failed());CHECK(!offline.ready(false));CHECK(!offline.ready(true));
+    offline.fail();CHECK(!offline.ready(true));
+    RadioGate next_boot;CHECK(!next_boot.failed());CHECK(next_boot.ready(true));
+    Readiness local{};local.video=local.touch=local.sd=local.mic=true;
+    CHECK(local.video&&local.touch&&local.sd&&local.mic&&!offline.ready(true));
+}
 int main(){
-    rotations();acceleration();rtc_power();storage();audio_shared();
+    rotations();acceleration();rtc_power();storage();audio_shared();radio_gate();
     printf("Tab5 host logic: PASS (%d assertions)\n",checks);
     // Host-only CPU copy estimate. No ESP32-P4 performance claim.
     std::vector<uint16_t> src(Pixels,123),dst(Pixels);Rect out{};

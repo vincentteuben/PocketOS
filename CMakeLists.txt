@@ -2,7 +2,7 @@
 # tab5_native remains independent and uses the same component and profiles.
 cmake_minimum_required(VERSION 3.16)
 set(TAB5_DIR "${CMAKE_CURRENT_LIST_DIR}/src/platform/tab5_native")
-if(NOT POCKETOS_TAB5_PROFILE MATCHES "^(default|minimal|camera-ppa|usb-ble|rs485-ppa|usb-ppa)$")
+if(NOT POCKETOS_TAB5_PROFILE MATCHES "^(default|minimal|camera-ppa|camera-ppa-offline|usb-ble|rs485-ppa|usb-ppa)$")
     message(FATAL_ERROR "Select a Tab5 PlatformIO environment (missing or invalid POCKETOS_TAB5_PROFILE)")
 endif()
 set(IDF_TARGET esp32p4 CACHE STRING "Native Tab5 target")

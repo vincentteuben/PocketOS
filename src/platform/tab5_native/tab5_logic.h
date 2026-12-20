@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <atomic>
 
 namespace tab5 {
 constexpr int PW=720, PH=1280;
@@ -89,6 +90,15 @@ inline bool tone_begin(Tone& t,int hz,int ms){if(hz<20||hz>AudioRate/2||ms<=0||m
 inline size_t tone_pcm(Tone& t,int16_t* dst,size_t frames){if(!dst)return 0;if(frames>t.remaining)frames=t.remaining;for(size_t i=0;i<frames;++i){int32_t x=int32_t(t.phase>>20);int16_t v=int16_t(x<2048?2*x-2048:6144-2*x);dst[i*2]=v;dst[i*2+1]=v;t.phase+=t.step;}t.remaining-=uint32_t(frames);return frames;}
 // Clock/power data are only reported when a real read succeeded.
 struct Readiness {bool video=false,touch=false,imu=false,rtc=false,power=false,sd=false,speaker=false,mic=false,wifi=false,camera=false,usb=false,rs485=false;};
+// A runtime transport fault is sticky until the owner reboots. Driver event
+// tasks can signal it, but late Wi-Fi/BLE callbacks cannot re-enable the link.
+class RadioGate {
+    std::atomic<bool> failed_{false};
+public:
+    void fail(){failed_.store(true);}
+    bool failed()const{return failed_.load();}
+    bool ready(bool initialized)const{return initialized&&!failed();}
+};
 enum class SharedPort:uint8_t { Idle, UsbHost, Rs485 };
 inline bool claim(SharedPort& state,SharedPort wanted){if(wanted==SharedPort::Idle||state!=SharedPort::Idle)return false;state=wanted;return true;}
 }

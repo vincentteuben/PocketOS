@@ -10,6 +10,13 @@
 #if CONFIG_BSP_LCD_USE_DMA2D
 #error "Synchronous native Tab5 staging requires BSP LCD DMA2D disabled"
 #endif
+#if CONFIG_ESP_HOSTED_AUTO_CALL_INIT_BEFORE_APP_MAIN || CONFIG_ESP_HOSTED_HOST_TRANSPORT_RESTART_ON_FAILURE
+#error "Optional hosted radio must not start before board initialization or reset the P4"
+#endif
+#if CONFIG_POCKETOS_TAB5_WIFI
+#include "esp_hosted.h"
+#include "eh_host_event.h"
+#endif
 #include "bsp/display.h"
 #include "bsp/touch.h"
 #include "bmi270.h"
@@ -104,6 +111,7 @@ struct Board {
 
     std::atomic<int> volume{50}, mic_level{0}, wifi_result{0};
     std::atomic<bool> scan_running{false}, speaker_healthy{false}, mic_healthy{false};
+    RadioGate radio;
     uint16_t *frame=nullptr,*stage=nullptr;
     int rotation=0;
     uint32_t last_sensor=0,last_slow=0,wifi_join_started=0;
@@ -175,11 +183,23 @@ void mic_worker(void*){
         vTaskDelay(1);
     }
 }
+bool radio_ready(){return b.radio.ready(b.ready.wifi);}
+#if CONFIG_POCKETOS_TAB5_WIFI
+void hosted_event(void*,esp_event_base_t,int32_t,void*){
+    // Hosted worker callbacks never reset the P4 or perform another RPC.
+    b.radio.fail();
+    b.wifi_online=false;b.wifi_joining=false;b.scan_running=false;b.wifi_result=0;
+    b.ble_ready=false;b.ble_scanning=false;b.ble_connecting=false;b.ble_conn=0xffff;
+    b.gatt_busy=false;b.gatt_error=true;
+    ESP_LOGW(TAG,"C6 transport unavailable; PocketOS remains offline");
+}
+#endif
 void wifi_event(void*,esp_event_base_t,int32_t id,void*){
+    if(b.radio.failed())return;
     if(id==WIFI_EVENT_SCAN_DONE){b.wifi_result=1;}
     if(id==WIFI_EVENT_STA_DISCONNECTED){b.wifi_online=false;b.wifi_joining=false;}
 }
-void ip_event(void*,esp_event_base_t,int32_t,void*){b.wifi_online=true;b.wifi_joining=false;}
+void ip_event(void*,esp_event_base_t,int32_t,void*){if(!b.radio.failed())b.wifi_online=true;b.wifi_joining=false;}
 bool wifi_init(){
 #if CONFIG_POCKETOS_TAB5_WIFI
     // Do not erase NVS or connect to a network without the owner's action.
@@ -187,13 +207,17 @@ bool wifi_init(){
     if(esp_netif_init()!=ESP_OK)return false;
     if(esp_event_loop_create_default()!=ESP_OK)return false;
     if(bsp_feature_enable(BSP_FEATURE_WIFI,true)!=ESP_OK)return false;
+    if(esp_event_handler_register(EH_HOST_EVENT,EH_HOST_EVENT_TRANSPORT_FAILURE,hosted_event,nullptr)!=ESP_OK)return false;
+    // The local SD slot and audio/display power are already configured.
+    // ESP-Hosted v3 supports manual bring-up, so no task starts before app_main.
+    if(esp_hosted_init()!=0||esp_hosted_connect_to_slave()!=0||b.radio.failed())return false;
     b.station=esp_netif_create_default_wifi_sta();if(!b.station)return false;
     wifi_init_config_t cfg=WIFI_INIT_CONFIG_DEFAULT();
     if(esp_wifi_init(&cfg)!=ESP_OK)return false;
     if(esp_wifi_set_storage(WIFI_STORAGE_RAM)!=ESP_OK)return false;
     if(esp_event_handler_register(WIFI_EVENT,WIFI_EVENT_SCAN_DONE,wifi_event,nullptr)!=ESP_OK)return false;
     if(esp_event_handler_register(IP_EVENT,IP_EVENT_STA_GOT_IP,ip_event,nullptr)!=ESP_OK)return false;
-    return esp_wifi_set_mode(WIFI_MODE_STA)==ESP_OK&&esp_wifi_start()==ESP_OK;
+    return esp_wifi_set_mode(WIFI_MODE_STA)==ESP_OK&&esp_wifi_start()==ESP_OK&&!b.radio.failed();
 #else
     return false;
 #endif
@@ -335,6 +359,9 @@ bool init(void*,PocketOSPlatformState* s){
         b.pcm_in=xQueueCreate(32,sizeof(hw::PcmBlock));b.mic_healthy=true;b.ready.mic=xTaskCreate(mic_worker,"tab5_mic",4096,nullptr,3,nullptr)==pdPASS;if(!b.ready.mic)b.mic_healthy=false;
     }
     b.ready.wifi=wifi_init();
+#if !CONFIG_POCKETOS_TAB5_WIFI
+    ESP_LOGI(TAG,"C6 radio intentionally disabled in this profile");
+#endif
     usb_serial_jtag_driver_config_t serial_cfg{};serial_cfg.rx_buffer_size=256;serial_cfg.tx_buffer_size=256;
     b.serial=usb_serial_jtag_driver_install(&serial_cfg)==ESP_OK;
     shared_init();
@@ -382,7 +409,15 @@ void update(void*,PocketOSPlatformState* s){
     }
     s->audio_ready=b.speaker_healthy.load();
     s->microphone_level=b.mic_healthy.load()?float(b.mic_level.load())/32768.f:0;
-    if(b.wifi_result.exchange(0)){
+    s->network_ready=radio_ready();
+    if(b.radio.failed()){
+        b.wifi_online=false;b.wifi_joining=false;b.scan_running=false;b.wifi_result=0;
+        b.ble_ready=false;b.ble_scanning=false;b.ble_connecting=false;b.ble_conn=0xffff;
+        b.gatt_busy=false;b.gatt_error=true;
+        s->wifi_count=0;s->wifi_rssi=0;snprintf(s->wifi_ssid,sizeof(s->wifi_ssid),"-");
+        b.wifi_list={};
+    }
+    if(radio_ready()&&b.wifi_result.exchange(0)){
         uint16_t count=0;
         if(esp_wifi_scan_get_ap_num(&count)==ESP_OK){
             s->wifi_count=count;
@@ -397,7 +432,7 @@ void update(void*,PocketOSPlatformState* s){
         b.scan_running=false;
     }
     s->wifi_scanning=b.scan_running.load();
-    if(b.wifi_joining&&now-b.wifi_join_started>20000){esp_wifi_disconnect();b.wifi_joining=false;}
+    if(radio_ready()&&b.wifi_joining&&now-b.wifi_join_started>20000){esp_wifi_disconnect();b.wifi_joining=false;}
     if(b.serial){
         uint8_t ch;
         for(int i=0;i<32&&usb_serial_jtag_read_bytes(&ch,1,0)==1;++i){
@@ -442,7 +477,7 @@ void orientation(void*,int r){if(rotation_ok(r)&&r!=b.rotation){b.rotation=r;b.f
 void brightness(void*,int n){if(b.ready.video)bsp_display_brightness_set(n<0?0:n>100?100:n);}
 void tone(void*,int hz,int duration){Tone t;if(b.speaker_healthy&&b.tones&&tone_begin(t,hz,duration)){AudioCommand c{hz,duration};xQueueSend(b.tones,&c,0);}}
 void volume(void*,int v){b.volume=v<0?0:v>100?100:v;}
-void scan(void*){if(!b.ready.wifi||b.scan_running.exchange(true))return;if(esp_wifi_scan_start(nullptr,false)!=ESP_OK)b.scan_running=false;}
+void scan(void*){if(!radio_ready()||b.scan_running.exchange(true))return;if(esp_wifi_scan_start(nullptr,false)!=ESP_OK)b.scan_running=false;}
 struct UsbGuard {
     bool locked=false,usb=false;SemaphoreHandle_t lock=nullptr;
     explicit UsbGuard(const char* path):usb(path&&strncmp(path,"/usb/",5)==0){
