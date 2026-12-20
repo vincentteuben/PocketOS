@@ -63,7 +63,9 @@ hw::CameraPhoto save_full_photo(const uint8_t* src,size_t size,unsigned w,unsign
     if(!b.sd_lock||xSemaphoreTake(b.sd_lock,pdMS_TO_TICKS(100))!=pdTRUE)return out;
     do{
         if(!b.ready.sd||!b.camera_requested)break;
-        mkdir(SDROOT,0770);mkdir(SDROOT "/rc4",0770);
+        char directory[128];
+        if(!storage_path(SDROOT,"/rc4",directory,sizeof(directory)))break;
+        mkdir(SDROOT,0770);mkdir(directory,0770);
         char path[128],temp[136];struct stat st{};bool free_path=false;
         for(unsigned i=0;i<100;++i){
             snprintf(out.path,sizeof(out.path),"/rc4/still-%08lx-%02u.ppm",(unsigned long)ms(nullptr),i);
@@ -221,8 +223,8 @@ void hid_attach(hid_host_device_handle_t h,hid_host_driver_event_t event,void*){
     if(event==HID_HOST_DRIVER_EVENT_CONNECTED){UsbNotice n{1,h,0,nullptr};xQueueSend(usb_notices,&n,0);}
 }
 void msc_event(const msc_host_event_t* event,void*){
-    if(event->event==MSC_DEVICE_CONNECTED){UsbNotice n{3,nullptr,event->device.address,nullptr};xQueueSend(usb_notices,&n,0);}
-    if(event->event==MSC_DEVICE_DISCONNECTED){UsbNotice n{4,nullptr,0,event->device.handle};if(xQueueSend(usb_notices,&n,0)!=pdTRUE)b.usb_mib=0;}
+    if(event->event==msc_host_event_t::MSC_DEVICE_CONNECTED){UsbNotice n{3,nullptr,event->device.address,nullptr};xQueueSend(usb_notices,&n,0);}
+    if(event->event==msc_host_event_t::MSC_DEVICE_DISCONNECTED){UsbNotice n{4,nullptr,0,event->device.handle};if(xQueueSend(usb_notices,&n,0)!=pdTRUE)b.usb_mib=0;}
 }
 void usb_worker(void*){
     UsbNotice n{};

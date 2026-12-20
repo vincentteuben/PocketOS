@@ -66,6 +66,7 @@
 #include <sys/time.h>
 #include <cerrno>
 #include "esp_video_ioctl.h"
+#include "esp_video_device.h"
 #endif
 
 namespace {
