@@ -1,6 +1,7 @@
 #include "pocketos/freestanding_runtime.h"
 
-int main() {
+// Clang 21 does not give main special linkage in freestanding mode.
+extern "C" int main() {
     char formatted[48] = {};
     if (snprintf(formatted, sizeof(formatted), "%02d %.1f %s",
                  7, 3.25, "OK") != 9) return 1;

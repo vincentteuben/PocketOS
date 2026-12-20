@@ -11,9 +11,12 @@ case "${1:-build}" in
     [ "$#" -eq 3 ] || { echo "Usage: build.sh $1 PROFILE PORT"; exit 2; }
     case "$2" in default|minimal|camera-ppa|usb-ble|rs485-ppa|usb-ppa) ;; *) echo "Unknown profile: $2"; exit 2;; esac
     command -v idf.py >/dev/null || { echo "Export ESP-IDF v5.5.2 first"; exit 2; }
+    version=$(idf.py --version)
+    case "$version" in *'v5.5.2'|*'v5.5.2 '*) ;; *) echo "Requires ESP-IDF v5.5.2, got $version"; exit 2;; esac
     build="build-rc4-$2"
     test -s "$build/pocketos_tab5_native.bin" || { echo "Compile this profile first"; exit 2; }
     test -s "$build/sdkconfig" && test -s "$build/flasher_args.json" || { echo "Incomplete profile build"; exit 2; }
+    test -s "$build/bootloader/bootloader.bin" && test -s "$build/partition_table/partition-table.bin" || { echo "Missing bootloader or partition table"; exit 2; }
     python3 check-profile.py "$2" "$build/sdkconfig"
     mode=${1%-profile}
     exec idf.py -B "$build" -D "SDKCONFIG=$PWD/$build/sdkconfig" -p "$3" "$mode";;

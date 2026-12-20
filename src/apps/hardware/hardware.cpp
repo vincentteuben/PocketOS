@@ -185,7 +185,7 @@ static void draw(PocketOSAppContext& c){
         snprintf(t,sizeof(t),"DAILY ALARM %02u:%02u %s %s",d.alarm.hour,d.alarm.minute,d.alarm.enabled?"ON":"OFF",d.alarm.fired?"FIRED":"");line(c,5,t);
         button(c,6,"READ ALARM","CLEAR FLAG");button(c,7,"ALARM OFF","ALARM AT HH:MM");break;}
     case Power:
-        snprintf(t,sizeof(t),"%d mV / %d uV shunt",d.s.battery_mv,d.s.shunt_uv);line(c,0,t);
+        snprintf(t,sizeof(t),"%ld mV / %ld uV shunt",(long)d.s.battery_mv,(long)d.s.shunt_uv);line(c,0,t);
         snprintf(t,sizeof(t),"Charge pin: %s / HP pin: %s",known(d.s.charge_pin),known(d.s.headphones));line(c,1,t);
         button(c,2,"EXT 5V OFF","EXT 5V ON");button(c,3,"CHARGE OFF","CHARGE ON");button(c,4,"ANT INT","ANT EXT");button(c,5,"PPA RESULT");
         snprintf(t,sizeof(t),"Rotate %lu/%lu us FILL:%s BLIT:%s",(unsigned long)d.bench.software_us,(unsigned long)d.bench.accelerated_us,d.bench.fill_verified?"OK":"-",d.bench.blit_verified?"OK":"-");line(c,6,t);break;

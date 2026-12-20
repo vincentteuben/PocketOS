@@ -2,6 +2,9 @@
 import importlib.util
 from pathlib import Path
 import tempfile
+import shutil
+import os
+import subprocess
 import unittest
 
 ROOT=Path(__file__).resolve().parent
@@ -40,6 +43,58 @@ class Profiles(unittest.TestCase):
             p=Path(d)/"sdkconfig"
             p.write_text("CONFIG_TEST=y\n# CONFIG_OTHER is not set\n# normal comment\n")
             self.assertEqual(profile.values(p),{"CONFIG_TEST":"y","CONFIG_OTHER":"n"})
+
+class FlashProfile(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+        for f in ("build.sh","check-profile.py"):
+            shutil.copy(ROOT/f,self.root/f)
+        shutil.copytree(ROOT/"profiles",self.root/"profiles")
+        self.profile="camera-ppa"
+        self.build=self.root/("build-rc4-"+self.profile)
+        for f in ("pocketos_tab5_native.bin","flasher_args.json",
+                  "bootloader/bootloader.bin","partition_table/partition-table.bin"):
+            p=self.build/f
+            p.parent.mkdir(parents=True,exist_ok=True)
+            p.write_text("test fixture only")
+        self.config=self.build/"sdkconfig"
+        self.config.write_text((ROOT/"profiles"/(self.profile+".defaults")).read_text()
+                               +'\nCONFIG_IDF_TARGET="esp32p4"\nCONFIG_SPIRAM=y\n')
+        self.called=self.root/"called"
+        stub=self.root/"idf.py"
+        stub.write_text('#!/bin/sh\nif [ "$1" = "--version" ]; then echo "$TEST_IDF"; else printf "%s\\n" "$@" > "$TEST_CALLED"; fi\n')
+        stub.chmod(0o755)
+        self.env=dict(os.environ,PATH=str(self.root)+os.pathsep+os.environ["PATH"],
+                      TEST_IDF="ESP-IDF v5.5.2",TEST_CALLED=str(self.called))
+
+    def run_wrapper(self,*args,ok):
+        self.called.unlink(missing_ok=True)
+        result=subprocess.run(["sh",str(self.root/"build.sh"),*args],
+                              env=self.env,capture_output=True,text=True)
+        self.assertEqual(result.returncode==0,ok,result.stdout+result.stderr)
+        self.assertEqual(self.called.exists(),ok)
+        return self.called.read_text().splitlines() if ok else []
+
+    def test_flash_and_monitor_keep_profile_and_port(self):
+        for action in ("flash","monitor"):
+            self.assertEqual(self.run_wrapper(action+"-profile",self.profile,"/dev/ttyTEST",ok=True),
+                ["-B",self.build.name,"-D","SDKCONFIG="+str(self.config),"-p","/dev/ttyTEST",action])
+
+    def test_rejects_missing_or_mismatched_firmware(self):
+        self.run_wrapper("flash-profile",self.profile,ok=False)
+        self.run_wrapper("flash-profile","unknown","/dev/ttyTEST",ok=False)
+        self.run_wrapper("flash-profile","default","/dev/ttyTEST",ok=False)
+        self.env["TEST_IDF"]="ESP-IDF v5.5.3"
+        self.run_wrapper("flash-profile",self.profile,"/dev/ttyTEST",ok=False)
+        self.env["TEST_IDF"]="ESP-IDF v5.5.2"
+        original=self.config.read_text()
+        self.config.write_text(original.replace("CONFIG_SPIRAM=y","CONFIG_SPIRAM=n"))
+        self.run_wrapper("flash-profile",self.profile,"/dev/ttyTEST",ok=False)
+        self.config.write_text(original)
+        (self.build/"bootloader/bootloader.bin").unlink()
+        self.run_wrapper("flash-profile",self.profile,"/dev/ttyTEST",ok=False)
 
 class Benchmark(unittest.TestCase):
     def capture(self):
