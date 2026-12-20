@@ -29,6 +29,18 @@ class Profiles(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(profile.mismatches(name,actual),[])
                 self.assertEqual(sum(actual.get(profile.P+i)=="y" for i in profile.PORTS),1)
+                camera=actual.get(profile.P+"CAMERA")=="y"
+                for key in ("CONFIG_CAMERA_SC202CS","CONFIG_ESP_VIDEO_ENABLE_ISP_PIPELINE_CONTROLLER"):
+                    self.assertEqual(actual.get(key), "y" if camera else "n")
+                    broken=actual.copy()
+                    broken[key]="n" if camera else "y"
+                    self.assertTrue(profile.mismatches(name,broken))
+                if camera:
+                    for key in ("CONFIG_CAMERA_SC202CS_AUTO_DETECT_MIPI_INTERFACE_SENSOR",
+                                "CONFIG_CAMERA_SC202CS_DEFAULT_IPA_JSON_CONFIGURATION_FILE",
+                                "CONFIG_CAMERA_SC202CS_MIPI_RAW8_1600X1200_30FPS"):
+                        self.assertEqual(actual.get(key),"y")
+                        self.assertTrue(profile.mismatches(name,dict(actual,**{key:"n"})))
                 for port in profile.PORTS:
                     actual2=actual.copy()
                     sym=profile.P+port
