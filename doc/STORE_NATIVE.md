@@ -56,3 +56,15 @@ The implementation is available only in the existing profiles which compile
 interactive WASM according to their respective target settings. It does not
 change app counts nor automatically enable Store on embedded targets. Build
 and framebuffer checks do not qualify physical hardware or web-preview launches.
+
+### Instance-local reader and diagnostics state
+
+The Store's current page, catalogue/chapter cursor, TextView, backing detail
+text and package diagnostics status/pending flag are one optional native
+`private_object<StoreState>()` owned by the PocketOS instance. Entering or
+leaving Store resets only that instance's reader/navigation; the diagnostic
+status and pending request retain their existing relaunch behavior. The crown
+mask cache is immutable after creation and deliberately shared. If typed
+storage is unavailable, the Store displays an unavailable-memory page and does
+not accept package or navigation actions. See
+[optional app-private storage](foundation/SUBSYSTEMS.md).

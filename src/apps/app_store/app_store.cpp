@@ -17,14 +17,19 @@ using pocketos_store::max_int;
 namespace StoreData = pocketos_store_snapshot;
 
 enum class StorePage : uint8_t { Catalog, Details, Chronicles, PackageDiagnostics };
-static StorePage STORE_PAGE=StorePage::Catalog;
-static size_t STORE_APP=0, STORE_CHAPTER=0;
-static pocketos::PocketGUITextView STORE_READER;
-static char STORE_DETAILS[3072]={};
-static char APPSTORE_STATUS[64]="Ready";
+struct StoreState {
+    StorePage page=StorePage::Catalog;
+    size_t app=0, chapter=0;
+    pocketos::PocketGUITextView reader{};
+    char details[3072]={};
+    char status[64]="Ready";
 #if POCKET_OS_WEB_NETWORK
-static bool APPSTORE_PENDING=false;
+    bool pending=false;
 #endif
+};
+static StoreState* appstore_state(PocketOSAppContext& c) {
+    return c.private_object<StoreState>();
+}
 
 struct StoreColors {
     uint16_t background,surface,ink,muted,blue,button_ink;
@@ -121,7 +126,7 @@ static void appstore_step_icon(PocketOSAppContext& c,int x,int y,int size){
     for(int i=0;i<16;++i)c.fill_rect(x+start+(i%4)*pitch,y+start+(i/4)*pitch,cell,cell,max_int(1,cell/5),
                                       active&(1u<<i)?blue:bright&(1u<<i)?light:base);
 }
-static void appstore_catalog(PocketOSAppContext& c,const StoreLayout& l,StoreColors t){
+static void appstore_catalog(PocketOSAppContext& c,StoreState& state,const StoreLayout& l,StoreColors t){
     auto hero=l.hero();
     const int crown_size=min_int(hero.h,l.compact?l.scale(100):l.scale(83));
     const int x=l.compact?hero.x:hero.x+l.x(126);
@@ -140,7 +145,7 @@ static void appstore_catalog(PocketOSAppContext& c,const StoreLayout& l,StoreCol
     char count[40];snprintf(count,sizeof count,"%u accepted app%s",unsigned(StoreData::app_count),StoreData::app_count==1?"":"s");
     const auto count_width=section.w/3;
     appstore_label(c,{section.x+section.w-count_width,section.y,count_width,section.h},count,max_int(7,l.scale(15)),t.muted,true);
-    const auto& a=StoreData::apps[STORE_APP];
+    const auto& a=StoreData::apps[state.app];
     auto card=l.card(),open=l.open();
     c.fill_rect(card.x,card.y,card.w,card.h,l.scale(17),t.surface);
     const int left=card.x+l.scale(16);
@@ -158,7 +163,7 @@ static void appstore_catalog(PocketOSAppContext& c,const StoreLayout& l,StoreCol
     appstore_button(c,l,l.chronicles(),"The PocketOS Chronicles",t,1);
     auto footer=l.footer();c.line(footer.x,footer.y,footer.x+footer.w-1,footer.y,t.surface);
     if(StoreData::app_count>1){
-        char page[64];snprintf(page,sizeof page,"< App %u / %u >",unsigned(STORE_APP+1),unsigned(StoreData::app_count));
+        char page[64];snprintf(page,sizeof page,"< App %u / %u >",unsigned(state.app+1),unsigned(StoreData::app_count));
         appstore_label(c,footer,page,max_int(7,l.scale(14)),t.muted,true);
     }else{
         appstore_label(c,{footer.x,footer.y,footer.w*3/5,footer.h},"Official main snapshot",max_int(7,l.scale(14)),t.muted);
@@ -169,140 +174,147 @@ static void appstore_heading(PocketOSAppContext& c,const StoreLayout& l,StoreCol
     appstore_button(c,l,l.back(),"< Back",t,1);
     appstore_label(c,l.screen_title(),name,max_int(10,l.scale(27)),t.ink,true);
 }
-static void appstore_reader_layout(PocketOSAppContext& c,const StoreLayout& l,StoreColors t,StoreRect bounds){
-    STORE_READER.set_bounds(bounds);
-    STORE_READER.set_text_size(l.w<320?PocketOSTextSize::Small:PocketOSTextSize::Normal);
-    STORE_READER.set_background(t.background);
-    STORE_READER.render(c);
+static void appstore_reader_layout(PocketOSAppContext& c,StoreState& state,const StoreLayout& l,StoreColors t,StoreRect bounds){
+    state.reader.set_bounds(bounds);
+    state.reader.set_text_size(l.w<320?PocketOSTextSize::Small:PocketOSTextSize::Normal);
+    state.reader.set_background(t.background);
+    state.reader.render(c);
 }
-static void appstore_set_chapter(size_t index){
-    STORE_CHAPTER=index;
+static void appstore_set_chapter(StoreState& state,size_t index){
+    state.chapter=index;
     const auto& ch=StoreData::chapters[index];
-    STORE_READER.set_text(ch.body,ch.length);
-    STORE_READER.set_focused(true);
+    state.reader.set_text(ch.body,ch.length);
+    state.reader.set_focused(true);
 }
-static void appstore_chronicles(PocketOSAppContext& c,const StoreLayout& l,StoreColors t){
+static void appstore_chronicles(PocketOSAppContext& c,StoreState& state,const StoreLayout& l,StoreColors t){
     appstore_heading(c,l,t,"The PocketOS Chronicles");
-    appstore_label(c,l.chapter_title(),StoreData::chapters[STORE_CHAPTER].display_title,max_int(10,l.scale(25)),t.ink,true);
-    char meta[72];snprintf(meta,sizeof meta,"%u / %u - Fictional office story",unsigned(STORE_CHAPTER+1),unsigned(StoreData::chapter_count));
+    appstore_label(c,l.chapter_title(),StoreData::chapters[state.chapter].display_title,max_int(10,l.scale(25)),t.ink,true);
+    char meta[72];snprintf(meta,sizeof meta,"%u / %u - Fictional office story",unsigned(state.chapter+1),unsigned(StoreData::chapter_count));
     appstore_label(c,l.chapter_meta(),meta,max_int(7,l.scale(15)),t.muted,true);
-    appstore_reader_layout(c,l,t,l.text());
-    const bool start=STORE_READER.at_start(),end=STORE_READER.at_end(c);
-    const bool first=start&&STORE_CHAPTER==0,last=end&&STORE_CHAPTER+1==StoreData::chapter_count;
-    appstore_button(c,l,l.prev(),start&&STORE_CHAPTER>0?"< Chapter":"< Previous",t,first?2:1);
-    appstore_button(c,l,l.next(),end&&STORE_CHAPTER+1<StoreData::chapter_count?"Chapter >":"Next >",t,last?2:0);
+    appstore_reader_layout(c,state,l,t,l.text());
+    const bool start=state.reader.at_start(),end=state.reader.at_end(c);
+    const bool first=start&&state.chapter==0,last=end&&state.chapter+1==StoreData::chapter_count;
+    appstore_button(c,l,l.prev(),start&&state.chapter>0?"< Chapter":"< Previous",t,first?2:1);
+    appstore_button(c,l,l.next(),end&&state.chapter+1<StoreData::chapter_count?"Chapter >":"Next >",t,last?2:0);
     appstore_label(c,l.position(),"Official canon / Accepted",max_int(7,l.scale(14)),t.muted,true);
 }
-static void appstore_set_details(){
-    const auto& a=StoreData::apps[STORE_APP];
-    snprintf(STORE_DETAILS,sizeof STORE_DETAILS,"%s / v%s\n%s\nMIT License\n\n%s\n\nFormat: %s\nWeb preview only; not a native PocketOS or .pos app. Native launch is unavailable. Use the official Store web preview.\n\nSource: github.com/vincentteuben/PocketOS-Store/tree/%s/apps/%s\n",a.name,a.version,a.author,a.description,a.format,StoreData::revision,a.id);
-    STORE_READER.set_text(STORE_DETAILS,strlen(STORE_DETAILS));
-    STORE_READER.set_focused(true);
+static void appstore_set_details(StoreState& state){
+    const auto& a=StoreData::apps[state.app];
+    snprintf(state.details,sizeof state.details,"%s / v%s\n%s\nMIT License\n\n%s\n\nFormat: %s\nWeb preview only; not a native PocketOS or .pos app. Native launch is unavailable. Use the official Store web preview.\n\nSource: github.com/vincentteuben/PocketOS-Store/tree/%s/apps/%s\n",a.name,a.version,a.author,a.description,a.format,StoreData::revision,a.id);
+    state.reader.set_text(state.details,strlen(state.details));
+    state.reader.set_focused(true);
 }
-static void appstore_details(PocketOSAppContext& c,const StoreLayout& l,StoreColors t){
-    appstore_heading(c,l,t,StoreData::apps[STORE_APP].name);
-    appstore_reader_layout(c,l,t,l.details_text());
+static void appstore_details(PocketOSAppContext& c,StoreState& state,const StoreLayout& l,StoreColors t){
+    appstore_heading(c,l,t,StoreData::apps[state.app].name);
+    appstore_reader_layout(c,state,l,t,l.details_text());
     appstore_button(c,l,l.diagnostics(),"Package diagnostics (.pos)",t,1);
-    appstore_button(c,l,l.prev(),"< Previous",t,STORE_READER.at_start()?2:1);
-    appstore_button(c,l,l.next(),"Next >",t,STORE_READER.at_end(c)?2:0);
+    appstore_button(c,l,l.prev(),"< Previous",t,state.reader.at_start()?2:1);
+    appstore_button(c,l,l.next(),"Next >",t,state.reader.at_end(c)?2:0);
 }
 #if POCKET_OS_WEB_NETWORK
-static void appstore_poll(PocketOSAppContext& c){
-    if(!APPSTORE_PENDING)return;
+static void appstore_poll(PocketOSAppContext& c,StoreState& state){
+    if(!state.pending)return;
     char package[POCKETOS_POS_MAX_BYTES+2]={};
     const int status=c.http_get(POCKETOS_APP_SERVER_URL "/hello.pos",package,sizeof(package));
     if(status==-2)return;
-    APPSTORE_PENDING=false;
+    state.pending=false;
     package[sizeof(package)-1]=0;
     const size_t size=strlen(package);
-    if(status>=200&&status<300&&size>0&&size<=POCKETOS_POS_MAX_BYTES&&c.write_file("apps/hello.pos",package,size))snprintf(APPSTORE_STATUS,sizeof(APPSTORE_STATUS),"Installed hello.pos");
-    else snprintf(APPSTORE_STATUS,sizeof(APPSTORE_STATUS),"Install failed (%d)",status);
+    if(status>=200&&status<300&&size>0&&size<=POCKETOS_POS_MAX_BYTES&&c.write_file("apps/hello.pos",package,size))snprintf(state.status,sizeof(state.status),"Installed hello.pos");
+    else snprintf(state.status,sizeof(state.status),"Install failed (%d)",status);
     c.invalidate();
 }
 #endif
-static void appstore_diagnostics(PocketOSAppContext& c,const StoreLayout& l,StoreColors t){
+static void appstore_diagnostics(PocketOSAppContext& c,StoreState& state,const StoreLayout& l,StoreColors t){
     appstore_heading(c,l,t,"Package diagnostics (.pos)");
     auto r=l.diagnostics_status();c.fill_rect(r.x,r.y,r.w,r.h,l.scale(15),t.surface);
-    appstore_label(c,r,APPSTORE_STATUS,max_int(8,l.scale(18)),t.ink,true);
+    appstore_label(c,r,state.status,max_int(8,l.scale(18)),t.ink,true);
     appstore_button(c,l,l.fetch(),"FETCH HELLO",t,1);
     appstore_button(c,l,l.run(),"RUN FROM SD",t);
     appstore_label(c,l.footer(),"Local .pos test package only / not community apps",max_int(7,l.scale(14)),t.muted,true);
 }
-static void appstore_init(PocketOSAppContext&){
-    STORE_PAGE=StorePage::Catalog;STORE_APP=STORE_CHAPTER=0;STORE_READER.clear();
+static void appstore_init(PocketOSAppContext& c){
+    auto* memory=appstore_state(c);if(!memory)return;
+    auto& state=*memory;
+    state.page=StorePage::Catalog;state.app=state.chapter=0;state.reader.clear();
 }
-static void appstore_exit(PocketOSAppContext&){STORE_READER.clear();}
+static void appstore_exit(PocketOSAppContext& c){if(auto* state=appstore_state(c))state->reader.clear();}
 static void appstore_update(PocketOSAppContext& c){
+    auto* memory=appstore_state(c);
+    if(!memory){c.gui_page("STORE","MEMORY UNAVAILABLE");return;}
+    auto& state=*memory;
 #if POCKET_OS_WEB_NETWORK
-    appstore_poll(c);
+    appstore_poll(c,state);
 #endif
     const auto l=appstore_layout(c);const auto t=appstore_colors(c);
     c.clear(t.background);
-    switch(STORE_PAGE){
-        case StorePage::Catalog: appstore_catalog(c,l,t);break;
-        case StorePage::Details:appstore_details(c,l,t);break;
-        case StorePage::Chronicles:appstore_chronicles(c,l,t);break;
-        case StorePage::PackageDiagnostics:appstore_diagnostics(c,l,t);break;
+    switch(state.page){
+        case StorePage::Catalog: appstore_catalog(c,state,l,t);break;
+        case StorePage::Details:appstore_details(c,state,l,t);break;
+        case StorePage::Chronicles:appstore_chronicles(c,state,l,t);break;
+        case StorePage::PackageDiagnostics:appstore_diagnostics(c,state,l,t);break;
     }
 }
-static void appstore_back(PocketOSAppContext& c){
-    if(STORE_PAGE==StorePage::PackageDiagnostics){STORE_PAGE=StorePage::Details;appstore_set_details();}
-    else{STORE_PAGE=StorePage::Catalog;STORE_READER.clear();}
+static void appstore_back(PocketOSAppContext& c,StoreState& state){
+    if(state.page==StorePage::PackageDiagnostics){state.page=StorePage::Details;appstore_set_details(state);}
+    else{state.page=StorePage::Catalog;state.reader.clear();}
     c.invalidate();
 }
-static void appstore_open(PocketOSAppContext& c,StorePage page){
-    STORE_PAGE=page;
-    if(page==StorePage::Chronicles)appstore_set_chapter(0);
-    else if(page==StorePage::Details)appstore_set_details();
+static void appstore_open(PocketOSAppContext& c,StoreState& state,StorePage page){
+    state.page=page;
+    if(page==StorePage::Chronicles)appstore_set_chapter(state,0);
+    else if(page==StorePage::Details)appstore_set_details(state);
     c.invalidate();
 }
-static bool appstore_page(PocketOSAppContext& c,int direction){
-    if(STORE_PAGE==StorePage::Chronicles){
-        if(direction<0&&STORE_READER.at_start()&&STORE_CHAPTER>0){appstore_set_chapter(STORE_CHAPTER-1);c.invalidate();return true;}
-        if(direction>0&&STORE_READER.at_end(c)&&STORE_CHAPTER+1<StoreData::chapter_count){appstore_set_chapter(STORE_CHAPTER+1);c.invalidate();return true;}
+static bool appstore_page(PocketOSAppContext& c,StoreState& state,int direction){
+    if(state.page==StorePage::Chronicles){
+        if(direction<0&&state.reader.at_start()&&state.chapter>0){appstore_set_chapter(state,state.chapter-1);c.invalidate();return true;}
+        if(direction>0&&state.reader.at_end(c)&&state.chapter+1<StoreData::chapter_count){appstore_set_chapter(state,state.chapter+1);c.invalidate();return true;}
     }
-    return STORE_READER.page(c,direction);
+    return state.reader.page(c,direction);
 }
 static bool appstore_event(PocketOSAppContext& c,const PocketOSEvent& e){
+    auto* memory=appstore_state(c);if(!memory)return false;
+    auto& state=*memory;
     const auto l=appstore_layout(c);const bool tap=e.type==PocketOSEventType::Tap;
     const auto hit=[&](StoreRect r){return tap&&r.contains(e.x,e.y)&&r.contains(int(e.x)-e.dx,int(e.y)-e.dy);};
-    if(STORE_PAGE!=StorePage::Catalog&&(hit(l.back())||e.type==PocketOSEventType::KeyEscape)){appstore_back(c);return true;}
-    if(STORE_PAGE==StorePage::Catalog){
-        if(hit(l.open())||e.type==PocketOSEventType::KeyActivate){appstore_open(c,StorePage::Details);return true;}
-        if(hit(l.chronicles())||e.type==PocketOSEventType::KeyDown){appstore_open(c,StorePage::Chronicles);return true;}
+    if(state.page!=StorePage::Catalog&&(hit(l.back())||e.type==PocketOSEventType::KeyEscape)){appstore_back(c,state);return true;}
+    if(state.page==StorePage::Catalog){
+        if(hit(l.open())||e.type==PocketOSEventType::KeyActivate){appstore_open(c,state,StorePage::Details);return true;}
+        if(hit(l.chronicles())||e.type==PocketOSEventType::KeyDown){appstore_open(c,state,StorePage::Chronicles);return true;}
         if(StoreData::app_count>1){
             if(e.type==PocketOSEventType::KeyRight||e.type==PocketOSEventType::SwipeLeft||(hit(l.footer())&&e.x>=l.w/2)){
-                STORE_APP=(STORE_APP+1)%StoreData::app_count;c.invalidate();return true;
+                state.app=(state.app+1)%StoreData::app_count;c.invalidate();return true;
             }
             if(e.type==PocketOSEventType::KeyLeft||e.type==PocketOSEventType::SwipeRight||(hit(l.footer())&&e.x<l.w/2)){
-                STORE_APP=(STORE_APP+StoreData::app_count-1)%StoreData::app_count;c.invalidate();return true;
+                state.app=(state.app+StoreData::app_count-1)%StoreData::app_count;c.invalidate();return true;
             }
         }
         return false; // disabled Create never acts
     }
-    if(STORE_PAGE==StorePage::Details||STORE_PAGE==StorePage::Chronicles){
-        if(STORE_PAGE==StorePage::Details&&hit(l.diagnostics())){STORE_PAGE=StorePage::PackageDiagnostics;STORE_READER.clear();c.invalidate();return true;}
-        const auto bounds=STORE_PAGE==StorePage::Details?l.details_text():l.text();
-        STORE_READER.set_bounds(bounds);
-        STORE_READER.set_text_size(l.w<320?PocketOSTextSize::Small:PocketOSTextSize::Normal);
+    if(state.page==StorePage::Details||state.page==StorePage::Chronicles){
+        if(state.page==StorePage::Details&&hit(l.diagnostics())){state.page=StorePage::PackageDiagnostics;state.reader.clear();c.invalidate();return true;}
+        const auto bounds=state.page==StorePage::Details?l.details_text():l.text();
+        state.reader.set_bounds(bounds);
+        state.reader.set_text_size(l.w<320?PocketOSTextSize::Small:PocketOSTextSize::Normal);
         const bool swipe_inside=bounds.contains(int(e.x)-e.dx,int(e.y)-e.dy);
         if(hit(l.prev())||e.type==PocketOSEventType::KeyPreviousPage||e.type==PocketOSEventType::KeyLeft||
-           (swipe_inside&&e.type==PocketOSEventType::SwipeRight)){STORE_READER.cancel();appstore_page(c,-1);return true;}
+           (swipe_inside&&e.type==PocketOSEventType::SwipeRight)){state.reader.cancel();appstore_page(c,state,-1);return true;}
         if(hit(l.next())||e.type==PocketOSEventType::KeyNextPage||e.type==PocketOSEventType::KeyRight||
-           (swipe_inside&&e.type==PocketOSEventType::SwipeLeft)){STORE_READER.cancel();appstore_page(c,+1);return true;}
-        return STORE_READER.event(c,e);
+           (swipe_inside&&e.type==PocketOSEventType::SwipeLeft)){state.reader.cancel();appstore_page(c,state,+1);return true;}
+        return state.reader.event(c,e);
     }
     if(hit(l.fetch())){
 #if POCKET_OS_WEB_NETWORK
-        if(!APPSTORE_PENDING){APPSTORE_PENDING=true;snprintf(APPSTORE_STATUS,sizeof(APPSTORE_STATUS),"Fetching...");appstore_poll(c);}
+        if(!state.pending){state.pending=true;snprintf(state.status,sizeof(state.status),"Fetching...");appstore_poll(c,state);}
 #else
         char url[160];char package[POCKETOS_POS_MAX_BYTES+2]={};
         snprintf(url,sizeof(url),"%s/hello.pos",POCKETOS_APP_SERVER_URL);
         const int status=c.http_get(url,package,sizeof(package));
         package[sizeof(package)-1]=0;
         const size_t size=strlen(package);
-        if(status>=200&&status<300&&size>0&&size<=POCKETOS_POS_MAX_BYTES&&c.write_file("apps/hello.pos",package,size))snprintf(APPSTORE_STATUS,sizeof(APPSTORE_STATUS),"Installed hello.pos");
-        else snprintf(APPSTORE_STATUS,sizeof(APPSTORE_STATUS),"Install failed (%d)",status);
+        if(status>=200&&status<300&&size>0&&size<=POCKETOS_POS_MAX_BYTES&&c.write_file("apps/hello.pos",package,size))snprintf(state.status,sizeof(state.status),"Installed hello.pos");
+        else snprintf(state.status,sizeof(state.status),"Install failed (%d)",status);
         c.invalidate();
 #endif
         return true;
@@ -311,8 +323,8 @@ static bool appstore_event(PocketOSAppContext& c,const PocketOSEvent& e){
         char package[POCKETOS_POS_MAX_BYTES+1];size_t size=0;
         const bool read=c.read_file("apps/hello.pos",package,sizeof(package)-1,size);
         if(read&&size<=POCKETOS_POS_MAX_BYTES){package[size]=0;}else{size=0;}
-        if(size&&c.run_package(package,size))snprintf(APPSTORE_STATUS,sizeof(APPSTORE_STATUS),"Ran hello.pos");
-        else snprintf(APPSTORE_STATUS,sizeof(APPSTORE_STATUS),"No installed app");
+        if(size&&c.run_package(package,size))snprintf(state.status,sizeof(state.status),"Ran hello.pos");
+        else snprintf(state.status,sizeof(state.status),"No installed app");
         c.invalidate();return true;
     }
     return false;
