@@ -6,10 +6,12 @@ FLAGS := -std=c++17 -O1 -DPOCKET_OS_APP_ALARM=1 -Wall -Wextra -Werror -pedantic 
 OBJECTS := $(patsubst ./%,%,$(SOURCES))
 OBJECTS := $(addprefix $(OUT)/,$(OBJECTS:.cpp=.o))
 STANDALONE_TESTS := time_display clock_outlines pocketgui_components pocketgui_riddim_workspace wasm_heap
+DISABLED_MEMORY_SOURCES := src/core/pocket_os.cpp src/core/context.cpp tests/foundation/extended_memory_disabled.cpp
+DISABLED_MEMORY_OBJECTS := $(addprefix $(OUT)/disabled_memory/,$(DISABLED_MEMORY_SOURCES:.cpp=.o))
 STANDALONE_OBJECTS := $(addprefix $(OUT)/tests/,$(addsuffix .o,$(STANDALONE_TESTS)))
 
 .PHONY: all
-all: $(OUT)/unit $(addprefix $(OUT)/,$(STANDALONE_TESTS))
+all: $(OUT)/unit $(addprefix $(OUT)/,$(STANDALONE_TESTS)) $(OUT)/extended_memory_disabled
 
 $(OUT)/unit: $(OBJECTS) $(OUT)/configuration
 	$(CXX) $(OBJECTS) -o $@
@@ -38,4 +40,13 @@ $(OUT)/tests/wasm_heap_allocator.o: src/platform/atum/interactive/allocator.cpp 
 $(OUT)/wasm_heap: $(OUT)/tests/wasm_heap.o $(OUT)/tests/wasm_heap_allocator.o
 	$(CXX) $^ -o $@
 
--include $(OBJECTS:.o=.d) $(STANDALONE_OBJECTS:.o=.d) $(OUT)/tests/wasm_heap_allocator.d
+# The heap-disabled variant must compile the real context/Core with matching
+# flags; never link enabled-profile objects into this separate binary.
+$(OUT)/disabled_memory/%.o: %.cpp $(OUT)/configuration
+	@mkdir -p $(@D)
+	$(CXX) $(FLAGS) -DPOCKETOS_EXTENDED_APP_MEMORY=0 -ffunction-sections -fdata-sections -MMD -MP -c $< -o $@
+
+$(OUT)/extended_memory_disabled: $(DISABLED_MEMORY_OBJECTS)
+	$(CXX) $^ -Wl,--gc-sections -o $@
+
+-include $(DISABLED_MEMORY_OBJECTS:.o=.d) $(OBJECTS:.o=.d) $(STANDALONE_OBJECTS:.o=.d) $(OUT)/tests/wasm_heap_allocator.d
