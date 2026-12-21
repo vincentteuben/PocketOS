@@ -71,7 +71,14 @@ int PocketOSAppContext::http_request(const char*method,const char*url,const char
 bool PocketOSAppContext::write_file(const char*p,const void*data,size_t size){return os_->app_storage_write(app_id_,p,data,size);}
 bool PocketOSAppContext::publish(const char*target,const char*topic,const char*payload){return os_->app_ipc_publish(app_id_,target,topic,payload);}bool PocketOSAppContext::read_message(uint32_t after,PocketOSIPCMessage&message){return os_->app_ipc_read(app_id_,after,message);}
 pocketos_peripheral::Result PocketOSAppContext::peripheral(const pocketos_peripheral::Request& r){return os_->app_peripheral(app_id_,r);}
-void*PocketOSAppContext::private_memory(size_t requested){return os_->app_private_memory(app_id_,requested);}
+void*PocketOSAppContext::private_memory(size_t requested){return os_?os_->app_private_memory(app_id_,requested):nullptr;}
+
+void* PocketOSAppContext::extended_private_memory(size_t bytes) {
+    return extended_private_memory_impl(bytes,nullptr,nullptr,nullptr);
+}
+void* PocketOSAppContext::extended_private_memory_impl(size_t bytes,const void* type,void (*construct)(void*),void (*destroy)(void*)) {
+    return os_?os_->app_extended_private_memory(app_id_,bytes,type,construct,destroy):nullptr;
+}
 
 bool PocketOSAppContext::copy_rgb565_frame(uint16_t w,uint16_t h,uint16_t* out,size_t pixels) const {
     const auto& g=os_->state_->graphics;

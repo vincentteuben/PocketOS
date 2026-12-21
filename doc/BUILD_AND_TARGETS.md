@@ -18,7 +18,8 @@ its internal IDF profiles are CI qualification configurations.
 ## Fast developer feedback (current)
 
 `sh build.sh fast` builds and executes the Foundation synthetic-platform suite,
-Time display, clock outlines, PocketGUI components and RIDDIM workspace tests,
+Time display, clock outlines, PocketGUI components, RIDDIM workspace and
+the actual WASM bounded allocator host tests,
 with Alarm enabled in the host test profile. No SDL, network download or
 external device is required.
 It uses the canonical source manifest and dependency files for incremental builds.

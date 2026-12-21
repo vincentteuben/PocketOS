@@ -228,3 +228,10 @@ Rows without direct evidence remain UNMAPPED. Selected mapped cases link exact r
 - No runtime change or new test execution in this commit.
 
 Additional callable introduced in this sprint: `PocketOSAppContext::read_file_checked` / `PocketOSPlatform::storage_read_checked`. Evidence: TODO_CheckedStorageAndBackgroundReminder, TODO_AmbiguousReadFailureNeverOverwrites and [legacy adapter](../../tests/foundation/legacy_adapter.cpp). ABI service set rejection: Registry_RejectionsAreObservableAndDoNotTruncate.
+
+Native optional storage additions (no external application table change):
+`PocketOSAppContext::extended_private_memory`, `extended_private_memory_limit`
+and `private_object<T>`. MAPPED: ExtendedPrivateMemory_BoundsAndIsolation,
+ExtendedPrivateMemory_TypedLifecycleAndTypeMismatch,
+ExtendedPrivateMemory_AllocationFailureAndNoEagerAllocation,
+PerformanceApp_ReportsAndResetsPerInstance. See [subsystems](SUBSYSTEMS.md).

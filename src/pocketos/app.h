@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <new>
 
 #include "pocketos/resource.h"
 #include "pocketos/peripheral.h"
@@ -316,6 +317,26 @@ public:
         return POCKETOS_PRIVATE_MEMORY_BYTES;
     }
 
+    // Optional native app state, separate from the legacy 256 bytes. One
+    // exact-size allocation per app per OS instance, stable until OS teardown.
+    // Zero-filled raw storage or one value-initialized typed object, not both.
+    // nullptr on an unavailable target, failed allocation or mismatched request.
+    void* extended_private_memory(size_t bytes);
+    static constexpr size_t extended_private_memory_limit() {
+        return POCKETOS_EXTENDED_APP_MEMORY ? POCKETOS_EXTENDED_APP_MEMORY_LIMIT : 0;
+    }
+    template<class T> T* private_object() {
+        static_assert(alignof(T)<=alignof(max_align_t), "over-aligned app state unsupported");
+        static_assert(sizeof(T)<=POCKETOS_EXTENDED_APP_MEMORY_LIMIT, "app state exceeds target limit");
+        // Constructors and destructors must not throw or re-enter PocketOS.
+        // Mutable per-type marker has a distinct address even if the linker
+        // folds identical constructor/destructor code.
+        static char type_identity;
+        return static_cast<T*>(extended_private_memory_impl(sizeof(T),&type_identity,
+            [](void* p) { new(p) T{}; },
+            [](void* p) { static_cast<T*>(p)->~T(); }));
+    }
+
     // Shared kernel CONSOLE state. The hosted auxiliary window and CONSOLE app use
     // this same bounded history; applications do not parse commands locally.
     bool console_execute(const char* line);
@@ -328,6 +349,7 @@ public:
     void console_clear();
 
 private:
+    void* extended_private_memory_impl(size_t bytes,const void* type,void (*construct)(void*),void (*destroy)(void*));
     PocketOS* os_ = nullptr;
     const char* app_id_ = nullptr;
 };
