@@ -1,4 +1,5 @@
-#include "apps/app_support.h"
+#include "apps/app_state.h"
+#include "apps/video/history.h"
 #include "apps/video/runtime.h"
 
 // ----------------------------------------------------------------------------
@@ -9,11 +10,7 @@ namespace {
 using namespace pocketos_app;
 
 constexpr uint16_t VIDEO_ACCENT = 0x07E0;
-constexpr int VIDEO_HISTORY_SIZE = 48;
 constexpr float VIDEO_GRAPH_MAX_MS = 40.0f;
-static float VIDEO_FRAME_HISTORY[VIDEO_HISTORY_SIZE] = {};
-static int VIDEO_HISTORY_HEAD = 0;
-static uint32_t VIDEO_HISTORY_MS = 0;
 
 static float video_theme_value(PocketOSAppContext& c) {
     return c.service_bool("THEME", "dark") ? 1.0f : 0.0f;
@@ -45,10 +42,9 @@ static PocketOSQuickAction VIDEO_Q[] = {
      video_brightness_set, 5.0f, 100.0f, 5.0f, "%"}
 };
 
-static void video_init(PocketOSAppContext&) {
-    memset(VIDEO_FRAME_HISTORY, 0, sizeof(VIDEO_FRAME_HISTORY));
-    VIDEO_HISTORY_HEAD = 0;
-    VIDEO_HISTORY_MS = 0;
+static void video_init(PocketOSAppContext& c) {
+    ScopedAppState<VideoHistory> history(c);
+    history.value = {};
 }
 
 static void video_update(PocketOSAppContext& c) {
@@ -69,16 +65,12 @@ static void video_update(PocketOSAppContext& c) {
 
     const float fps = c.service_float("VIDEO", "fps");
     const float frame_ms = c.service_float("VIDEO", "frame_ms");
-    if (VIDEO_HISTORY_MS == 0 || c.millis() - VIDEO_HISTORY_MS >= 250) {
-        VIDEO_HISTORY_MS = c.millis();
-        VIDEO_FRAME_HISTORY[VIDEO_HISTORY_HEAD] = frame_ms;
-        VIDEO_HISTORY_HEAD = (VIDEO_HISTORY_HEAD + 1) % VIDEO_HISTORY_SIZE;
-    }
+    ScopedAppState<VideoHistory> history(c);
+    history.value.sample(c.millis(),frame_ms);
 
-    float graph[VIDEO_HISTORY_SIZE];
-    for (int i = 0; i < VIDEO_HISTORY_SIZE; ++i) {
-        const float sample = VIDEO_FRAME_HISTORY[
-            (VIDEO_HISTORY_HEAD + i) % VIDEO_HISTORY_SIZE];
+    float graph[VideoHistory::size];
+    for (int i = 0; i < VideoHistory::size; ++i) {
+        const float sample = history.value.at(i);
         graph[i] = fmaxf(0.0f, fminf(1.0f, sample / VIDEO_GRAPH_MAX_MS));
     }
 
@@ -110,7 +102,7 @@ static void video_update(PocketOSAppContext& c) {
                        pocketos::PocketGUIAlign::NorthEast);
     captions.render(c);
     c.gui_line_graph(18, 194, c.width() - 36, c.height() - 214,
-                    graph, VIDEO_HISTORY_SIZE, VIDEO_ACCENT);
+                    graph, VideoHistory::size, VIDEO_ACCENT);
 }
 
 } // namespace

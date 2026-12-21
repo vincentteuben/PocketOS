@@ -6,3 +6,13 @@
 
 # Generated output for host and target builds.
 build/
+
+# Native Tab5 ESP-IDF generated state
+/sdkconfig.tab5*
+/dependencies.lock
+/managed_components/
+/src/platform/tab5_native/sdkconfig
+/src/platform/tab5_native/sdkconfig.old
+/src/platform/tab5_native/dependencies.lock
+/src/platform/tab5_native/managed_components/
+/src/platform/tab5_native/build-rc4-*/

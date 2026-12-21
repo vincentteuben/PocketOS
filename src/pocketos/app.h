@@ -5,6 +5,7 @@
 #include <new>
 
 #include "pocketos/resource.h"
+#include "pocketos/peripheral.h"
 #include "pocketos/storage_result.h"
 #include "pocketos/resource_ids.h"
 #include "pocketos/settings.h"
@@ -192,7 +193,8 @@ enum PocketOSPermission : uint16_t {
     PocketOSPermissionNetwork = 1u << 0,
     PocketOSPermissionStorageRead = 1u << 1,
     PocketOSPermissionStorageWrite = 1u << 2,
-    PocketOSPermissionSharedMemory = 1u << 3
+    PocketOSPermissionSharedMemory = 1u << 3,
+    PocketOSPermissionPeripherals = 1u << 4
 };
 struct PocketOSIPCMessage {
     uint32_t sequence = 0;
@@ -262,6 +264,9 @@ public:
                         int icon_size=32);
     void draw_image(const PocketOSImage& image,int x,int y,int scale=1,uint16_t mono_color=0xFFFF);
     void draw_image_scaled(const PocketOSImage& image,int x,int y,int width,int height,uint16_t mono_color=0xFFFF);
+    // Snapshot the complete logical RGB565 layer into caller-owned storage.
+    // Exact dimensions and sufficient capacity are required; no pointer escapes.
+    bool copy_rgb565_frame(uint16_t w, uint16_t h, uint16_t* out, size_t pixels) const;
     // Synchronous full-frame renderer; exact dimensions only. The callback must
     // write all native RGB565 words and must never retain the borrowed pointer.
     bool draw_rgb565_frame(uint16_t w, uint16_t h,
@@ -301,6 +306,7 @@ public:
     const Resource* retrieve_resource(uint32_t id) const;
     // Low-level bridge for pocketos/app_file.h; use the typed helper there.
     uint8_t open_file_handle(const char* path,uint8_t mode,void*& handle);
+    pocketos_peripheral::Result peripheral(const pocketos_peripheral::Request& request);
     bool read_file(const char* path,void* output,size_t capacity,size_t& size);
     PocketOSStorageReadResult read_file_checked(const char* path,void* output,size_t capacity,size_t& size);
     bool write_file(const char* path,const void* data,size_t size);

@@ -75,19 +75,26 @@ public:
         size_t length=0;while(length<sizeof(RegistryEntry::path)&&path[length])++length;
         if(length==sizeof(RegistryEntry::path))return reject();
         const uint32_t h=registry_hash(path);
-        // Entries are append-only and therefore dense. Restrict searches to
-        // count_ instead of walking the unused tail of larger registries.
-        for(size_t i=0;i<count_;++i){
-            RegistryEntry&e=entries_[i];
-            if(e.hash==h&&str_eq(e.path,path)){if(value_equal(e.value,value))return true;e.value=value;e.changed_ms=now;return true;}
+        size_t slot=0;
+        const size_t found=find_entry(path,h,slot);
+        if(found!=N){
+            RegistryEntry&e=entries_[found];
+            if(value_equal(e.value,value))return true;
+            e.value=value;e.changed_ms=now;return true;
         }
         if(count_>=N)return reject();
-        RegistryEntry&e=entries_[count_++];e.hash=h;str_copy(e.path,sizeof(e.path),path);e.value=value;e.changed_ms=now;return true;
+        RegistryEntry&e=entries_[count_];e.hash=h;str_copy(e.path,sizeof(e.path),path);e.value=value;e.changed_ms=now;
+#if defined(POCKETOS_REGISTRY_HASH_INDEX) && POCKETOS_REGISTRY_HASH_INDEX
+        index_[slot]=static_cast<uint16_t>(count_+1);
+#endif
+        ++count_;return true;
     }
     bool get(const char*path,PocketOSValue&out)const{
         if(!path)return false;
-        const uint32_t h=registry_hash(path);
-        for(size_t i=0;i<count_;++i){const RegistryEntry&e=entries_[i];if(e.hash==h&&str_eq(e.path,path)){out=e.value;return true;}}return false;
+        size_t slot=0;
+        const size_t found=find_entry(path,registry_hash(path),slot);
+        if(found==N)return false;
+        out=entries_[found].value;return true;
     }
     bool get_bool(const char*p,bool fb=false)const{PocketOSValue v;if(!get(p,v))return fb;if(v.type==PocketOSValueType::Bool)return v.b;if(v.type==PocketOSValueType::Int)return v.i!=0;return fb;}
     int get_int(const char*p,int fb=0)const{PocketOSValue v;if(!get(p,v))return fb;if(v.type==PocketOSValueType::Int)return (int)v.i;if(v.type==PocketOSValueType::Bool)return v.b?1:0;if(v.type==PocketOSValueType::Float)return (int)v.f;return fb;}
@@ -98,6 +105,34 @@ public:
     const RegistryEntry*nth(size_t n)const{return n<count_?&entries_[n]:nullptr;}
 private:
     bool reject(){if(rejected_<INT32_MAX)++rejected_;return false;}
+    // Dense entries retain insertion order and are the canonical values.
+    // The optional append-only index holds entry number + 1 (0 = empty).
+#if defined(POCKETOS_REGISTRY_HASH_INDEX) && POCKETOS_REGISTRY_HASH_INDEX
+    static_assert(N>0&&N<65535,"Registry index requires 16-bit entry IDs");
+    static constexpr size_t index_capacity(size_t n,size_t v=1){return v>=n*2?v:index_capacity(n,v*2);}
+    static constexpr size_t IndexCapacity=index_capacity(N);
+    uint16_t index_[IndexCapacity]={};
+#endif
+    size_t find_entry(const char*path,uint32_t h,size_t&slot)const{
+#if defined(POCKETOS_REGISTRY_HASH_INDEX) && POCKETOS_REGISTRY_HASH_INDEX
+        slot=h&(IndexCapacity-1);
+        // Load factor <= 0.5; an empty slot always exists. Compare the
+        // full hash AND path so even identical 32-bit hashes stay distinct.
+        while(index_[slot]){
+            const size_t i=index_[slot]-1;
+            const RegistryEntry&e=entries_[i];
+            if(e.hash==h&&str_eq(e.path,path))return i;
+            slot=(slot+1)&(IndexCapacity-1);
+        }
+#else
+        (void)slot;
+        for(size_t i=0;i<count_;++i){
+            const RegistryEntry&e=entries_[i];
+            if(e.hash==h&&str_eq(e.path,path))return i;
+        }
+#endif
+        return N;
+    }
     RegistryEntry entries_[N]={};size_t count_=0;uint32_t rejected_=0;
 };
 
@@ -201,6 +236,7 @@ struct PocketOSAbiAppHandle {
 
 struct PocketOS::State {
     PocketOSPlatformState hw={};
+    pocketos_peripheral::Provider peripherals{};
     pocketos::FixedRegistry<POCKETOS_CORE_REGISTRY_CAPACITY> core_registry;
     pocketos::FixedRegistry<POCKETOS_DRIVER_REGISTRY_CAPACITY> driver_registry;
     pocketos::FixedRegistry<POCKETOS_SERVICE_REGISTRY_CAPACITY> service_registry;
@@ -218,6 +254,9 @@ struct PocketOS::State {
     pocketos::Silk silk{POCKETOS_TITLE_BAR_ON!=0, POCKETOS_SILK_ENABLED!=0};
 
     bool dirty=true;uint32_t last_frame_ms=0,frame_count=0,fps_epoch_ms=0;float fps=0;uint32_t draw_us=0,loop_us=0,last_bridge_ms=0;
+#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
+    uint32_t last_profile_ms=0;
+#endif
     PocketOSCoreMode core_mode=PocketOSCoreMode::SleepyCore;bool one_tick_complete=false;
     bool video_frame_seen=false;uint32_t video_last_present_us=0;float video_frame_ms=0;
 #ifdef POCKETOS_RAITH_LINUX

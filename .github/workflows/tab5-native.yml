@@ -1,0 +1,69 @@
+name: PocketOS Tab5 native IDF
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tab5-native:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.2
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [default, minimal, camera-ppa, camera-ppa-offline, usb-ble, rs485-ppa, usb-ppa]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native ESP32-P4 firmware compile
+        shell: bash
+        run: |
+          source /opt/esp/idf/export.sh
+          sh src/platform/tab5_native/profile-build.sh "${{ matrix.profile }}"
+      - name: Retain firmware and resolved build evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: tab5-${{ matrix.profile }}
+          path: |
+            src/platform/tab5_native/build-rc4-${{ matrix.profile }}/pocketos_tab5_native.bin
+            src/platform/tab5_native/build-rc4-${{ matrix.profile }}/pocketos_tab5_native.elf
+            src/platform/tab5_native/build-rc4-${{ matrix.profile }}/sdkconfig
+            src/platform/tab5_native/build-rc4-${{ matrix.profile }}/flasher_args.json
+            src/platform/tab5_native/build-rc4-${{ matrix.profile }}/flash_args
+            src/platform/tab5_native/build-rc4-${{ matrix.profile }}/bootloader/bootloader.bin
+            src/platform/tab5_native/build-rc4-${{ matrix.profile }}/partition_table/partition-table.bin
+            src/platform/tab5_native/dependencies.lock
+          if-no-files-found: error
+
+  tab5-platformio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Native host and lifecycle tests
+        run: sh src/platform/tab5_native/host-test.sh
+      - name: Build native Tab5 using the same isolated pinned Core as developers
+        run: sh build.sh tab5 pio-build
+      - name: Verify native profile and factory partition
+        run: |
+          python3 src/platform/tab5_native/check-profile.py camera-ppa-offline sdkconfig.tab5
+          test -s .pio/tab5-core-6.1.18/workspace/build/tab5/firmware.bin
+          test -s .pio/tab5-core-6.1.18/workspace/build/tab5/firmware.elf
+          test -s .pio/tab5-core-6.1.18/workspace/build/tab5/bootloader.bin
+          test -s .pio/tab5-core-6.1.18/workspace/build/tab5/partitions.bin
+      - name: Retain PlatformIO firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: tab5-platformio
+          include-hidden-files: true
+          path: |
+            .pio/tab5-core-6.1.18/workspace/build/tab5/firmware.bin
+            .pio/tab5-core-6.1.18/workspace/build/tab5/firmware.elf
+            .pio/tab5-core-6.1.18/workspace/build/tab5/bootloader.bin
+            .pio/tab5-core-6.1.18/workspace/build/tab5/partitions.bin
+            sdkconfig.tab5
+            dependencies.lock
+          if-no-files-found: error

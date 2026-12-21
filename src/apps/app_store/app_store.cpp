@@ -20,7 +20,7 @@ enum class StorePage : uint8_t { Catalog, Details, Chronicles, PackageDiagnostic
 struct StoreState {
     StorePage page=StorePage::Catalog;
     size_t app=0, chapter=0;
-    pocketos::PocketGUITextView reader;
+    pocketos::PocketGUITextView reader{};
     char details[3072]={};
     char status[64]="Ready";
 #if POCKET_OS_WEB_NETWORK

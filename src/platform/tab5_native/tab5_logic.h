@@ -1,0 +1,115 @@
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include <atomic>
+
+namespace tab5 {
+constexpr int PW=720, PH=1280;
+constexpr size_t Pixels=size_t(PW)*PH;
+struct Point { int x,y; };
+struct Rect { int x,y,w,h; };
+inline bool rotation_ok(int r){return r==0||r==90||r==180||r==270;}
+// ST7123 on the Tab5: logical landscape RIGHT/LEFT are opposite the
+// portrait-native panel's rotation convention. Keep portrait and 180 exact.
+constexpr int panel_rotation(int r){return r==90?270:r==270?90:r;}
+inline int width(int r){return r==90||r==270?PH:PW;}
+inline int height(int r){return r==90||r==270?PW:PH;}
+inline Point physical(int r,Point p){switch(r){case 90:return {PW-1-p.y,p.x};case 180:return {PW-1-p.x,PH-1-p.y};case 270:return {p.y,PH-1-p.x};default:return p;}}
+inline Point logical(int r,Point p){switch(r){case 90:return {p.y,PW-1-p.x};case 180:return {PW-1-p.x,PH-1-p.y};case 270:return {PH-1-p.y,p.x};default:return p;}}
+inline bool logical_valid(int r,Rect a){return rotation_ok(r)&&a.x>=0&&a.y>=0&&a.w>0&&a.h>0&&a.x<width(r)&&a.y<height(r)&&a.w<=width(r)-a.x&&a.h<=height(r)-a.y;}
+inline bool touch(int r,Point raw,Point& result){if(!rotation_ok(r)||raw.x<0||raw.y<0||raw.x>=PW||raw.y>=PH)return false;result=logical(r,raw);return true;}
+inline Rect physical_rect(int r,Rect a){switch(r){case 90:return {PW-a.y-a.h,a.x,a.h,a.w};case 180:return {PW-a.x-a.w,PH-a.y-a.h,a.w,a.h};case 270:return {a.y,PH-a.x-a.w,a.h,a.w};default:return a;}}
+// dst is the complete portrait staging frame, src points at the logical damage origin.
+// A false return never changes the destination. Strides and lengths are pixels.
+inline bool copy_damage(uint16_t* dst,size_t dn,int r,Rect a,const uint16_t* src,size_t sn,int stride,Rect& out){
+    if(!dst||!src||dn<Pixels||!logical_valid(r,a)||stride<a.w||stride>width(r))return false;
+    if(sn<size_t(a.h-1)*size_t(stride)+size_t(a.w))return false;
+    for(int y=0;y<a.h;++y){
+        if(r==0){memcpy(dst+size_t(a.y+y)*PW+a.x,src+size_t(y)*stride,size_t(a.w)*2);continue;}
+        for(int x=0;x<a.w;++x){const Point p=physical(r,{a.x+x,a.y+y});dst[size_t(p.y)*PW+p.x]=src[size_t(y)*stride+x];}
+    }
+    out=physical_rect(r,a);return true;
+}
+// Board-neutral optional accelerator. Full frame only; successful completion
+// is synchronous and bit-exact RGB565. A false result may have partially
+// modified dst; software MUST overwrite the complete frame before scanout.
+struct FrameAccelerator {
+    void* user=nullptr;
+    bool (*rotate)(void*,uint16_t* dst,const uint16_t* src,int rotation)=nullptr;
+    uint8_t verified=0;
+    bool disabled=false;
+};
+enum class PresentPath { Rejected, Software, Accelerated };
+inline PresentPath present(FrameAccelerator& accelerator,uint16_t* dst,size_t dn,int r,Rect a,
+                           const uint16_t* src,size_t sn,int stride,Rect& out){
+    if(!dst||!src||dn<Pixels||!logical_valid(r,a)||stride<a.w||stride>width(r)||
+       sn<size_t(a.h-1)*size_t(stride)+size_t(a.w))return PresentPath::Rejected;
+    if(r!=0&&a.x==0&&a.y==0&&a.w==width(r)&&a.h==height(r)&&stride==a.w&&
+       accelerator.rotate&&!accelerator.disabled){
+        const unsigned bit=1u<<unsigned(r/90);
+        if(accelerator.rotate(accelerator.user,dst,src,r)){
+            bool same=true;
+            if(!(accelerator.verified&bit)){
+                for(int y=0;y<a.h&&same;++y)for(int x=0;x<a.w;++x){
+                    const Point p=physical(r,{x,y});
+                    if(dst[size_t(p.y)*PW+p.x]!=src[size_t(y)*stride+x]){same=false;break;}
+                }
+            }
+            if(same){accelerator.verified|=uint8_t(bit);out={0,0,PW,PH};return PresentPath::Accelerated;}
+        }
+        accelerator.disabled=true;
+    }
+    return copy_damage(dst,dn,r,a,src,sn,stride,out)?PresentPath::Software:PresentPath::Rejected;
+}
+// Native portrait: the entire logical row is already in panel order. Submit
+// the complete band directly from the registered frame, even for narrow damage.
+// Rotated modes continue to use persistent physical staging.
+inline const uint16_t* portrait_band(const uint16_t* frame,size_t count,int r,Rect damage,Rect& out){
+    if(!frame||count<Pixels||r!=0||!logical_valid(r,damage))return nullptr;
+    out={0,damage.y,PW,damage.h};
+    return frame+size_t(damage.y)*PW;
+}
+// RTC RX8130CE: seconds, minutes, hours BCD; VLF marks invalid clock.
+struct Clock { int h,m,s; };
+inline bool bcd(uint8_t raw,int max,int& out){if((raw&15)>9||(raw>>4)>9)return false;const int n=(raw>>4)*10+(raw&15);if(n>max)return false;out=n;return true;}
+inline bool clock_decode(const uint8_t* v,uint8_t flag,Clock& out){Clock c{};if(!v||(flag&2)||(v[0]&0x80)||(v[1]&0x80)||(v[2]&0xc0)||!bcd(v[0],59,c.s)||!bcd(v[1],59,c.m)||!bcd(v[2],23,c.h))return false;out=c;return true;}
+// INA226 raw bus voltage LSB 1.25mV; shunt LSB 2.5uV (board 5mOhm, if verified).
+inline int bus_mv(uint16_t raw){return (int(raw)*5+2)/4;}
+inline int shunt_uv(uint16_t raw){const int v=int16_t(raw);return v*5/2;}
+inline uint32_t capacity_mib(uint64_t blocks,uint32_t sector){if(!sector||blocks>UINT64_MAX/sector)return 0;uint64_t n=blocks*sector/1048576u;return n>UINT32_MAX?UINT32_MAX:uint32_t(n);}
+// Card I/O is confined to a dedicated directory, no absolute paths or traversal.
+inline bool storage_path(const char* root,const char* path,char* out,size_t cap){
+    if(!root||!path||!out||!cap)return false;
+    // The existing ABI uses absolute-looking virtual paths. Strip exactly one slash.
+    if(*path=='/')++path;
+    if(!*path)return false;
+    const char* segment=path;
+    for(const char* p=path;;++p){const unsigned char ch=*p;
+        if(ch=='/'||ch==0){size_t n=size_t(p-segment);if(!n||p[-1]=='.'||p[-1]==' ')return false;if(!ch)break;segment=p+1;}
+        else if(ch<32||ch==127||ch=='\\'||ch==':'||ch=='*'||ch=='?'||ch=='"'||ch=='<'||ch=='>'||ch=='|')return false;
+    }
+    const int n=snprintf(out,cap,"%s/%s",root,path);return n>=0&&size_t(n)<cap;
+}
+inline float peak(const int16_t* s,size_t count){int32_t p=0;for(size_t i=0;s&&i<count;++i){int32_t a=s[i];if(a<0)a=-a;if(a>p)p=a;}return float(p)/32768.0f;}
+struct Tone {uint32_t phase=0, step=0, remaining=0;};
+constexpr int AudioRate=16000;
+inline bool tone_begin(Tone& t,int hz,int ms){if(hz<20||hz>AudioRate/2||ms<=0||ms>5000)return false;t={0,uint32_t((uint64_t(hz)<<32)/AudioRate),uint32_t(ms)*AudioRate/1000};return true;}
+// A low-amplitude triangle wave, stereo interleaved, bounded for codec task.
+inline size_t tone_pcm(Tone& t,int16_t* dst,size_t frames){if(!dst)return 0;if(frames>t.remaining)frames=t.remaining;for(size_t i=0;i<frames;++i){int32_t x=int32_t(t.phase>>20);int16_t v=int16_t(x<2048?2*x-2048:6144-2*x);dst[i*2]=v;dst[i*2+1]=v;t.phase+=t.step;}t.remaining-=uint32_t(frames);return frames;}
+// Clock/power data are only reported when a real read succeeded.
+struct Readiness {bool video=false,touch=false,imu=false,rtc=false,power=false,sd=false,speaker=false,mic=false,wifi=false,camera=false,usb=false,rs485=false;};
+// A runtime transport fault is sticky until the owner reboots. Driver event
+// tasks can signal it, but late Wi-Fi/BLE callbacks cannot re-enable the link.
+class RadioGate {
+    std::atomic<bool> failed_{false};
+public:
+    void fail(){failed_.store(true);}
+    bool failed()const{return failed_.load();}
+    bool ready(bool initialized)const{return initialized&&!failed();}
+};
+enum class SharedPort:uint8_t { Idle, UsbHost, Rs485 };
+inline bool claim(SharedPort& state,SharedPort wanted){if(wanted==SharedPort::Idle||state!=SharedPort::Idle)return false;state=wanted;return true;}
+}

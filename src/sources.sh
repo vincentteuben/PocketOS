@@ -33,6 +33,6 @@ $ROOT/src/apps/console/console.cpp $ROOT/src/apps/fountain/fountain.cpp $ROOT/sr
 $ROOT/src/apps/event_tx/event_tx.cpp $ROOT/src/apps/event_rx/event_rx.cpp \
 $ROOT/src/apps/launcher/launcher.cpp $ROOT/src/apps/riddim/riddim.cpp $ROOT/src/apps/alarm/alarm.cpp $ROOT/src/apps/hello_world/hello_world.cpp \
 $ROOT/src/apps/domotica/domotica.cpp $ROOT/src/apps/app_store/app_store.cpp $ROOT/src/apps/flappy/flappy.cpp $ROOT/src/apps/groveguard/groveguard.cpp \
-$ROOT/src/apps/pocket_cube/pocket_cube.cpp $ROOT/src/apps/spectacle/spectacle.cpp"
+$ROOT/src/apps/hardware/hardware.cpp $ROOT/src/apps/pocket_cube/pocket_cube.cpp $ROOT/src/apps/spectacle/spectacle.cpp"
 POCKETOS_ALL_SOURCES="$POCKETOS_CORE_SOURCES $POCKETOS_RESOURCE_SOURCES \
 $POCKETOS_DRIVER_SOURCES $POCKETOS_SERVICE_SOURCES $POCKETOS_RUNTIME_SOURCES"
