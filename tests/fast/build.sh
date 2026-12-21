@@ -45,3 +45,4 @@ build/fast/clock_outlines
 build/fast/pocketgui_components
 build/fast/pocketgui_riddim_workspace
 build/fast/wasm_heap
+build/fast/extended_memory_disabled

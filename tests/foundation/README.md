@@ -10,7 +10,8 @@ must not be interpreted as measured hardware speed.
 
 Run: sh tests/foundation/build.sh or sh tests/foundation/build.sh sanitize.
 Fast local feedback: sh build.sh fast (Foundation, Time display, clock outlines,
-PocketGUI components, RIDDIM workspace and WASM bounded allocator, with Alarm enabled).
+PocketGUI components, RIDDIM workspace, WASM bounded allocator and the separate
+heap-disabled Core/context regression, with Alarm enabled).
 See [the graphical unit-test standard](../../doc/GRAPHICS_TESTS.md).
 CI executes both. The deterministic per-instance platform fixture uses the
 current CONSOLE API. Historical app order/count, Silk boot appearance and
