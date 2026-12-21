@@ -10,6 +10,7 @@
 class PocketOS {
 public:
     explicit PocketOS(PocketOSPlatform platform);
+    PocketOS(PocketOSPlatform platform, pocketos_peripheral::Provider peripherals);
     ~PocketOS();
     PocketOS(const PocketOS&) = delete;
     PocketOS& operator=(const PocketOS&) = delete;
@@ -76,6 +77,7 @@ public:
 #else
 private:
 #endif
+    pocketos_peripheral::Result app_peripheral(const char* app_id,const pocketos_peripheral::Request& request);
     int app_http_request(const char* app_id,const char* method,const char* url,
                          const char* body,char* output,size_t capacity);
     uint8_t app_storage_open(const char* app_id,const char* path,uint8_t mode,void*& handle);

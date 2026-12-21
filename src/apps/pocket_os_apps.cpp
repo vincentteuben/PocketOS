@@ -15,6 +15,7 @@
 #include "apps/fullscreen/runtime.h"
 #include "apps/groveguard/runtime.h"
 #include "apps/gyroaccel/runtime.h"
+#include "apps/hardware/runtime.h"
 #include "apps/hello_world/runtime.h"
 #include "apps/input/runtime.h"
 #include "apps/launcher/runtime.h"
@@ -55,6 +56,7 @@ namespace {
     else if (app_id_is(app.id, "POCKETCUBE")) display_name = "PocketCube";
     else if (app_id_is(app.id, "GROVEGUARD")) display_name = "Groveguard";
     else if (app_id_is(app.id, "SYSTEM")) display_name = "System";
+    else if (app_id_is(app.id, "HARDWARE")) display_name = "Hardware";
     else if (app_id_is(app.id, "CONSOLE")) display_name = "Console";
     else if (app_id_is(app.id, "SPECTACLE")) display_name = "Spectacle";
 
@@ -85,6 +87,9 @@ PocketOSApp* pocket_os_default_apps(size_t& count) {
     static PocketOSApp APPS[] = {
 #if POCKET_OS_APP_LAUNCHER
         pocket_os_launcher_app(),
+#endif
+#if POCKET_OS_APP_HARDWARE
+        pocket_os_hardware_app(),
 #endif
 #if POCKET_OS_APP_SPECTACLE
         pocket_os_spectacle_app(),

@@ -713,7 +713,7 @@ void Graphics::text_at_height(int x,int y,PocketOSTextSize size,int h,uint16_t c
         uint8_t character=0;
         uint8_t alpha[cache_edge*cache_edge]={};
     };
-    static FilteredGlyph glyph_cache[cache_slots];
+    static POCKETOS_LARGE_BSS FilteredGlyph glyph_cache[cache_slots];
 #endif
     const int bpp = static_cast<int>(f.atlas->format);
     const auto* data = static_cast<const uint8_t*>(f.atlas->data);
@@ -857,6 +857,11 @@ void Graphics::image(const PocketOSImage& img, int x, int y, int scale, uint16_t
         if (surface->data_size < required) return;
         const uint16_t* source = static_cast<const uint16_t*>(surface->data);
         if (scale == 1) {
+            if (x==0 && y==0 && surface->width==width_ && surface->height==height_) {
+                memmove(pixels_,source,required);
+                damage(0,0,width_,height_);
+                return;
+            }
             const int source_x = x < 0 ? -x : 0;
             const int source_y = y < 0 ? -y : 0;
             const int copy_width = clamp_int(

@@ -15,18 +15,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install platformio
-      - name: Tab5 catalogue and lifecycle acceptance
-        run: sh src/platform/tab5/host-test.sh
-      - name: Native ESP32-P4 firmware
-        run: pio run -e tab5
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pocketos-tab5-first-light
-          include-hidden-files: true
-          path: |
-            .pio/build/tab5/firmware.bin
-            .pio/build/tab5/bootloader.bin
-            .pio/build/tab5/partitions.bin
-          if-no-files-found: error
-
+      - name: Native Tab5 catalogue and lifecycle qualification
+        run: sh src/platform/tab5_native/host-test.sh

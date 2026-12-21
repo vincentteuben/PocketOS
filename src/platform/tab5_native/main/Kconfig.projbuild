@@ -1,0 +1,28 @@
+menu "PocketOS Tab5"
+config POCKETOS_TAB5_PPA
+    bool "Experimental PPA full-frame rotation (software fallback)"
+    default n
+config POCKETOS_TAB5_MIC_ON_BOOT
+    bool "Microphone level sampling (no recording)"
+    default y
+config POCKETOS_TAB5_CAMERA
+    bool "Native CSI camera (start only on app request)"
+    default y
+config POCKETOS_TAB5_BLE
+    bool "C6 hosted NimBLE central (requires compatible C6 image)"
+    depends on BT_NIMBLE_ENABLED && POCKETOS_TAB5_WIFI
+    default y
+config POCKETOS_TAB5_WIFI
+    bool "Enable ESP32-C6 remote Wi-Fi (scan and owner-initiated connection)"
+    default y
+choice POCKETOS_TAB5_SHARED_PORT
+    prompt "Shared GPIO20 USB/RS485 mode (reboot required)"
+    default POCKETOS_TAB5_SHARED_IDLE
+    config POCKETOS_TAB5_SHARED_IDLE
+        bool "Idle (safe default)"
+    config POCKETOS_TAB5_USB_HOST
+        bool "USB HID and FAT mass-storage host"
+    config POCKETOS_TAB5_RS485
+        bool "RS485 half duplex, explicit app transmit only"
+endchoice
+endmenu

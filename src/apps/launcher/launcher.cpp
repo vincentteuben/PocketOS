@@ -72,7 +72,7 @@ static void launcher_fit_label(PocketOSAppContext& c, const char* label,
 }
 
 static pocketos_launcher_icons::Raster* launcher_icon_masks() {
-    static pocketos_launcher_icons::Raster masks[POCKETOS_LAUNCHER_ICON_CACHE_SLOTS];
+    static POCKETOS_LARGE_BSS pocketos_launcher_icons::Raster masks[POCKETOS_LAUNCHER_ICON_CACHE_SLOTS];
     return masks;
 }
 
@@ -104,6 +104,28 @@ static pocketos_launcher::VisibleCatalogue launcher_catalogue(PocketOSAppContext
         return c.service_string("APPMGR",key,"");
     }};
 }
+
+#if defined(POCKETOS_LAUNCHER_LAYER_CACHE_PIXELS) && POCKETOS_LAUNCHER_LAYER_CACHE_PIXELS > 0
+// Cache only the launcher layer, before SILK overlays. Every visual input is
+// compared exactly; no hash collisions, registry pointers or app state persist.
+struct LauncherScene {
+    int w=0,h=0,total=0,page=0,pressed=-1,focus=-1,count=0;
+    uint16_t bg=0,accent=0,std0=0,std1=0;
+    struct Tile { char id[40]={},label[40]={}; uint16_t accent=0; } tiles[12];
+    bool equals(const LauncherScene& b) const {
+        if(w!=b.w||h!=b.h||total!=b.total||page!=b.page||pressed!=b.pressed||
+           focus!=b.focus||count!=b.count||bg!=b.bg||accent!=b.accent||
+           std0!=b.std0||std1!=b.std1)return false;
+        for(int i=0;i<count;++i)
+            if(strcmp(tiles[i].id,b.tiles[i].id)||strcmp(tiles[i].label,b.tiles[i].label)||
+               tiles[i].accent!=b.tiles[i].accent)return false;
+        return true;
+    }
+};
+static POCKETOS_LARGE_BSS uint16_t launcher_layer[POCKETOS_LAUNCHER_LAYER_CACHE_PIXELS];
+static LauncherScene cached_scene;
+static bool layer_valid=false;
+#endif
 
 static void launcher_update(PocketOSAppContext& c) {
     auto* state=launcher_state(c);
@@ -144,11 +166,42 @@ static void launcher_update(PocketOSAppContext& c) {
     const LauncherLayout layout(c.width(), c.height(), total);
     const int page_count = layout.page_count;
     if (state[Page] >= page_count) state[Page] = page_count - 1;
-    c.clear(c.theme_color(BG0));
-    if (!layout.valid()) return;
+    if (!layout.valid()) { c.clear(c.theme_color(BG0)); return; }
     const bool touching = c.service_bool("INPUT", "touching");
     const int pressed_slot = touching ? layout.slot_at(
         c.service_int("INPUT", "x", -1), c.service_int("INPUT", "y", -1)) : -1;
+#if defined(POCKETOS_LAUNCHER_LAYER_CACHE_PIXELS) && POCKETOS_LAUNCHER_LAYER_CACHE_PIXELS > 0
+    LauncherScene scene{};
+    const bool cacheable=size_t(c.width())*c.height()<=POCKETOS_LAUNCHER_LAYER_CACHE_PIXELS &&
+        layout.page_size<=12;
+    if(cacheable){
+        scene.w=c.width();scene.h=c.height();scene.total=total;scene.page=state[Page];
+        scene.pressed=pressed_slot;scene.focus=state[Keyboard]?state[Focus]:-1;
+        scene.bg=c.theme_color(BG0);scene.accent=c.theme_color(ACC1);
+        scene.std0=c.theme_color(STD0);scene.std1=c.theme_color(STD1);
+        for(int slot=0;slot<layout.page_size;++slot){
+            const int item=catalogue.at(1+state[Page]*layout.page_size+slot);
+            if(item<0)break;
+            auto& tile=scene.tiles[scene.count++];
+            char key[24];
+            snprintf(key,sizeof(key),"item%d_id",item);
+            snprintf(tile.id,sizeof(tile.id),"%s",c.service_string("APPMGR",key,"?"));
+            snprintf(key,sizeof(key),"item%d_name",item);
+            snprintf(tile.label,sizeof(tile.label),"%s",c.service_string("APPMGR",key,tile.id));
+            snprintf(key,sizeof(key),"item%d_accent",item);
+            tile.accent=static_cast<uint16_t>(c.service_int("APPMGR",key,scene.accent));
+        }
+        if(layer_valid&&cached_scene.equals(scene)){
+            const PocketOSSurface surface{PocketOSSurfaceFormat::RGB565,
+                static_cast<uint16_t>(scene.w),static_cast<uint16_t>(scene.h),
+                size_t(scene.w)*scene.h*sizeof(uint16_t),launcher_layer};
+            const PocketOSImage image{PocketOSImageType::RGB565,&surface};
+            c.draw_image(image,0,0);
+            return;
+        }
+    }
+#endif
+    c.clear(c.theme_color(BG0));
     for (int slot = 0; slot < layout.page_size; ++slot) {
         const int item = catalogue.at(1 + state[Page] * layout.page_size + slot);
         if (item < 0) break;
@@ -227,6 +280,13 @@ static void launcher_update(PocketOSAppContext& c) {
                 c.fill_circle(layout.dot_x(1),layout.bottom + layout.dots/2,3,c.theme_color(ACC1));
         }
     }
+#if defined(POCKETOS_LAUNCHER_LAYER_CACHE_PIXELS) && POCKETOS_LAUNCHER_LAYER_CACHE_PIXELS > 0
+    if(cacheable){
+        layer_valid=c.copy_rgb565_frame(static_cast<uint16_t>(scene.w),
+            static_cast<uint16_t>(scene.h),launcher_layer,POCKETOS_LAUNCHER_LAYER_CACHE_PIXELS);
+        if(layer_valid)cached_scene=scene;
+    }
+#endif
 }
 
 static bool launcher_event(PocketOSAppContext& c,
