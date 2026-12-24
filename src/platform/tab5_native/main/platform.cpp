@@ -2,6 +2,7 @@
 #include "pocketos/pocket_os.h"
 #include "tab5_logic.h"
 #include "tab5_present_profile.h"
+#include "pocketos/refresh_pacing.h"
 #include "rotated_scanout.h"
 #include "tab5_extended_logic.h"
 #include "sdkconfig.h"
@@ -137,6 +138,8 @@ struct Board {
     uint32_t skipped_present=0;
     PresentTelemetry present_telemetry;
     SemaphoreHandle_t refresh_done=nullptr;
+    pocketos::RefreshPacing refresh_pacing{};
+    uint32_t last_refresh_log=0;
     uint32_t flip_count=0;uint64_t fence_us=0;
     int rotation=0;
     uint32_t last_sensor=0,last_slow=0,last_power=0,last_heap=0,wifi_join_started=0;
@@ -154,6 +157,16 @@ struct Board {
     uint32_t rs_bytes=0;
 };
 Board b;
+// The ISR only timestamps and publishes a coherent pair, then gives the
+// existing DMA fence semaphore. The planner lives entirely on CPU0.
+portMUX_TYPE refresh_mux=portMUX_INITIALIZER_UNLOCKED;
+pocketos::RefreshStamp refresh_stamp{};
+pocketos::RefreshStamp read_refresh(){
+    portENTER_CRITICAL(&refresh_mux);
+    const auto stamp=refresh_stamp;
+    portEXIT_CRITICAL(&refresh_mux);
+    return stamp;
+}
 uint32_t us(void*){return uint32_t(esp_timer_get_time());}
 uint64_t us64(void*){return static_cast<uint64_t>(esp_timer_get_time());}
 uint32_t ms(void*){return uint32_t(esp_timer_get_time()/1000);}
@@ -322,6 +335,11 @@ void ppa_extra_bench(){
 // the whole-frame DMA completion ISR, after selecting the new link list.
 // It is NOT the color-transfer callback (which fires synchronously).
 bool IRAM_ATTR scanout_refresh(esp_lcd_panel_handle_t,esp_lcd_dpi_panel_event_data_t*,void* user){
+    const uint32_t now=uint32_t(esp_timer_get_time());
+    portENTER_CRITICAL_ISR(&refresh_mux);
+    refresh_stamp.us=now;
+    ++refresh_stamp.sequence;
+    portEXIT_CRITICAL_ISR(&refresh_mux);
     BaseType_t woken=pdFALSE;
     xSemaphoreGiveFromISR(static_cast<SemaphoreHandle_t>(user),&woken);
     return woken==pdTRUE;
@@ -345,6 +363,32 @@ void init_scanout() {
     b.frame=b.scanout.writable();
     // IDF initializes both pages to zero; only the inactive page is writable.
     ESP_LOGI(TAG,"SCANOUT two panel-owned RGB565 pages; DMA refresh fenced");
+}
+// Query the refresh-locked scheduler. The previous attempt may have been
+// skipped by damage detection, so clear its in-flight marker on query.
+bool video_frame_pacing(void*,uint32_t,unsigned rate,bool begin,uint32_t* deadline){
+    auto& p=b.refresh_pacing;
+    if(!rate||!b.scanout.ready()||b.video_fault){p.reset_plan();return false;}
+    if(begin){p.begin();return true;}
+    p.finish_attempt();
+    p.observe(read_refresh());
+    const uint32_t now=us(nullptr);
+    return deadline&&p.deadline(now,rate,*deadline);
+}
+// Never submit ahead of the refresh immediately preceding our target.
+// Usually drawing already consumed this time. A predicted early wake can
+// wait for the real IRQ, without altering page ownership or the later fence.
+void wait_refresh_submit_window(){
+    auto& p=b.refresh_pacing;
+    if(p.before_submit(read_refresh())){
+        const uint32_t started=us(nullptr);
+        while(p.before_submit(read_refresh())&&us(nullptr)-started<2*p.period){
+            if(xSemaphoreTake(b.refresh_done,pdMS_TO_TICKS(40))!=pdTRUE)break;
+        }
+        // Lost refresh timing: abandon the pacing hint, not the existing
+        // post-submit DMA fence (which will quarantine pages on failure).
+        if(p.before_submit(read_refresh()))p.reset_plan();
+    }
 }
 // The GPIO ISR only latches a notification. All touch I2C reads and
 // gesture processing are still in app_main on CPU0.
@@ -495,6 +539,15 @@ bool init(void*,PocketOSPlatformState* s){
 }
 void update(void*,PocketOSPlatformState* s){
     const uint32_t start=us(nullptr),now=ms(nullptr);
+    if(now-b.last_refresh_log>=1000){
+        b.last_refresh_log=now;
+        const auto& p=b.refresh_pacing;
+        diag("VSYNC locked=%u seq=%lu period_us=%lu stride=%u target_hz=%u effective_millihz=%lu late_starts=%lu missed_frames=%lu missed_refreshes=%lu",
+          unsigned(p.planned&&p.ready(start)),(unsigned long)read_refresh().sequence,
+          (unsigned long)p.period,p.stride,p.rate,
+          (unsigned long)(p.period&&p.stride?1000000000u/(p.period*p.stride):0),
+          (unsigned long)p.late_starts,(unsigned long)p.missed_frames,(unsigned long)p.missed_refreshes);
+    }
     auto& profile=b.poll_profile;
     if(!profile.loops)profile.since=now;
     ++profile.loops;
@@ -657,6 +710,7 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             rotate_us=us(nullptr)-rotate_start;
             if(route==PresentPath::Rejected){b.rotated_scanout.reset();b.force_full=true;return;}
         }else if(page!=b.frame)return;
+        wait_refresh_submit_window();
         const uint32_t submit_start=us(nullptr);
         if(!b.scanout.submit(page))return;
         // Full cache writeback is intentional: a deferred logical restore
@@ -672,6 +726,7 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             ESP_LOGE(TAG,"SCANOUT fence failed; pages quarantined, restart to recover");return;
         }
         const uint32_t fenced=us(nullptr);
+        b.refresh_pacing.presented(read_refresh());
         if(b.rotation!=0){
             b.rotated_scanout.commit(plan,b.rotation,b.frame,b.stage);
             if(!plan.direct)shadow_us=us(nullptr)-fenced;
@@ -814,7 +869,7 @@ PocketOSPlatform pocket_os_platform_default(){
     PocketOSPlatform p{};p.user=&b;p.video_width=tab5::PW;p.video_height=tab5::PH;p.button_count=0;
     p.init=init;p.update=update;p.millis=ms;p.micros=us;p.monotonic_micros=us64;p.delay_ms=delay_ms;p.video_framebuffer=fb;p.video_unpreserved_pages=true;
     p.video_blit_rgb565=blit;p.video_orientation=orientation;p.video_brightness=brightness;
-    p.video_present_profile=present_profile;
+    p.video_present_profile=present_profile;p.video_frame_pacing=video_frame_pacing;
     p.storage_read=storage_read;p.storage_write=storage_write;p.audio_tone=tone;p.audio_volume=volume;
     p.network_scan=scan;p.network_http=network_http;p.serial_write=serial_write;p.console_write=console_write;p.restart=restart;return p;
 }

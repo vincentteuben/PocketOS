@@ -205,3 +205,12 @@ interrupts, service batch ordering and DMA fence waits can still cause
 latency. Do not remove fence safety to meet timing. Use the actual serial
 trace and the System Video Cadence benchmark to establish remaining causes.
 No physical FPS improvement is claimed until acceptance.
+
+### Refresh-locked frame pacing
+
+See [Render profiler](../../../doc/RENDER_PROFILER.md) for VSYNC and CADENCE
+serial fields. SleepyCore uses measured whole-frame DMA completion events;
+the existing scanout fence remains mandatory. Physical gate: 15 minutes
+of Full motion with P99 <=40 ms, zero >50 ms intervals and pixel correctness.
+The effective FPS follows the measured refresh divisor, not an assumed
+60 Hz panel. Board timing is not modified.

@@ -302,3 +302,29 @@ before leaving (navigation is excluded only by resetting on benchmark
 entry, so leaving the benchmark contaminates the session). Accept
 30 FPS sustained, P99 <=40 ms, max <=50 ms, zero failures, no stale pixels,
 portrait and both landscape orientations. CI cannot certify these values.
+
+### Native TAB5 refresh-locked pacing
+
+SleepyCore uses a measured whole-frame DMA refresh timestamp when the Tab5
+panel-owned page path is healthy. The ISR publishes a monotonic timestamp
+and sequence only; the existing fence still guards page ownership and
+pixel restoration. Core coalesces dirty requests to the next render slot
+and starts roughly one refresh ahead of the desired fence. The native
+adapter will not submit before the preceding refresh. If a render or
+submit misses its slot, the next deadline is anchored to the actual
+successful fence, without burst catch-up. Absent or stale refresh timing
+falls back to the existing software deadline. NoBrakes and OneTick remain
+unpaced.
+
+Integer refresh division is intentional: 60 Hz yields about 30 FPS with
+stride 2; 57.8 Hz yields about 28.9 FPS rather than alternating refresh
+intervals. Do not change panel timings without board qualification.
+
+Native serial diagnostics once per second:
+
+- `VSYNC`: lock, refresh sequence, measured period, stride, requested Hz,
+  effective millihertz, cumulative late starts, late fenced frames and
+  missed refresh slots. Counters are boot lifetime, not a benchmark reset.
+- `CADENCE`: app, successful-present interval sample count/elapsed time,
+  P95, P99, maximum, jitter and >50 ms count, matching the successful-present
+  session in System. This is separate from the existing DBG PERF history.

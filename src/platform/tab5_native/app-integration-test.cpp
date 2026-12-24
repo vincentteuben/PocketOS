@@ -293,4 +293,37 @@ static void test(){
     CHECK(c.peripheral(hw::read(Op::Snapshot,s)).status==Status::Ok); // native permission, not process isolation
     puts("PocketOS Hardware app: complete simulated gesture -> service -> provider -> file/render lifecycle PASS");
 }
-int main(){registry_index();test();printf("Integration assertions: %d\n",checks);}
+static void refresh_core(){
+    struct Clock {
+        std::vector<uint16_t> pixels=std::vector<uint16_t>(720*1280);
+        uint32_t time=100000,next=120000;
+        unsigned begins=0,disabled=0;
+        bool locked=true;
+    } clock;
+    PocketOSPlatform p{};p.user=&clock;p.video_width=720;p.video_height=1280;
+    p.init=init;p.millis=[](void* u){return static_cast<Clock*>(u)->time/1000;};
+    p.micros=[](void* u){return static_cast<Clock*>(u)->time;};
+    p.video_framebuffer=[](void* u,size_t* n){auto& c=*static_cast<Clock*>(u);*n=c.pixels.size();return c.pixels.data();};
+    p.video_frame_pacing=[](void* u,uint32_t,unsigned rate,bool begin,uint32_t* deadline){
+        auto& c=*static_cast<Clock*>(u);
+        if(!rate){++c.disabled;return false;}
+        if(!c.locked)return false;
+        CHECK(rate==30);
+        if(begin){++c.begins;c.next+=34600;}
+        *deadline=c.next;return true;
+    };
+    PocketOS os(p);CHECK(os.init());
+    auto* core=pocketos::S(&os);
+    core->boot_active=false;core->dirty=true;
+    os.loop();CHECK(clock.begins==0&&core->dirty);
+    clock.time=119999;os.loop();CHECK(clock.begins==0);
+    clock.time=120000;os.loop();CHECK(clock.begins==1);
+    core->dirty=true;clock.time=121000;os.loop();CHECK(clock.begins==1&&core->dirty);
+    clock.time=154600;os.loop();CHECK(clock.begins==2);
+    // Loss of refresh lock returns to ordinary deadlines and dirty rendering.
+    clock.locked=false;core->dirty=true;clock.time=155000;os.loop();
+    CHECK(clock.begins==2&&!core->dirty);
+    os.set_core_mode(PocketOSCoreMode::NoBrakes);clock.time=155100;os.loop();
+    CHECK(clock.disabled>0&&clock.begins==2);
+}
+int main(){registry_index();refresh_core();test();printf("Integration assertions: %d\n",checks);}

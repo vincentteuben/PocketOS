@@ -178,3 +178,75 @@ TEST(FramePacing_AbsoluteFractionalDeadlinesAndNoCatchUp){
     p.configure(late,60);EXPECT_TRUE(p.due(late));p.consume(late);
     EXPECT_EQ(p.remaining(late),16666u);
 }
+
+#include "pocketos/refresh_pacing.h"
+TEST(RefreshPacing_StableHalfRefreshAndFencePhase){
+    using namespace pocketos;
+    // 60 Hz and the suspected 57.8 Hz panel: render starts one refresh
+    // before the fence and neither free-running drift nor catch-up occurs.
+    for(const uint32_t period:{16667u,17300u}){
+        RefreshPacing p;RefreshStamp stamp{UINT32_MAX-7,UINT32_MAX-50000};
+        uint32_t start=0;p.observe(stamp);
+        EXPECT_FALSE(p.deadline(stamp.us,30,start));
+        for(unsigned i=0;i<3;++i){++stamp.sequence;stamp.us+=period;p.observe(stamp);}
+        EXPECT_TRUE(p.deadline(stamp.us,30,start));EXPECT_EQ(p.stride,2u);
+        EXPECT_EQ(start,stamp.us);p.begin();
+        EXPECT_FALSE(p.before_submit(stamp));
+        ++stamp.sequence;stamp.us+=period;p.observe(stamp);p.presented(stamp);
+        uint32_t previous=stamp.us;
+        for(unsigned i=0;i<27000;++i){
+            EXPECT_TRUE(p.deadline(stamp.us,30,start));EXPECT_EQ(start,stamp.us+period);
+            // Wake 300 us late, still plenty of time to draw and submit.
+            ++stamp.sequence;stamp.us+=period;p.observe(stamp);
+            EXPECT_TRUE(p.deadline(stamp.us+300,30,start));p.begin();
+            EXPECT_FALSE(p.before_submit(stamp));
+            ++stamp.sequence;stamp.us+=period;p.observe(stamp);p.presented(stamp);
+            EXPECT_EQ(stamp.us-previous,2*period);previous=stamp.us;
+        }
+        EXPECT_EQ(p.missed_frames,0u);EXPECT_EQ(p.late_starts,0u);
+    }
+}
+TEST(RefreshPacing_EarlyWakeMissAndSkipFallback){
+    using namespace pocketos;
+    RefreshPacing p;RefreshStamp s{100,100000};uint32_t start=0;
+    p.observe(s);
+    // Sampling every other/third IRQ still estimates individual refreshes.
+    for(unsigned n:{2u,3u,1u}){s.sequence+=n;s.us+=n*17300;p.observe(s);}
+    EXPECT_TRUE(p.deadline(s.us,30,start));p.begin();
+    ++s.sequence;s.us+=17300;p.observe(s);p.presented(s);
+    EXPECT_TRUE(p.deadline(s.us,30,start));p.begin(); // predicted early wake
+    EXPECT_TRUE(p.before_submit(s));
+    ++s.sequence;s.us+=17300;p.observe(s);EXPECT_FALSE(p.before_submit(s));
+    // Fence completed one tick late; next deadline follows actual fence.
+    s.sequence+=2;s.us+=34600;p.observe(s);p.presented(s);
+    EXPECT_EQ(p.missed_frames,1u);EXPECT_EQ(p.missed_refreshes,1u);
+    EXPECT_TRUE(p.deadline(s.us,30,start));EXPECT_EQ(start,s.us+17300);
+    ++s.sequence;s.us+=17300;p.observe(s);p.begin();
+    p.finish_attempt(); // no damage: do not claim a fence
+    s.sequence+=2;s.us+=34600;p.observe(s);
+    EXPECT_TRUE(p.deadline(s.us,30,start));EXPECT_EQ(start,s.us);
+    EXPECT_EQ(p.missed_frames,1u);
+    // Deadlines missed before rendering are distinct from late DMA fences.
+    s.sequence+=3;s.us+=51900;p.observe(s);
+    EXPECT_TRUE(p.deadline(s.us,30,start));EXPECT_EQ(start,s.us);
+    EXPECT_EQ(p.late_starts,1u);
+    EXPECT_FALSE(p.deadline(s.us+34601,30,start)); // stale IRQ, software pacing
+    EXPECT_FALSE(p.deadline(s.us,0,start));
+    ++s.sequence;s.us+=100000;p.observe(s); // broken phase
+    EXPECT_FALSE(p.deadline(s.us,30,start));
+    for(unsigned i=0;i<3;++i){++s.sequence;s.us+=16667;p.observe(s);}
+    EXPECT_TRUE(p.deadline(s.us,30,start));EXPECT_EQ(p.stride,2u);
+    EXPECT_TRUE(p.deadline(s.us,60,start));EXPECT_EQ(p.stride,1u);
+}
+
+TEST(RefreshPacing_DivisorDoesNotOscillateAtRoundingBoundary){
+    using namespace pocketos;
+    RefreshPacing p;RefreshStamp stamp{0,0};uint32_t start=0;p.observe(stamp);
+    for(unsigned i=0;i<3;++i){++stamp.sequence;stamp.us+=16666;p.observe(stamp);}
+    EXPECT_TRUE(p.deadline(stamp.us,40,start));EXPECT_EQ(p.stride,2u);
+    for(unsigned i=0;i<30;++i){
+        ++stamp.sequence;stamp.us+=16700;p.observe(stamp);
+        EXPECT_TRUE(p.deadline(stamp.us,40,start));EXPECT_EQ(p.stride,2u);
+        p.begin();p.finish_attempt();
+    }
+}

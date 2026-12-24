@@ -275,6 +275,11 @@ struct PocketOSPlatform {
     // Exact monotonic microseconds since provider startup. Optional: never
     // manufacture this by widening a wrapping uint32_t callback.
     uint64_t (*monotonic_micros)(void* user) = nullptr;
+    // Optional refresh-locked frame-start deadline in the micros() domain.
+    // rate=0 disables it; begin commits the currently planned attempt.
+    // False means Core must use its ordinary software deadline.
+    bool (*video_frame_pacing)(void*,uint32_t now,unsigned rate,bool begin,uint32_t* deadline) = nullptr;
+
 };
 
 PocketOSPlatform pocket_os_platform_default();

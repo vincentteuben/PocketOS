@@ -96,8 +96,12 @@ void PocketOS::loop(){
     const uint32_t now=clock_millis();
 #ifdef POCKETOS_DEADLINE_PACING
     const bool deadline_pacing=platform_.micros&&state_->core_mode==PocketOSCoreMode::SleepyCore;
-    if(deadline_pacing)state_->frame_pacing.configure(loop_start,unsigned(pocketos::clamp_int(state_->target_fps,10,60)));
+    const unsigned pacing_rate=deadline_pacing?unsigned(pocketos::clamp_int(state_->target_fps,10,60)):0;
+    if(deadline_pacing)state_->frame_pacing.configure(loop_start,pacing_rate);
     else state_->frame_pacing.reset();
+    uint32_t refresh_deadline=0;
+    const bool refresh_pacing=platform_.video_frame_pacing&&
+        platform_.video_frame_pacing(platform_.user,loop_start,pacing_rate,false,&refresh_deadline);
 #endif
     if(platform_.update)platform_.update(platform_.user,&state_->hw);
     const uint32_t platform_end=phase_tick();
@@ -122,11 +126,16 @@ void PocketOS::loop(){
         const uint32_t interval=1000u/(uint32_t)pocketos::clamp_int(state_->target_fps,10,60);
         bool frame_due=now-state_->last_frame_ms>=interval;
 #ifdef POCKETOS_DEADLINE_PACING
-        if(deadline_pacing)frame_due=state_->frame_pacing.due(loop_start);
+        if(deadline_pacing)frame_due=refresh_pacing?int32_t(loop_start-refresh_deadline)>=0:state_->frame_pacing.due(loop_start);
+        // In refresh lock, coalesce invalidations until the next render slot.
+        const bool dirty_now=state_->dirty&&!refresh_pacing;
+#else
+        const bool dirty_now=state_->dirty;
 #endif
-        if(state_->core_mode==PocketOSCoreMode::NoBrakes||state_->dirty||frame_due){
+        if(state_->core_mode==PocketOSCoreMode::NoBrakes||dirty_now||frame_due){
 #ifdef POCKETOS_DEADLINE_PACING
             if(deadline_pacing)state_->frame_pacing.consume(loop_start);
+            if(refresh_pacing)platform_.video_frame_pacing(platform_.user,loop_start,pacing_rate,true,&refresh_deadline);
 #endif
             rendered_app=state_->boot_active?"BOOT":state_->apps[state_->current_app].id;
             rendered_orientation=state_->display_orientation;
@@ -231,6 +240,19 @@ void PocketOS::loop(){
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","p95_us %ld",(long)p95);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","p99_us %ld",(long)p99);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","history_n %lu",(unsigned long)work.history.count);
+#if POCKET_OS_SERVICE_VIDEO && defined(POCKETOS_DEADLINE_PACING)
+        // Keep the cadence snapshot together and out of the 24-entry log
+        // mailbox. Native serial_write is bounded/best-effort.
+        if(platform_.video_frame_pacing&&platform_.serial_write&&state_->log_serial){
+            const auto& c=work.cadence;
+            char line[240];
+            snprintf(line,sizeof(line),"CADENCE app=%s n=%lu elapsed_ms=%llu p95_us=%ld p99_us=%ld max_us=%ld jitter_us=%ld over50=%lu",
+                rendered_app,(unsigned long)c.count,(unsigned long long)(c.elapsed/1000),
+                (long)c.percentile(95),(long)c.percentile(99),(long)(c.count?pocketos::profile_us(c.maximum):-1),
+                (long)c.jitter(),(unsigned long)c.over50);
+            platform_.serial_write(platform_.user,line);
+        }
+#endif
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","changed_permille %ld",(long)work.changed_permille);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","rotated_permille %ld",(long)work.rotated_permille);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","skipped %d",int(work.skipped));
@@ -253,7 +275,13 @@ void PocketOS::loop(){
         uint32_t remaining=budget>state_->loop_us?budget-state_->loop_us:0;
 #ifdef POCKETOS_DEADLINE_PACING
         // Include bridge, profiler and logging work; no second relative sleep.
-        if(deadline_pacing)remaining=state_->frame_pacing.remaining(tick());
+        if(deadline_pacing){
+            const uint32_t current=tick();
+            uint32_t next=0;
+            if(platform_.video_frame_pacing&&platform_.video_frame_pacing(platform_.user,current,pacing_rate,false,&next))
+                remaining=int32_t(next-current)>0?next-current:0;
+            else remaining=state_->frame_pacing.remaining(current);
+        }
 #endif
         if(remaining>=1000u){
             const uint32_t idle_start=profiling?tick():0u;
