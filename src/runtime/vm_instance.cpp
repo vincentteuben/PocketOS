@@ -2,6 +2,22 @@
 
 #include "pocketos/internal.h"
 #include "runtime/application_abi.h"
+#include "pocketos/contracts/File.h"
+
+void PocketOSContractFileScope::release() {
+    if(file) { (void)file->close(); delete file; file=nullptr; }
+    closed=false; writable=false; active=false;
+}
+
+void PocketOSVmInstance::release_file_scope() {
+    const bool leased=file_scope_.file!=nullptr;
+    file_scope_.release();
+    if(leased && host_.handle && host_.handle->os && host_.handle->os->state_) {
+        auto& current=host_.handle->os->state_->contract_file_scope;
+        if(current==&file_scope_) current=nullptr;
+    }
+}
+PocketOSVmInstance::~PocketOSVmInstance() { release_file_scope(); }
 
 namespace {
 struct ReadableKey { const char* service; const char* key; };
@@ -47,8 +63,10 @@ bool public_telemetry(void*, bool write, const char* service, size_t sn, const c
 
 bool PocketOSVmInstance::load(PocketOS& os, const char* registered_app_id,
                               const void* package, size_t size,
-                              PocketOSVmServicePolicy policy, void* policy_user) {
+                              PocketOSVmServicePolicy policy, void* policy_user,
+                              PocketOSVmContractPolicy contract_policy, void* contract_user) {
     if (executing_ || state_ == PocketOSVmInstanceState::Active) return false;
+    release_file_scope();
     instance_ = {};
     host_ = {};
     vm_ = {};
@@ -65,6 +83,8 @@ bool PocketOSVmInstance::load(PocketOS& os, const char* registered_app_id,
     if (!pocket_os_vm_load(vm_, package, size)) return false;
     vm_.service_policy = policy ? policy : public_telemetry;
     vm_.service_policy_user = policy ? policy_user : nullptr;
+    vm_.contract_policy = contract_policy;
+    vm_.contract_policy_user = contract_policy ? contract_user : nullptr;
     host_ = host;
     instance_.backend = PocketOSAppBackend::PvmPackage;
     instance_.definition = vm_.code;
@@ -90,10 +110,17 @@ bool PocketOSVmInstance::active_identity() const {
 
 bool PocketOSVmInstance::run(PocketOSVmLifecycle lifecycle, const PocketOSAbiEvent* event) {
     if (executing_ || !active_identity()) return false;
+    auto& scope = host_.handle->os->state_->contract_file_scope;
+    if (scope && scope!=&file_scope_) return false; // one live file lease per Core
     executing_ = true;
+    scope = &file_scope_;
+    file_scope_.active=true;
     const auto status = pocket_os_vm_run(vm_, host_, lifecycle, event);
+    file_scope_.active=false;
+    if(!file_scope_.file) scope = nullptr;
     executing_ = false;
     if (status != PocketOSVmStatus::Halted) {
+        release_file_scope();
         state_ = PocketOSVmInstanceState::Faulted;
         return false;
     }
@@ -122,6 +149,7 @@ bool PocketOSVmInstance::event(const PocketOSAbiEvent& event) {
 
 bool PocketOSVmInstance::stop() {
     if (state_ != PocketOSVmInstanceState::Active || !run(PocketOSVmLifecycle::Exit)) return false;
+    release_file_scope(); // force release any file still open on Exit
     state_ = PocketOSVmInstanceState::Exited;
     return true;
 }
@@ -136,7 +164,8 @@ bool PocketOSVmInstance::matches(const PocketOSAppInstance& instance, const Pock
            pocketos_application_abi_validate(&host) == POCKETOS_ABI_OK &&
            host.handle == host_.handle && host.version == host_.version &&
            host.system == host_.system && host.graphics == host_.graphics &&
-           host.services == host_.services && host.io == host_.io;
+           host.services == host_.services && host.io == host_.io &&
+           pocketos_application_abi_contracts(&host) == pocketos_application_abi_contracts(&host_);
 }
 
 PocketOSVmInstance* PocketOSVmInstance::checked(PocketOSAppInstance& instance, const PocketOSApplicationAbi& host) {

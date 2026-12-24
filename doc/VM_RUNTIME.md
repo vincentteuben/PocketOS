@@ -58,10 +58,14 @@ HALT before its instruction budget. `start()` calls VM instantiate once;
 RAM persists across Update/Event/Exit. Invalid lifecycle order is rejected.
 `stop()` runs Exit once; once exited, load again before starting. A bytecode
 fault is sticky until reload; Exit is not executed after a fault. This avoids
-running additional untrusted bytecode to recover from failed execution. There
-are no VM-owned host handles or streams to clean up in this version. The native
-owner handles its own error UI and cleanup. The destructor never executes
-bytecode or calls the host; call `stop()` before the native app leaves.
+running additional untrusted bytecode to recover from failed execution. A bounded
+File scope owns at most one live native stream per adapter and one active lease
+per Core. It is activated only while this VM is executing. Faults, Exit, reload
+and destruction release any remaining stream without executing more bytecode.
+Cleanup is best-effort; explicitly call File.close and check its result to
+observe flush/close errors. The native owner handles its own error UI and
+should call `stop()` before the native app leaves. The owning OS and provider
+must outlive the adapter, including its native stream cleanup.
 
 `instance()` and `abi()` also expose the generic app-instance callbacks; the
 adapter rejects descriptor copies, a different ABI identity or replacement ABI
@@ -103,8 +107,37 @@ bool volume_policy(void*, bool, const char* service, size_t sn,
 Even when an operation is authorized by the callback, Core's typed control
 schema still checks the exact key, value type, range and provider. An
 out-of-range volume (101) therefore fails and is not written. Never approve
-arbitrary package-selected permissions. Raw host pointers, network, storage,
-IPC, app launch and native peripheral control are not PVM instructions.
+arbitrary package-selected permissions. CONTRACT_CALL is a separate, opt-in operation allowlist, not a way to bypass
+Registry permissions. No raw host pointer, arbitrary app launch or IPC invocation
+is exposed.
+
+## Contract-call policy
+
+The trailing optional `PocketOSVmContractPolicy` callback passed to
+`PocketOSVmInstance::load` is independent of the Registry policy and defaults
+to denial of all operation IDs. A trusted integrator can enable an explicitly
+reviewed operation:
+
+```cpp
+#include "abi/contract_operations.h"
+
+bool timer_only(void*, uint16_t operation) {
+    return operation == POCKETOS_CONTRACT_TIMER_MILLIS;
+}
+// runtime.load(os, registered_id, package, size, nullptr, nullptr,
+//              timer_only, nullptr);
+```
+
+This does not guarantee a provider or override native permissions. The VM
+returns recoverable ABI status and output length for each call. Privileged
+bootloader and reset/shutdown requests are never dispatched from bytecode.
+The [operation reference](VM_CONTRACT_OPERATIONS.md) lists all 87 stable IDs,
+wire layouts where implemented, explicit capability gaps and generated examples.
+For File operations, only the registered VM owner can use its returned token;
+there is no pointer transport or general handle API for native callers.
+Use U8_GET to check the File::Result byte after ABI status OK; the packed u32
+token or count starts at output offset +1. A direct native client without a
+VM file scope receives CAPABILITY_MISSING for scoped File calls.
 
 The full instruction layout is in [VM_INSTRUCTIONS.md](VM_INSTRUCTIONS.md).
 Actual Core/ABI integration tests live in

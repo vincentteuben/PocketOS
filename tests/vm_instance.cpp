@@ -1,8 +1,10 @@
 #include "foundation/test.h"
+#include "abi/contract_operations.h"
 #include "graphics_fixture.h"
 #include "pocketos/internal.h"
 #include "runtime/application_abi.h"
 #include "runtime/vm_instance.h"
+#include "pvm_contract_example_data.h"
 #include <memory>
 #include <type_traits>
 #include <vector>
@@ -198,6 +200,54 @@ TEST(VmInstance_RealCoreRegistryDefaultAndExplicitPolicy) {
     EXPECT_TRUE(f.os->app_service_get("AUDIO","volume",volume)); EXPECT_EQ(volume.i,75);
 }
 
+TEST(VmInstance_ContractPolicyAndRealAbiTableIdentity) {
+    Fixture f;
+    EXPECT_TRUE(f.os->app_launch("HELLO"));
+    PocketOSVmInstance vm;
+    // Query display width with an empty input, 4-byte result payload, and
+    // recoverable 8-byte status cell. Existing policy does not grant access.
+    Bytes code{0x13};
+    const uint16_t operation=POCKETOS_CONTRACT_DISPLAY_GET_RESOLUTION_X;
+    for(uint16_t word : {operation,uint16_t(0),uint16_t(0),uint16_t(0),uint16_t(4),uint16_t(4)})
+        append16(code,word);
+    code.push_back(0);
+    const auto p=package(code,12);
+    EXPECT_TRUE(vm.load(*f.os,"HELLO",p.data(),p.size(),volume_policy));
+    EXPECT_TRUE(vm.start());
+    EXPECT_EQ(read32(vm.vm().memory),0u);
+    EXPECT_EQ(read32(vm.vm().memory+4),static_cast<uint32_t>(POCKETOS_ABI_PERMISSION_DENIED));
+    EXPECT_EQ(read32(vm.vm().memory+8),0u);
+    EXPECT_TRUE(vm.stop());
+
+    const auto width_policy=[](void* user,uint16_t op) {
+        return op==*static_cast<const uint16_t*>(user);
+    };
+    uint16_t allowed=operation;
+    EXPECT_TRUE(vm.load(*f.os,"HELLO",p.data(),p.size(),nullptr,nullptr,width_policy,&allowed));
+    auto host=vm.abi();
+    EXPECT_TRUE(pocketos_application_abi_contracts(&host)!=nullptr);
+    if(!host.contracts) return; // Avoid dereference if native bridge is absent.
+    auto fake=host;
+    auto copied_contracts=*host.contracts;
+    fake.contracts=&copied_contracts;
+    auto& instance=vm.instance();
+    EXPECT_FALSE(instance.init(instance,fake));
+    fake=host;
+    fake.struct_size=POCKETOS_APP_ABI_V1_SIZE;
+    EXPECT_FALSE(instance.init(instance,fake));
+    EXPECT_TRUE(instance.init(instance,host));
+    EXPECT_EQ(read32(vm.vm().memory),3u);
+    EXPECT_EQ(read32(vm.vm().memory+4),static_cast<uint32_t>(POCKETOS_ABI_OK));
+    EXPECT_EQ(read32(vm.vm().memory+8),4u);
+    // Re-evaluate the trusted operation policy each call, and clear old data.
+    allowed=POCKETOS_CONTRACT_DISPLAY_GET_RESOLUTION_Y;
+    EXPECT_TRUE(instance.tick(instance,host));
+    EXPECT_EQ(read32(vm.vm().memory),0u);
+    EXPECT_EQ(read32(vm.vm().memory+4),static_cast<uint32_t>(POCKETOS_ABI_PERMISSION_DENIED));
+    EXPECT_EQ(read32(vm.vm().memory+8),0u);
+    EXPECT_TRUE(vm.stop());
+}
+
 TEST(VmInstance_BudgetFaultDoesNotRunExit) {
     Fixture f;
     EXPECT_TRUE(f.os->app_launch("HELLO"));
@@ -213,7 +263,13 @@ TEST(VmInstance_BudgetFaultDoesNotRunExit) {
     f.expect_frame(red);
 }
 
+#include "contract_native_cases.h"
+
+#include "pvm_contract_native_status.h"
+
 } // namespace vm_instance_tests
+
+#include "contract_storage_cases.h"
 
 #ifndef POCKETOS_VM_INSTANCE_EMBEDDED_TESTS
 int main() { return run_tests(); }

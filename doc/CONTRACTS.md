@@ -2,11 +2,13 @@
 
 Source of truth: [PocketOS-Contracts 4fc27a9](https://github.com/vincentteuben/PocketOS-Contracts/tree/4fc27a97f209f231f355785defb20fee5df6c1d3). This sprint preserves all upstream declarations. The three vendored headers and their [lock](../tests/fast/contracts.lock) match the exact pinned blobs.
 
-**The complete per-operation mapping is [CONTRACT_COVERAGE.md](CONTRACT_COVERAGE.md)** — 29 top-level hardware/resource contracts, 87 public callable operations (excluding C++ class lifetime), plus separate Store manifest contracts. Each operation records current native coverage, actual Registry keys with type/access/units, readiness, Application ABI and PVM1 route, remaining gaps, and example/source fixtures. Its authoritative machine-readable inventory is [CONTRACT_COVERAGE.json](CONTRACT_COVERAGE.json).
+**The complete per-operation mapping is [CONTRACT_COVERAGE.md](CONTRACT_COVERAGE.md)** — 29 top-level hardware/resource contracts, 87 public callable operations (excluding C++ class lifetime), plus separate Store manifest contracts. Each operation records the pinned native audit, actual Registry keys with type/access/units, readiness, legacy Application ABI and PVM1 route, remaining audit gaps, and example/source fixtures. Its additional Contract-call columns and the [wire-format and executable package reference](VM_CONTRACT_OPERATIONS.md) give the current route for all 87 stable IDs. Its authoritative machine-readable inventory is [CONTRACT_COVERAGE.json](CONTRACT_COVERAGE.json).
 
-The four runtime registries remain distinct. The PVM1 VM accesses copied Services values through the existing Application ABI only under explicit host policy; it cannot access private Core/Driver registry values, raw pointers, boot controls, unrestricted native peripherals or IO simply because an operation is present in the C++ contract. Use [VM instructions](VM_INSTRUCTIONS.md), [Registry schema](REGISTRY_KEYS.md), [public API](foundation/PUBLIC_API.md), [platform ABI](../src/pocketos/platform.h) and [controls](../CONTROLS.md) to implement apps. Do not equate transport availability with complete contract semantics, nor source support with hardware acceptance.
+The four runtime registries remain distinct. The PVM1 VM accesses copied Services values and independently opted-in Contract calls through the Application ABI only under explicit host policy; it cannot access private Core/Driver registry values, raw pointers, boot controls, unrestricted native peripherals or IO simply because an operation is present in the C++ contract. Use [VM instructions](VM_INSTRUCTIONS.md), [Registry schema](REGISTRY_KEYS.md), [public API](foundation/PUBLIC_API.md), [platform ABI](../src/pocketos/platform.h) and [controls](../CONTROLS.md) to implement apps. Do not equate transport availability with complete contract semantics, nor source support with hardware acceptance.
 
-## Quick reference
+## Quick reference (native audit and provider constraints)
+
+For the current VM-specific transport and each operation’s availability, consult the [Contract-call reference](VM_CONTRACT_OPERATIONS.md). The summary below describes native platform constraints from the original audit, not the addition of stable operation IDs.
 
 | Contract | PocketOS support |
 | --- | --- |

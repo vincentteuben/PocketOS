@@ -1,6 +1,8 @@
 #include "runtime/application_abi.h"
 
 #include "pocketos/internal.h"
+#include "abi/contract_operations.h"
+#include "runtime/contract_storage.h"
 
 namespace {
 size_t bounded_length(const char* value,size_t capacity){size_t n=0;while(n<capacity&&value[n])++n;return n;}
@@ -140,6 +142,9 @@ PocketOSAbiStatus read_message(PocketOSAbiAppHandle*h,uint32_t after,PocketOSAbi
     pocketos::str_copy(out->sender,sizeof(out->sender),m.sender);pocketos::str_copy(out->target,sizeof(out->target),m.target);pocketos::str_copy(out->topic,sizeof(out->topic),m.topic);pocketos::str_copy(out->payload,sizeof(out->payload),m.payload);return POCKETOS_ABI_OK;
 }
 
+#include "runtime/contract_dispatch.h"
+
+const PocketOSAbiContractApi contract_api={sizeof(PocketOSAbiContractApi),POCKETOS_APP_ABI_VERSION,contract_call};
 const PocketOSAbiSystemApi system_api={sizeof(PocketOSAbiSystemApi),POCKETOS_APP_ABI_VERSION,capabilities,millis,micros,width,height,invalidate,launch,millis64,micros64};
 const PocketOSAbiServiceApi service_api={sizeof(PocketOSAbiServiceApi),POCKETOS_APP_ABI_VERSION,service_get,service_set};
 const PocketOSAbiGraphicsApi graphics_api={sizeof(PocketOSAbiGraphicsApi),POCKETOS_APP_ABI_VERSION,clear,pixel,line,rect,circle,text};
@@ -162,5 +167,5 @@ PocketOSApplicationAbi pocket_os_application_abi(PocketOS& os,const char* app_id
         *h = {&os, slot == PocketOS::State::ABI_APP_CAPACITY ? nullptr : os.state_->apps[slot].id};
     }
     return {sizeof(PocketOSApplicationAbi),POCKETOS_APP_ABI_VERSION,h,
-            &system_api,&service_api,&graphics_api,&io_api};
+            &system_api,&service_api,&graphics_api,&io_api,&contract_api};
 }

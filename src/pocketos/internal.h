@@ -345,6 +345,8 @@ struct PocketOSAbiAppHandle {
     const char* app_id;
 };
 
+struct PocketOSContractFileScope;
+
 struct PocketOS::State {
     PocketOSPlatformState hw={};
     pocketos_peripheral::Provider peripherals{};
@@ -356,6 +358,8 @@ struct PocketOS::State {
     bool app_metadata_published=false;
     uint32_t last_hardware_registry_ms=0;
     uint32_t registry_invalid_writes=0;
+    uint32_t contract_random_state=1;
+    PocketOSContractFileScope* contract_file_scope=nullptr; // active invocation or live file lease
     pocketos::Graphics graphics;
     pocketos::Graphics console_graphics;
 

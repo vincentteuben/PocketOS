@@ -112,10 +112,31 @@ if (pocket_os_open_file(context, "settings.dat", File::Mode::Read, f) == File::R
 
 ## PVM1 and console examples
 
-The [PVM1 instruction reference](VM_INSTRUCTIONS.md), [VM bridge executable tests](../tests/vm_contract_bridge.cpp) and [lifecycle instance fixtures](../tests/vm_instance.cpp) are runnable examples of supported typed registry access, system timer/dimensions, graphics and lifecycle, including denial and malformed-bytecode cases. Bytecode calls only the ABI operations explicitly exposed in its instruction set; not all 87 Contract operations.
+The [PVM1 instruction reference](VM_INSTRUCTIONS.md), [VM bridge executable tests](../tests/vm_contract_bridge.cpp) and [lifecycle instance fixtures](../tests/vm_instance.cpp) are runnable examples of supported typed registry access, system timer/dimensions, graphics and lifecycle, including denial and malformed-bytecode cases. Each of the 87 frozen operations now has a CONTRACT_CALL ID and runnable package; the [per-operation reference](VM_CONTRACT_OPERATIONS.md) identifies which have native bridges and which return capability missing or permission denied.
 
 For the native interactive Console (not a PVM1 program), existing scripts are exercised by FAST and documented in [system_smoke.pos](../scripts/system_smoke.pos), [video_smoke.pos](../scripts/video_smoke.pos), [serial_smoke.pos](../scripts/serial_smoke.pos), [validation.pos](../scripts/validation.pos) and the bounded [hello.pos package](../packages/hello.pos).
 
+### Generate and execute every Contract-call example
+
+```sh
+python3 tools/pvm_contract_examples.py --check
+python3 tools/pvm_contract_examples.py --list
+python3 tools/pvm_contract_examples.py --operation Display.get_resolution_x --output /tmp/display-x.pvm
+sh build.sh fast
+```
+
+Use the operation name or ID in [the reference](VM_CONTRACT_OPERATIONS.md) to
+emit its standalone binary package. Each package initializes its input at
+offset 0, calls only on Init with output at offset 128, and writes status and
+length at offsets 504 and 508 before HALT. It can be loaded by the documented
+native VM integrator (with explicit policy) or run with the generated
+[FAST fixture](../tests/pvm_contract_examples.cpp). The fixture uses an
+explicitly unavailable provider to test the exact request, checked status,
+denial and cleanup across every operation without touching hardware. For real
+device actions, review the operation, app permissions, actual provider and
+input first. Never send the fixture's GPIO values or credentials to a real
+device blindly.
+
 ## Explicit gaps, not fabricated examples
 
-`LightSensor`, `Random`, `Socket` and `Vibration` have no verified portable provider, so there is no working PocketOS application example of their canonical operations. Bootloader operations and `System::reset/shutdown` remain privileged host behavior. File handles, unrestricted GPIO, camera/PCM buffers, raw input and complete filesystem/network operations are not magically available in PVM1. The [operation inventory](CONTRACT_COVERAGE.md) links actual source fixtures for adapted/native operations and classifies each remaining gap; it is not permission to supply a pretend replacement implementation.
+LightSensor, Socket and Vibration still have no verified portable provider. Bootloader operations and System::reset/shutdown remain privileged host behavior. New stable IDs do not magically create hardware providers, complete filesystem/network semantics or raw pointer access. The operation reference enumerates native support and explicit capability failures separately. A failure example is useful but is not a working hardware implementation. The [operation inventory](CONTRACT_COVERAGE.md) links actual source fixtures for adapted/native operations and classifies each remaining gap; it is not permission to supply a pretend replacement implementation.
