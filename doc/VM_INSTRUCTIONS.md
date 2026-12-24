@@ -3,8 +3,10 @@
 PVM1 is PocketOS's native bytecode VM, separate from RAITH, WebAssembly and POS
 scripts. The original four opcodes remain. The extension adds typed Registry
 access through the Application ABI, system/display queries, graphics dispatch and
-bounded control flow. It does not expose every contract, peripheral, IO operation
-or Store package.
+bounded control flow. CONTRACT_CALL identifies every frozen hardware contract
+operation, while individually permission-gated native routes, unavailable
+capabilities and host-only privileged operations remain distinct. It is not
+a Store package installer.
 
 ## Package and lifecycle
 
@@ -58,6 +60,8 @@ a u16 code offset. RGB565 colours are u16. Coordinates are signed i16.
 | 10 | RECT | i16 x, i16 y, u16 width, u16 height, u16 color, u8 filled, u16 radius | graphics.rect |
 | 11 | CIRCLE | i16 x, i16 y, u16 radius, u16 color, u8 filled | graphics.circle |
 | 12 | SYS_TIME64 | u16 dst, u8 selector (0 millis, 1 micros) | Write LE u64 from optional system.millis64/micros64 |
+| 13 | CONTRACT_CALL | u16 operation, u16 input address, u16 input length, u16 output address, u16 output capacity, u16 result address | Invoke a stable frozen Contract ID; write recoverable ABI status and actual output length into an 8-byte result record |
+| 14 | U8_GET | u16 dst, u16 src | Zero-extend the byte at src into a raw LE u32 at dst (source read first, so aliasing allowed) |
 
 New graphics primitives require coordinates in [-4096,4096]; extents at most
 4096; positive rectangle width/height; radius at most half both sides; filled is
@@ -69,6 +73,41 @@ height. These return 32-bit values (widened where necessary). For actual 64-bit
 Timer values use SYS_TIME64, which checks the appended callback's own presence
 and propagates missing-provider errors. It never silently widens a wrapping
 32-bit value. An old ABI table still supports the original selectors.
+
+## Contract calls (opcode 13)
+
+See the [complete operation and wire-format reference](VM_CONTRACT_OPERATIONS.md) for all 87 IDs and generated standalone examples. The ID is an append-only enum in [contract_operations.h](../src/abi/contract_operations.h), not a pointer or a selector for arbitrary native code. An unknown ID is an invalid instruction. Input, output and the 8-byte result record must reside inside the declared VM memory and their nonempty spans must be disjoint; empty spans may use the end of memory. The host can neither borrow nor keep a VM span beyond the synchronous call.
+
+| Result record relative offset | Encoding | Meaning |
+| ---: | --- | --- |
+| 0 | i32 LE | PocketOSAbiStatus (0 OK, negative failure status) |
+| 4 | u32 LE | Actual output bytes; zero on any failed call |
+
+Only a trusted native integrator can authorize a call. No policy means deny every ID; bootloader and reset/shutdown operations always return PERMISSION_DENIED, even if a supplied policy returns true. The optional append-only Application ABI Contract table is discovered by size/version. A legacy table or missing callback reports CAPABILITY_MISSING without breaking older bytecode. Native providers also validate payloads, permissions and capability. The unused output tail is zero on success, and the entire output span is zero on failure.
+
+Unlike a fault in an earlier ABI opcode, a reported contract-call status is a **normal result**, so a program can branch on it using JZ. Code validation failures still prevent execution. Do not ignore the status or test output alone.
+
+Example: invoke Timer.millis (83), no input, 8 bytes output at address 128, record at 504. The 14 byte body comprises CONTRACT_CALL and HALT:
+
+    13 53 00 00 00 00 00 80 00 08 00 f8 01 00
+
+This body needs a 512-byte VM and permission for operation 83. Generate the complete package, including lifecycle offsets, with:
+
+    python3 tools/pvm_contract_examples.py --operation Timer.millis --output /tmp/timer.pvm
+
+Never treat the result as elapsed time until status is zero.
+
+Packed output fields such as the File::Result byte can be read with U8_GET.
+For example, after a successful ABI call with output at offset 128, the
+following extracts its first byte into a raw u32 at offset 64:
+
+    14 40 00 80 00
+
+Then JZ on offset 64 checks whether File::Result is Ok. U8_GET is not a
+pointer dereference: both the four-byte destination and one-byte source must
+fit inside VM memory. The source is captured before writing the destination.
+For a packed u32 token/count at offset 129, a raw u32 operation may access
+that unaligned address directly.
 
 ## Typed cells
 
@@ -114,11 +153,13 @@ cannot supply its own policy or access the host ABI pointer. Allow-read does
 not permit writing; use a narrow reviewed allowlist, not broad native access.
 Native schema checks still apply to Registry writes.
 
-Host table versions, sizes and selected callbacks are checked. ABI failures
+Host table versions, sizes and selected callbacks are checked. Older ABI opcode failures
 halt with HostFailure and retain the original PocketOSAbiStatus in
 vm.host_status (including permission denial, capability missing, not found and
-backend failure). Invalid cells fail with InvalidValue. No raw IO, launch,
-reset, hardware commands or permission elevation are implemented.
+backend failure). CONTRACT_CALL instead returns its recoverable status record.
+Invalid cells fail with InvalidValue. No raw host pointers, arbitrary native
+invocation, app launch or permission elevation are available; unsafe privileged IDs
+are denied.
 
 ## Verification
 
@@ -130,3 +171,7 @@ permissions, host errors, bounds, malformed instruction streams, integer
 arithmetic, branches, budget exhaustion, graphics arguments and append-only
 Timer64 ABI compatibility. It verifies interpreter/host-dispatch behavior, not
 physical hardware or platform support.
+
+The generated per-operation package fixture is [pvm_contract_examples.cpp](../tests/pvm_contract_examples.cpp),
+run by FAST; it deliberately exercises an unavailable provider and does not simulate
+working hardware. Native provider behavior is qualified separately.

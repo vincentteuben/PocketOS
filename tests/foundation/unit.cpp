@@ -1124,7 +1124,7 @@ TEST(VM_LoadValidateInstantiateAndRunHelloWorld) {
     PocketOSAbiSystemApi sys{}; sys.struct_size=sizeof(sys);sys.version=POCKETOS_APP_ABI_VERSION;
     PocketOSAbiServiceApi svc{};svc.struct_size=sizeof(svc);svc.version=POCKETOS_APP_ABI_VERSION;
     PocketOSAbiIoApi io{};io.struct_size=sizeof(io);io.version=POCKETOS_APP_ABI_VERSION;
-    PocketOSApplicationAbi abi={sizeof(abi),POCKETOS_APP_ABI_VERSION,reinterpret_cast<PocketOSAbiAppHandle*>(1),&sys,&svc,&gfx,&io};
+    PocketOSApplicationAbi abi={sizeof(abi),POCKETOS_APP_ABI_VERSION,reinterpret_cast<PocketOSAbiAppHandle*>(1),&sys,&svc,&gfx,&io,nullptr};
     EXPECT_EQ(pocket_os_vm_run(vm,abi,PocketOSVmLifecycle::Init),PocketOSVmStatus::Halted);
     EXPECT_EQ(vm_clears,1); EXPECT_EQ(pocket_os_vm_run(vm,abi,PocketOSVmLifecycle::Update),PocketOSVmStatus::Halted); EXPECT_EQ(vm_texts,1);
 }

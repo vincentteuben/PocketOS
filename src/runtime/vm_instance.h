@@ -1,6 +1,7 @@
 #pragma once
 
 #include "runtime/app_instance.h"
+#include "runtime/contract_file_scope.h"
 #include "vm/vm.h"
 
 class PocketOS;
@@ -14,6 +15,7 @@ enum class PocketOSVmInstanceState : uint8_t { Empty, Loaded, Active, Exited, Fa
 class PocketOSVmInstance final {
 public:
     PocketOSVmInstance() = default;
+    ~PocketOSVmInstance();
     PocketOSVmInstance(const PocketOSVmInstance&) = delete;
     PocketOSVmInstance& operator=(const PocketOSVmInstance&) = delete;
     PocketOSVmInstance(PocketOSVmInstance&&) = delete;
@@ -22,10 +24,13 @@ public:
     // Only the trusted native integrator supplies the registered application ID
     // and optional explicit service policy. The default admits only selected
     // telemetry reads; custom policies must independently authorize every key.
+    // Contract instruction access is separately denied by default. A trusted
+    // contract policy may authorize specific operations, never privileged ones.
     // Reject replacement while active. Any failed inactive load leaves no
     // previously loaded executable instance.
     bool load(PocketOS& os, const char* registered_app_id, const void* package, size_t size,
-              PocketOSVmServicePolicy policy = nullptr, void* policy_user = nullptr);
+              PocketOSVmServicePolicy policy = nullptr, void* policy_user = nullptr,
+              PocketOSVmContractPolicy contract_policy = nullptr, void* contract_user = nullptr);
     bool start();
     bool update();
     bool event(const PocketOSAbiEvent& event);
@@ -40,6 +45,7 @@ public:
     PocketOSApplicationAbi abi() const { return host_; }
 
 private:
+    void release_file_scope();
     bool active_identity() const;
     bool run(PocketOSVmLifecycle lifecycle, const PocketOSAbiEvent* event = nullptr);
     bool matches(const PocketOSAppInstance& instance, const PocketOSApplicationAbi& host) const;
@@ -49,6 +55,7 @@ private:
     static bool event_callback(PocketOSAppInstance&, PocketOSApplicationAbi&, const PocketOSAbiEvent&);
     static void exit_callback(PocketOSAppInstance&, PocketOSApplicationAbi&);
 
+    PocketOSContractFileScope file_scope_{};
     PocketOSVm vm_{};
     PocketOSAppInstance instance_{};
     PocketOSApplicationAbi host_{};

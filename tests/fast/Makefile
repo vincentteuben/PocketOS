@@ -9,10 +9,13 @@ GRAPHICS_TESTS := native_graphics time_display clock_outlines pocketgui_componen
 GRAPHICS_OBJECTS := $(addprefix $(OUT)/tests/,$(addsuffix .o,$(GRAPHICS_TESTS)))
 
 .PHONY: all
-all: $(OUT)/unit $(OUT)/vm_contract_bridge $(addprefix $(OUT)/,$(GRAPHICS_TESTS))
+all: $(OUT)/unit $(OUT)/vm_contract_bridge $(OUT)/pvm_contract_examples $(addprefix $(OUT)/,$(GRAPHICS_TESTS))
 
 $(OUT)/unit: $(OBJECTS) $(OUT)/configuration
 	$(CXX) $(OBJECTS) -o $@
+
+$(OUT)/pvm_contract_examples: $(OUT)/tests/pvm_contract_examples.o $(OUT)/src/vm/vm.o
+	$(CXX) $^ -o $@
 
 $(OUT)/vm_contract_bridge: $(OUT)/tests/vm_contract_bridge.o $(OUT)/src/vm/vm.o
 	$(CXX) $^ -o $@
@@ -36,4 +39,4 @@ $(OUT)/pocketgui_riddim_workspace: $(OUT)/tests/pocketgui_riddim_workspace.o $(O
 $(OUT)/native_graphics: $(OUT)/tests/native_graphics.o $(OUT)/src/graphics/rasta/src/rasta.o $(OUT)/src/graphics/kehmra/src/kehmra.o $(OUT)/src/graphics/fenix/fenix3d.o
 	$(CXX) $^ -o $@
 
--include $(OBJECTS:.o=.d) $(GRAPHICS_OBJECTS:.o=.d) $(OUT)/tests/vm_contract_bridge.d
+-include $(OBJECTS:.o=.d) $(GRAPHICS_OBJECTS:.o=.d) $(OUT)/tests/vm_contract_bridge.d $(OUT)/tests/pvm_contract_examples.d

@@ -1,5 +1,6 @@
 #include "foundation/test.h"
 #include "vm/vm.h"
+#include "abi/contract_operations.h"
 #include <vector>
 
 struct PocketOSAbiAppHandle {
@@ -9,6 +10,10 @@ struct PocketOSAbiAppHandle {
     PocketOSAbiValue output{};
     int32_t args[8] = {};
     char text[256] = {};
+    unsigned contract_calls = 0;
+    uint16_t operation = 0;
+    uint8_t input_bytes[512] = {};
+    size_t input_size = 0, output_capacity = 0, reported_size = 1;
 };
 
 namespace {
@@ -36,6 +41,35 @@ void append_registry(Bytes& code, uint8_t op, uint16_t address) {
     code.push_back(op); append16(code, address);
     code.insert(code.end(), {5,6,'A','U','D','I','O','v','o','l','u','m','e'});
 }
+void append_contract(Bytes& code, uint16_t operation, uint16_t input, uint16_t input_size,
+                     uint16_t output, uint16_t capacity, uint16_t result) {
+    code.push_back(0x13);
+    for (uint16_t w : {operation,input,input_size,output,capacity,result}) append16(code,w);
+}
+Bytes contract(uint16_t operation, uint16_t input = 0, uint16_t input_size = 3,
+               uint16_t output = 8, uint16_t capacity = 4, uint16_t result = 16) {
+    Bytes code;
+    append_contract(code,operation,input,input_size,output,capacity,result);
+    code.push_back(0);
+    return code;
+}
+bool contract_policy(void* user, uint16_t operation) {
+    return !user || operation == *static_cast<const uint16_t*>(user);
+}
+PocketOSAbiStatus contract_callback(PocketOSAbiAppHandle* h, uint16_t operation,
+                                    const uint8_t* input, size_t input_size,
+                                    uint8_t* output, size_t capacity, size_t* written) {
+    ++h->contract_calls; h->operation = operation;
+    h->input_size = input_size; h->output_capacity = capacity;
+    memcpy(h->input_bytes,input,input_size);
+    for(size_t i=0;i<capacity;++i) {
+        EXPECT_EQ(output[i],0u);
+        output[i]=0x42; // Deliberately fill the entire span, including unused tail.
+    }
+    *written=h->reported_size;
+    return h->next_status;
+}
+uint32_t status_word(PocketOSAbiStatus s) { return static_cast<uint32_t>(s); }
 bool equal(const char* actual, size_t count, const char* expected) {
     return count == strlen(expected) && memcmp(actual, expected, count) == 0;
 }
@@ -90,7 +124,8 @@ struct Host {
     PocketOSAbiServiceApi services{sizeof(services),POCKETOS_APP_ABI_VERSION,svc_get,svc_set};
     PocketOSAbiGraphicsApi graphics{sizeof(graphics),POCKETOS_APP_ABI_VERSION,clear,pixel,line,rect,circle,draw_text};
     PocketOSAbiIoApi io{sizeof(io),POCKETOS_APP_ABI_VERSION,nullptr,nullptr,nullptr,nullptr,nullptr};
-    PocketOSApplicationAbi abi{sizeof(abi),POCKETOS_APP_ABI_VERSION,&handle,&system,&services,&graphics,&io};
+    PocketOSAbiContractApi contracts{sizeof(contracts),POCKETOS_APP_ABI_VERSION,contract_callback};
+    PocketOSApplicationAbi abi{sizeof(abi),POCKETOS_APP_ABI_VERSION,&handle,&system,&services,&graphics,&io,&contracts};
     Host() { handle.output.struct_size = sizeof(handle.output); handle.output.type = POCKETOS_ABI_VALUE_INT; handle.output.int_value = 75; }
     Status run(PocketOSVm& vm) { return pocket_os_vm_run(vm,abi,PocketOSVmLifecycle::Init); }
 };
@@ -300,6 +335,141 @@ TEST(TruncatedPackagesAndInvalidLifecycle) {
     PocketOSAbiEvent event{}; event.struct_size=0;
     EXPECT_EQ(pocket_os_vm_run(vm,h.abi,PocketOSVmLifecycle::Event,&event),Status::HostFailure);
     EXPECT_EQ(vm.host_status,POCKETOS_ABI_INVALID_ARGUMENT);
+}
+
+TEST(ContractInstructionDispatchEveryFrozenOperationAndPrivilege) {
+    PocketOSVm vm; Host h;
+    unsigned calls=0, privileged=0;
+    for(uint16_t op=1;op<=POCKETOS_CONTRACT_OPERATION_COUNT;++op) {
+        EXPECT_TRUE(load(vm,contract(op),24));
+        memset(vm.memory,0xee,24);
+        EXPECT_EQ(h.run(vm),Status::Halted);
+        EXPECT_EQ(le32(vm.memory+16),status_word(POCKETOS_ABI_PERMISSION_DENIED));
+        EXPECT_EQ(le32(vm.memory+20),0u); EXPECT_EQ(h.handle.contract_calls,calls);
+        EXPECT_EQ(le32(vm.memory+8),0u);
+        EXPECT_TRUE(load(vm,contract(op),24));
+        memset(vm.memory,0xee,24); vm.contract_policy=contract_policy;
+        vm.memory[0]=0x12; vm.memory[1]=0x34; vm.memory[2]=0x56;
+        EXPECT_EQ(h.run(vm),Status::Halted);
+        if(pocketos_contract_operation_privileged(op)) {
+            ++privileged;
+            EXPECT_EQ(h.handle.contract_calls,calls);
+            EXPECT_EQ(le32(vm.memory+16),status_word(POCKETOS_ABI_PERMISSION_DENIED));
+            EXPECT_EQ(le32(vm.memory+20),0u); EXPECT_EQ(le32(vm.memory+8),0u);
+        } else {
+            EXPECT_EQ(h.handle.contract_calls,++calls); EXPECT_EQ(h.handle.operation,op);
+            EXPECT_EQ(h.handle.input_size,3u); EXPECT_EQ(h.handle.output_capacity,4u);
+            EXPECT_EQ(h.handle.input_bytes[0],0x12u); EXPECT_EQ(h.handle.input_bytes[1],0x34u);
+            EXPECT_EQ(h.handle.input_bytes[2],0x56u);
+            EXPECT_EQ(le32(vm.memory+16),status_word(POCKETOS_ABI_OK));
+            EXPECT_EQ(le32(vm.memory+20),1u); EXPECT_EQ(le32(vm.memory+8),0x42u);
+        }
+        EXPECT_EQ(vm.memory[0],0x12u); EXPECT_EQ(vm.memory[1],0x34u); EXPECT_EQ(vm.memory[2],0x56u);
+        EXPECT_EQ(vm.memory[7],0xeeu); EXPECT_EQ(vm.memory[12],0xeeu);
+    }
+    EXPECT_EQ(privileged,8u); EXPECT_EQ(calls,79u);
+}
+
+TEST(ContractInstructionBoundsAndUnknownIds) {
+    PocketOSVm vm; Host h;
+    const uint16_t op=POCKETOS_CONTRACT_DISPLAY_GET_RESOLUTION_X;
+    for(uint16_t bad : {uint16_t(0),uint16_t(POCKETOS_CONTRACT_OPERATION_COUNT+1),uint16_t(0xffff)}) {
+        EXPECT_FALSE(load(vm,contract(bad),24)); EXPECT_EQ(vm.status,Status::InvalidInstruction);
+    }
+    const auto code=contract(op);
+    for(size_t n=1;n<code.size();++n) {
+        EXPECT_FALSE(load(vm,Bytes(code.begin(),code.begin()+n),24)); EXPECT_EQ(vm.status,Status::InvalidPackage);
+    }
+    EXPECT_FALSE(load(vm,contract(op,0xffff,0),24)); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,contract(op,22,3),24)); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,contract(op,0,0xffff),24)); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,contract(op,0,3,23,2),24)); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,contract(op,0,3,8,4,17),24)); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,contract(op,0,3,2,4),24)); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,contract(op,15,3,8,4),24)); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,contract(op,0,3,13,4),24)); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,contract(op,0,3,8,4,9),24)); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    // Empty spans may coincide with the fixed status cell, or point to the exact end.
+    EXPECT_TRUE(load(vm,contract(op,0,0,24,0,0),24)); vm.contract_policy=contract_policy;
+    h.handle.reported_size=0;
+    EXPECT_EQ(h.run(vm),Status::Halted); EXPECT_EQ(h.handle.input_size,0u);
+    EXPECT_EQ(h.handle.output_capacity,0u); EXPECT_EQ(le32(vm.memory),status_word(POCKETOS_ABI_OK));
+    // Runtime checks follow the exact same decoder as load-time checks.
+    EXPECT_TRUE(load(vm,code,24)); vm.contract_policy=contract_policy;
+    vm.code[7]=0xff; vm.code[8]=0xff; // Corrupted output address.
+    EXPECT_EQ(h.run(vm),Status::MemoryBounds); EXPECT_EQ(h.handle.contract_calls,1u);
+}
+
+TEST(ContractInstructionRecoverableFailuresAndLegacyAbi) {
+    PocketOSVm vm; Host h;
+    const uint16_t operation=POCKETOS_CONTRACT_AUDIO_AVAILABLE;
+    const auto code=contract(operation);
+    auto setup=[&](){
+        EXPECT_TRUE(load(vm,code,24));
+        vm.contract_policy=contract_policy;
+        memset(vm.memory,0xaa,24);
+    };
+    auto failure=[&](PocketOSAbiStatus status) {
+        EXPECT_EQ(h.run(vm),Status::Halted); EXPECT_EQ(vm.host_status,POCKETOS_ABI_OK);
+        EXPECT_EQ(le32(vm.memory+16),status_word(status)); EXPECT_EQ(le32(vm.memory+20),0u);
+        EXPECT_EQ(le32(vm.memory+8),0u); EXPECT_EQ(vm.memory[7],0xaau); EXPECT_EQ(vm.memory[12],0xaau);
+    };
+    h.abi.struct_size=POCKETOS_APP_ABI_V1_SIZE;
+    EXPECT_EQ(pocketos_application_abi_validate(&h.abi),POCKETOS_ABI_OK);
+    EXPECT_TRUE(load(vm,{1,0,0,0})); EXPECT_EQ(h.run(vm),Status::Halted);
+    setup(); failure(POCKETOS_ABI_CAPABILITY_MISSING); EXPECT_EQ(h.handle.contract_calls,0u);
+    h.abi.struct_size=sizeof(h.abi); h.abi.contracts=nullptr;
+    setup(); failure(POCKETOS_ABI_CAPABILITY_MISSING);
+    h.abi.contracts=&h.contracts; h.contracts.struct_size=8;
+    setup(); failure(POCKETOS_ABI_INVALID_ARGUMENT);
+    h.contracts.struct_size=sizeof(h.contracts); h.contracts.version=0;
+    setup(); failure(POCKETOS_ABI_UNSUPPORTED_VERSION);
+    h.contracts.version=POCKETOS_APP_ABI_VERSION; h.contracts.call=nullptr;
+    setup(); failure(POCKETOS_ABI_CAPABILITY_MISSING);
+    EXPECT_EQ(h.handle.contract_calls,0u);
+    h.contracts.call=contract_callback;
+    uint16_t other=POCKETOS_CONTRACT_AUDIO_WRITE;
+    setup(); vm.contract_policy_user=&other; failure(POCKETOS_ABI_PERMISSION_DENIED);
+    EXPECT_EQ(h.handle.contract_calls,0u);
+    for(PocketOSAbiStatus status : {POCKETOS_ABI_INVALID_ARGUMENT,POCKETOS_ABI_PERMISSION_DENIED,
+            POCKETOS_ABI_CAPABILITY_MISSING,POCKETOS_ABI_BUFFER_TOO_SMALL,
+            POCKETOS_ABI_NOT_FOUND,POCKETOS_ABI_BACKEND_FAILURE}) {
+        h.handle.next_status=status; setup(); failure(status);
+    }
+    h.handle.next_status=POCKETOS_ABI_OK; h.handle.reported_size=5;
+    setup(); failure(POCKETOS_ABI_BACKEND_FAILURE);
+    h.handle.reported_size=static_cast<size_t>(-1);
+    setup(); failure(POCKETOS_ABI_BACKEND_FAILURE);
+    EXPECT_EQ(h.handle.contract_calls,8u);
+    // A caller can branch on explicit contract error status and continue.
+    Bytes branch; append_contract(branch,operation,0,0,0,0,0);
+    branch.insert(branch.end(),{0x0d,0,0,25,0,0x09,8,0,0x34,0x12,0,0,0});
+    EXPECT_TRUE(load(vm,branch,12)); vm.contract_policy=contract_policy;
+    h.handle.reported_size=0; h.handle.next_status=POCKETOS_ABI_CAPABILITY_MISSING;
+    EXPECT_EQ(h.run(vm),Status::Halted); EXPECT_EQ(le32(vm.memory+8),0x1234u);
+    EXPECT_TRUE(load(vm,branch,12)); vm.contract_policy=contract_policy;
+    h.handle.next_status=POCKETOS_ABI_OK;
+    EXPECT_EQ(h.run(vm),Status::Halted); EXPECT_EQ(le32(vm.memory+8),0u);
+}
+
+TEST(U8GetPackedByteZeroExtensionAndAliasing) {
+    PocketOSVm vm; Host h;
+    // Maximum valid source and destination, with source inside the destination.
+    EXPECT_TRUE(load(vm,{0x14,0xfc,1,0xff,1,0}));
+    vm.memory[507]=0x42; vm.memory[508]=0xaa; vm.memory[509]=0xbb;
+    vm.memory[510]=0xcc; vm.memory[511]=0xfe;
+    EXPECT_EQ(h.run(vm),Status::Halted); EXPECT_EQ(le32(vm.memory+508),0xfeu);
+    EXPECT_EQ(vm.memory[507],0x42u);
+    EXPECT_TRUE(load(vm,{0x14,0,0,4,0,0},5));
+    vm.memory[4]=0x80;
+    EXPECT_EQ(h.run(vm),Status::Halted); EXPECT_EQ(le32(vm.memory),0x80u);
+    EXPECT_EQ(vm.memory[4],0x80u);
+    EXPECT_FALSE(load(vm,{0x14,0xfd,1,0xff,1,0})); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,{0x14,0xfc,1,0,2,0})); EXPECT_EQ(vm.status,Status::MemoryBounds);
+    EXPECT_FALSE(load(vm,{0x14,0,0,0},4)); EXPECT_EQ(vm.status,Status::InvalidPackage);
+    EXPECT_TRUE(load(vm,{0x14,0,0,0,0,0},4));
+    vm.code[3]=4; // Runtime source check also rejects the one-past-end pointer.
+    EXPECT_EQ(h.run(vm),Status::MemoryBounds);
 }
 
 int main() { return run_tests(); }

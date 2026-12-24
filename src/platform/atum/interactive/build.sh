@@ -17,7 +17,7 @@ compile_guest() {
     destination=$1
     shift
     # Keep the 1 MiB BOOT contract, complete app catalogue and fast renderer.
-    # Size-optimize UI/diagnostic orchestration, console and cold boot code;
+    # Size-optimize UI/diagnostic orchestration, native ABI/VM and boot code;
     # graphics, SILK, animation, games and RIDDIM retain existing -O2.
     # Strip the guest and compact padded WASM code relocations at link time.
     # This saves storage without changing instructions, resource assets or
@@ -25,9 +25,9 @@ compile_guest() {
     objects=""
     hot_sources=""
     mkdir -p "$destination/app-objects"
-    for source in $CORE $POCKETOS_APP_SOURCES; do
+    for source in $CORE $POCKETOS_APP_SOURCES $POCKETOS_RUNTIME_SOURCES; do
         case "$source" in
-            */core/boot.cpp|*/core/console.cpp|*/apps/*)
+            */core/boot.cpp|*/core/console.cpp|*/core/context.cpp|*/core/bridge.cpp|*/core/registry.cpp|*/core/logging.cpp|*/runtime/*|*/vm/*|*/apps/*)
                 case "$source" in
                     */riddim/*|*/fountain/*|*/fenix/*|*/flappy/*|*/groveguard/*|*/pocket_cube/*|*/spectacle/*|*/animation/*|*/launcher/*)
                         hot_sources="$hot_sources $source"; continue ;;
@@ -43,7 +43,7 @@ compile_guest() {
 "${CXX:-clang++}" --target=wasm32 -std=c++17 -O2 -ffreestanding -fno-exceptions -fno-rtti \
     -fno-threadsafe-statics -fno-use-cxa-atexit -nostdlib -ffunction-sections -fdata-sections \
     "$@" -DPOCKET_OS_FREESTANDING=1 -I"$TARGET" -I"$WEB" -Isrc $hot_sources $POCKETOS_RESOURCE_SOURCES \
-     $POCKETOS_RUNTIME_SOURCES $objects \
+     $objects \
     src/drivers/video.cpp src/drivers/input.cpp src/drivers/audio.cpp src/drivers/storage.cpp src/drivers/sensors.cpp src/drivers/network.cpp src/drivers/register.cpp \
     src/services/video.cpp src/services/input.cpp src/services/audio.cpp src/services/storage.cpp src/services/theme.cpp src/services/logging.cpp src/services/datetime.cpp src/services/orientation.cpp src/services/power.cpp src/services/network.cpp src/services/register.cpp \
     "$TARGET/pocketos.cpp" "$TARGET/allocator.cpp" "$WEB/runtime.cpp" -Wl,--no-entry -Wl,-z,stack-size=262144 -Wl,--export-memory -Wl,--strip-all -Wl,--compress-relocations \

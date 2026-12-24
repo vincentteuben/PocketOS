@@ -6,7 +6,7 @@ Contracts pin: [`4fc27a9`](https://github.com/vincentteuben/PocketOS-Contracts/t
 
 Every public callable declaration is grouped below, including constructor/destructor declarations separately as C++ lifetime management. `native` = a fitting native path exists on at least one target; `adapted` = only a subset or semantic/format adapter exists; `missing` = no verified portable path; `privileged` = host-only, intentionally not exposed to app/VM; `metadata` = descriptor, not a callable hardware operation. These are **source** classifications, not hardware acceptance or proof every target provides the feature.
 
-Registry references include layer, type, access and existing unit. `control` means validated write, subject to provider and policy; `RO` means producer-only. Readiness is runtime-dependent; absent, stale or sentinel values are not proof of working hardware. The VM only accesses Services keys allowed by its host policy, not raw driver/core registries or pointers. The `registry-read`/`registry-control`/`system`/`graphics` column identifies the available transport, **not** unrestricted permission or full contract equivalence. `none` means no corresponding PVM1 request. See [VM instructions](VM_INSTRUCTIONS.md), [Registry schema](REGISTRY_KEYS.md), [ABI](../src/abi/application.h) and [programmer reference](CONTRACTS.md).
+Registry references include layer, type, access and existing unit. `control` means validated write, subject to provider and policy; `RO` means producer-only. Readiness is runtime-dependent; absent, stale or sentinel values are not proof of working hardware. The VM only accesses Services keys allowed by its host policy, not raw driver/core registries or pointers. The `registry-read`/`registry-control`/`system`/`graphics` column identifies the original dedicated transport, **not** unrestricted permission or full contract equivalence. `none` means no corresponding legacy dedicated request. Every callable operation now also has a separately classified stable CONTRACT_CALL ID (see below). The remaining native/legacy gap column preserves provider constraints from the pinned audit; the new [wire-format reference](VM_CONTRACT_OPERATIONS.md) records current Contract-call payloads and native bridge disposition. See [VM instructions](VM_INSTRUCTIONS.md), [Registry schema](REGISTRY_KEYS.md), [ABI](../src/abi/application.h) and [programmer reference](CONTRACTS.md).
 
 ## Accelerometer
 
@@ -16,13 +16,14 @@ Acceleration including gravity, m/s², native axes +X right, +Y up, +Z out.
 
 C++ lifetime (not a VM request): `virtual ~Accelerometer()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool get(float& x, float& y, float& z) const` | **adapted** — Platform accel_x/y/z (native Tab5 BMI270 and host simulation); ORIENT publishes canonical-unit aliases, legacy fields stay in g. | services.get(ORIENT,...); `registry-read` | Deliver one coherent triple and normalize axes on every target. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool get(float& x, float& y, float& z) const` | **adapted** — Platform accel_x/y/z (native Tab5 BMI270 and host simulation); ORIENT publishes canonical-unit aliases, legacy fields stay in g. | services.get(ORIENT,...); `registry-read` | Deliver one coherent triple and normalize axes on every target. | 1 — capability missing |
 
 - **get** — readiness: Check ORIENT/ready; validate axes per provider.
   - Registry: `Drivers:/SENSORS/imu_ready` (Bool, RO, —); `Drivers:/SENSORS/ax` (Float, RO, g); `Drivers:/SENSORS/ay` (Float, RO, g); `Drivers:/SENSORS/az` (Float, RO, g); `Services:/ORIENT/ready` (Bool, RO, —); `Services:/ORIENT/ax` (Float, RO, g); `Services:/ORIENT/ay` (Float, RO, g); `Services:/ORIENT/az` (Float, RO, g); `Services:/ORIENT/ax_mps2` (Float, RO, m/s²); `Services:/ORIENT/ay_mps2` (Float, RO, m/s²); `Services:/ORIENT/az_mps2` (Float, RO, m/s²).
   - Examples/source fixtures: [level.cpp](../src/apps/level/level.cpp), [gyroaccel.cpp](../src/apps/gyroaccel/gyroaccel.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [platform.cpp](../src/platform/tab5_native/main/platform.cpp), [sensors.cpp](../src/drivers/sensors.cpp), [orientation.cpp](../src/services/orientation.cpp).
 
@@ -34,21 +35,24 @@ SAMPLE_RATE=44100; CHANNELS=2. Signed interleaved stereo PCM16; counts are frame
 
 C++ lifetime (not a VM request): `virtual ~Audio()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual uint32_t available() const` | **missing** — No universal frame-capacity query; hosted PCM pull or native Tab5 PcmWrite queue returns Busy. | No PCM queue API; `none` | Expose bounded frame-capacity query. |
-| `virtual uint32_t write(const int16_t* samples, uint32_t frames)`; `virtual void clear()` | **adapted** — play_pcm/stream_pcm/loop_pcm, stop_pcm_loop/stream detach; native Tab5 PcmWrite and PcmStop blocks (256 frames, 16000 Hz; PcmStop clears both streams). | No PCM data call; `none` | Adapt sample rate/channels and partial-count semantics; output-only clear; no VM buffer bridge. |
-| `virtual void set_volume(uint8_t percent)` | **native** — AUDIO/volume validated 0..100; forwards to optional platform callback. | services.set/get(AUDIO,volume); `registry-control` | Not all targets have a hardware volume hook. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual uint32_t available() const` | **missing** — No universal frame-capacity query; hosted PCM pull or native Tab5 PcmWrite queue returns Busy. | No PCM queue API; `none` | Expose bounded frame-capacity query. | 2 — capability missing |
+| `virtual uint32_t write(const int16_t* samples, uint32_t frames)`; `virtual void clear()` | **adapted** — play_pcm/stream_pcm/loop_pcm, stop_pcm_loop/stream detach; native Tab5 PcmWrite and PcmStop blocks (256 frames, 16000 Hz; PcmStop clears both streams). | No PCM data call; `none` | Adapt sample rate/channels and partial-count semantics; output-only clear; no VM buffer bridge. | 3 — capability missing; 4 — capability missing |
+| `virtual void set_volume(uint8_t percent)` | **native** — AUDIO/volume validated 0..100; forwards to optional platform callback. | services.set/get(AUDIO,volume); `registry-control` | Not all targets have a hardware volume hook. | 5 — native bridge |
 
 - **available** — readiness: AUDIO/ready is speaker readiness, not free frame capacity.
   - Registry: `Drivers:/AUDIO/ready` (Bool, RO, —); `Services:/AUDIO/ready` (Bool, RO, —).
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **write, clear** — readiness: Check provider capability, ready, format and operation result.
   - Registry: `Drivers:/AUDIO/ready` (Bool, RO, —); `Services:/AUDIO/ready` (Bool, RO, —); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [riddim.cpp](../src/apps/riddim/riddim.cpp), [hardware.cpp](../src/apps/hardware/hardware.cpp), [app-integration-test.cpp](../src/platform/tab5_native/app-integration-test.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **set_volume** — readiness: Enabled service; actual hardware volume needs callback and ready.
   - Registry: `Drivers:/AUDIO/volume` (Int, RO, %); `Drivers:/AUDIO/muted` (Bool, RO, —); `Drivers:/AUDIO/ready` (Bool, RO, —); `Services:/AUDIO/volume` (Int, control, %); `Services:/AUDIO/muted` (Bool, control, —); `Services:/AUDIO/ready` (Bool, RO, —).
   - Examples/source fixtures: [system_smoke.pos](../scripts/system_smoke.pos), [audio.cpp](../src/apps/audio/audio.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [app.h](../src/pocketos/app.h), [context.cpp](../src/core/context.cpp), [platform.h](../src/pocketos/platform.h), [peripheral.h](../src/pocketos/peripheral.h), [extended.hpp](../src/platform/tab5_native/main/extended.hpp), [audio.cpp](../src/services/audio.cpp).
 
@@ -60,13 +64,14 @@ Privileged persistent byte storage and execution path; capacity/addresses uint32
 
 C++ lifetime (not a VM request): `virtual ~Bootloader()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool tx(uint8_t byte)`; `virtual bool rx(uint8_t* byte)`; `virtual uint32_t capacity() const`; `virtual bool write(uint32_t address, uint8_t byte)`; `virtual bool read(uint32_t address, uint8_t* byte)`; `virtual bool boot(uint32_t address, int32_t* result)` | **privileged** — ATUM SPARK/FLAME/BURNER and hosted RAITH boot paths, not app files. | Not app ABI; `none` | Do not expose flashing, raw boot storage or boot execution to untrusted apps; qualify on boot targets. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool tx(uint8_t byte)`; `virtual bool rx(uint8_t* byte)`; `virtual uint32_t capacity() const`; `virtual bool write(uint32_t address, uint8_t byte)`; `virtual bool read(uint32_t address, uint8_t* byte)`; `virtual bool boot(uint32_t address, int32_t* result)` | **privileged** — ATUM SPARK/FLAME/BURNER and hosted RAITH boot paths, not app files. | Not app ABI; `none` | Do not expose flashing, raw boot storage or boot execution to untrusted apps; qualify on boot targets. | 6 — privileged; 7 — privileged; 8 — privileged; 9 — privileged; 10 — privileged; 11 — privileged |
 
 - **tx, rx, capacity, write, read, boot** — readiness: Boot mechanism/storage are platform-specific.
   - Registry: no direct property/command mapping.
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [README.md](../src/platform/atum/README.md), [README.md](../src/platform/raith_null/README.md), [README.md](../src/platform/tab5_native/README.md).
 
@@ -78,13 +83,14 @@ Complete RGB888 frame, tightly packed 3 bytes/pixel; dimension queries uint32_t,
 
 C++ lifetime (not a VM request): `virtual ~Camera()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual uint32_t get_resolution_x() const`; `virtual uint32_t get_resolution_y() const`; `virtual bool capture(uint8_t* pixels, uint32_t capacity)` | **adapted** — Native Tab5 CameraStart/Read/Stop/Capture profile-dependent; fixed 128x96 RGB565 preview, asynchronous SD-file still capture. | No camera ABI; `none` | Bridge resolution and RGB888 output buffer semantics with explicit capacity, ownership and conversion. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual uint32_t get_resolution_x() const`; `virtual uint32_t get_resolution_y() const`; `virtual bool capture(uint8_t* pixels, uint32_t capacity)` | **adapted** — Native Tab5 CameraStart/Read/Stop/Capture profile-dependent; fixed 128x96 RGB565 preview, asynchronous SD-file still capture. | No camera ABI; `none` | Bridge resolution and RGB888 output buffer semantics with explicit capacity, ownership and conversion. | 12 — capability missing; 13 — capability missing; 14 — capability missing |
 
 - **get_resolution_x, get_resolution_y, capture** — readiness: Provider Camera/CameraStill features and ready/Busy results; no camera width/height keys.
   - Registry: `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [hardware.cpp](../src/apps/hardware/hardware.cpp), [app-integration-test.cpp](../src/platform/tab5_native/app-integration-test.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [peripheral.h](../src/pocketos/peripheral.h), [extended.hpp](../src/platform/tab5_native/main/extended.hpp), [hardware.cpp](../src/apps/hardware/hardware.cpp).
 
@@ -96,21 +102,24 @@ Time {uint8_t hour,minute,second}; Date {uint16_t year; uint8_t month,day}; Date
 
 C++ lifetime (not a VM request): `virtual ~Clock()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool get_time(Time& value) const`; `virtual bool get_date(Date& value) const`; `virtual bool get(DateTime& value) const` | **adapted** — RTC/DATETIME snapshot; native Tab5 ClockRead provides validated full calendar, other providers may use local civil time. | services.get(DATETIME,...) for snapshot; no atomic Clock read; `registry-read` | Normalize UTC explicitly; atomic date/time and avoid mixed snapshots. |
-| `virtual bool set_time(const Time& value)`; `virtual bool set_date(const Date& value)`; `virtual bool set(const DateTime& value)` | **adapted** — Native Tab5 ClockSet validates an entire 2000..2099 date/time and writes RTC. | No clock setter ABI; `none` | Portable UTC writer; read/modify/write for partial setters with atomic semantics. |
-| `virtual int64_t now() const` | **missing** — No universal signed 64-bit UTC Unix-seconds API; DATETIME is not equivalent. | None; `none` | Signed 64-bit UTC timestamp, -1 unavailable; do not infer UTC from local fields. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool get_time(Time& value) const`; `virtual bool get_date(Date& value) const`; `virtual bool get(DateTime& value) const` | **adapted** — RTC/DATETIME snapshot; native Tab5 ClockRead provides validated full calendar, other providers may use local civil time. | services.get(DATETIME,...) for snapshot; no atomic Clock read; `registry-read` | Normalize UTC explicitly; atomic date/time and avoid mixed snapshots. | 15 — capability missing; 16 — capability missing; 17 — capability missing |
+| `virtual bool set_time(const Time& value)`; `virtual bool set_date(const Date& value)`; `virtual bool set(const DateTime& value)` | **adapted** — Native Tab5 ClockSet validates an entire 2000..2099 date/time and writes RTC. | No clock setter ABI; `none` | Portable UTC writer; read/modify/write for partial setters with atomic semantics. | 18 — capability missing; 19 — capability missing; 20 — capability missing |
+| `virtual int64_t now() const` | **missing** — No universal signed 64-bit UTC Unix-seconds API; DATETIME is not equivalent. | None; `none` | Signed 64-bit UTC timestamp, -1 unavailable; do not infer UTC from local fields. | 21 — capability missing |
 
 - **get_time, get_date, get** — readiness: Check DATETIME/ready for time and calendar_ready for date; native ClockRead status is authoritative.
   - Registry: `Drivers:/SENSORS/rtc_ready` (Bool, RO, —); `Drivers:/SENSORS/hour` (Int, RO, —); `Drivers:/SENSORS/minute` (Int, RO, —); `Drivers:/SENSORS/second` (Int, RO, —); `Services:/DATETIME/ready` (Bool, RO, —); `Services:/DATETIME/calendar_ready` (Bool, RO, —); `Services:/DATETIME/hour` (Int, RO, —); `Services:/DATETIME/minute` (Int, RO, —); `Services:/DATETIME/second` (Int, RO, —); `Services:/DATETIME/year` (Int, RO, —); `Services:/DATETIME/month` (Int, RO, —); `Services:/DATETIME/day` (Int, RO, —); `Services:/DATETIME/calendar_day` (Int, RO, —); `Services:/DATETIME/hhmm` (String, RO, —); `Services:/DATETIME/hhmmss` (String, RO, —); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [time.cpp](../src/apps/time/time.cpp), [hardware.cpp](../src/apps/hardware/hardware.cpp), [app-integration-test.cpp](../src/platform/tab5_native/app-integration-test.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **set_time, set_date, set** — readiness: Requires permitted native provider, valid calendar and Ok result.
   - Registry: `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [hardware.cpp](../src/apps/hardware/hardware.cpp), [app-integration-test.cpp](../src/platform/tab5_native/app-integration-test.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **now** — readiness: No epoch validity indication.
   - Registry: `Services:/DATETIME/ready` (Bool, RO, —); `Services:/DATETIME/calendar_ready` (Bool, RO, —); `Services:/DATETIME/year` (Int, RO, —); `Services:/DATETIME/month` (Int, RO, —); `Services:/DATETIME/day` (Int, RO, —); `Services:/DATETIME/hour` (Int, RO, —); `Services:/DATETIME/minute` (Int, RO, —); `Services:/DATETIME/second` (Int, RO, —); `Services:/DATETIME/calendar_day` (Int, RO, —).
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [peripheral.h](../src/pocketos/peripheral.h), [platform.cpp](../src/platform/tab5_native/main/platform.cpp), [extended.hpp](../src/platform/tab5_native/main/extended.hpp), [datetime.cpp](../src/services/datetime.cpp).
 
@@ -122,17 +131,19 @@ Nonblocking byte counts; capacity/size uint32_t; UTF-8 convention.
 
 C++ lifetime (not a VM request): `virtual ~Console()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual uint32_t available() const`; `virtual uint32_t read(void* data, uint32_t capacity)` | **adapted** — Interactive console input and serial routing; no general raw byte queue. | No raw console read API; `none` | Add validated byte queue; no unrestricted shell command execution from VM. |
-| `virtual uint32_t write(const void* data, uint32_t size)` | **adapted** — console_write sends NUL-terminated lines; serial driver TX and target callbacks. | No raw console write API; `none` | Length-delimited raw writes and nonblocking partial byte counts. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual uint32_t available() const`; `virtual uint32_t read(void* data, uint32_t capacity)` | **adapted** — Interactive console input and serial routing; no general raw byte queue. | No raw console read API; `none` | Add validated byte queue; no unrestricted shell command execution from VM. | 22 — capability missing; 23 — capability missing |
+| `virtual uint32_t write(const void* data, uint32_t size)` | **adapted** — console_write sends NUL-terminated lines; serial driver TX and target callbacks. | No raw console write API; `none` | Length-delimited raw writes and nonblocking partial byte counts. | 24 — capability missing |
 
 - **available, read** — readiness: Serial ready indicates port readiness, not pending byte count.
   - Registry: `Drivers:/SERIAL/ready` (Bool, RO, —).
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **write** — readiness: Depends on enabled target serial/console route.
   - Registry: `Drivers:/SERIAL/ready` (Bool, RO, —); `Drivers:/SERIAL/tx` (String, RO, —); `Drivers:/SERIAL/tx_done` (Int, RO, —); `Drivers:/SERIAL/tx_seq` (Int, RO, —).
   - Examples/source fixtures: [serial_smoke.pos](../scripts/serial_smoke.pos).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [app.h](../src/pocketos/app.h), [context.cpp](../src/core/context.cpp), [platform.h](../src/pocketos/platform.h), [serial.cpp](../src/drivers/serial.cpp), [console.cpp](../src/core/console.cpp).
 
@@ -144,25 +155,29 @@ PixelFormat:uint8_t = BPP1(1), BPP2(2), BPP4(4), BPP8(8), RGB565(16), RGB888(24)
 
 C++ lifetime (not a VM request): `Display(int res_x, int res_y, PixelFormat pf)`; `virtual ~Display()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `int get_resolution_x() const`; `int get_resolution_y() const` | **native** — Context width()/height() in logical px, uint16_t. | system.width/height; services.get(VIDEO,...); `system` | Exact int width/height covered for supported logical sizes; host resize may not resize guest. |
-| `PixelFormat get_pixel_format() const` | **adapted** — VIDEO/format uses PocketOS platform enum, not canonical PixelFormat numeric values; core RGB565 buffer. | services.get(VIDEO,format); `registry-read` | Explicit map all seven canonical formats, never cast OS enum to Contract enum. |
-| `virtual void set_pixel(int x, int y, uint32_t color)`; `virtual void fill_span(int x, int y, int w, uint32_t color)`; `virtual void fill_rect(int x, int y, int w, int h, uint32_t color)`; `virtual void clear(uint32_t color)` | **adapted** — Context pixel/line/fill_rect/clear; only RGB565 app colors; fill_span can use horizontal line, rect radius zero. | graphics.pixel/line/rect/clear; `graphics` | Canonical uint32_t colors require format conversion; not every canonical scanout format works. |
-| `virtual uint32_t get_pixel(int x, int y) const`; `virtual const void* pixels() const` | **adapted** — Internal graphics readback; public copy_rgb565_frame copies caller-owned RGB565 data. | No readback or borrowed pointer ABI; `none` | Use bounded copy or opaque handle, never lend raw pointer to VM. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `int get_resolution_x() const`; `int get_resolution_y() const` | **native** — Context width()/height() in logical px, uint16_t. | system.width/height; services.get(VIDEO,...); `system` | Exact int width/height covered for supported logical sizes; host resize may not resize guest. | 25 — native bridge; 26 — native bridge |
+| `PixelFormat get_pixel_format() const` | **adapted** — VIDEO/format uses PocketOS platform enum, not canonical PixelFormat numeric values; core RGB565 buffer. | services.get(VIDEO,format); `registry-read` | Explicit map all seven canonical formats, never cast OS enum to Contract enum. | 27 — native bridge |
+| `virtual void set_pixel(int x, int y, uint32_t color)`; `virtual void fill_span(int x, int y, int w, uint32_t color)`; `virtual void fill_rect(int x, int y, int w, int h, uint32_t color)`; `virtual void clear(uint32_t color)` | **adapted** — Context pixel/line/fill_rect/clear; only RGB565 app colors; fill_span can use horizontal line, rect radius zero. | graphics.pixel/line/rect/clear; `graphics` | Canonical uint32_t colors require format conversion; not every canonical scanout format works. | 28 — native bridge; 29 — native bridge; 30 — native bridge; 31 — native bridge |
+| `virtual uint32_t get_pixel(int x, int y) const`; `virtual const void* pixels() const` | **adapted** — Internal graphics readback; public copy_rgb565_frame copies caller-owned RGB565 data. | No readback or borrowed pointer ABI; `none` | Use bounded copy or opaque handle, never lend raw pointer to VM. | 32 — native bridge; 33 — native bridge |
 
 - **get_resolution_x, get_resolution_y** — readiness: VIDEO/ready and positive dimensions; headless can be zero.
   - Registry: `Drivers:/VIDEO/ready` (Bool, RO, —); `Drivers:/VIDEO/width` (Int, RO, px); `Drivers:/VIDEO/height` (Int, RO, px); `Services:/VIDEO/ready` (Bool, RO, —); `Services:/VIDEO/width` (Int, RO, px); `Services:/VIDEO/height` (Int, RO, px).
   - Examples/source fixtures: [video.cpp](../src/apps/video/video.cpp), [video_smoke.pos](../scripts/video_smoke.pos).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **get_pixel_format** — readiness: Check VIDEO/ready; distinguish platform and logical format.
   - Registry: `Drivers:/VIDEO/ready` (Bool, RO, —); `Drivers:/VIDEO/format` (Int, RO, —); `Services:/VIDEO/ready` (Bool, RO, —); `Services:/VIDEO/format` (Int, RO, —).
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **set_pixel, fill_span, fill_rect, clear** — readiness: Active rendering context and valid framebuffer; clip to dimensions.
   - Registry: `Drivers:/VIDEO/ready` (Bool, RO, —); `Services:/VIDEO/ready` (Bool, RO, —).
   - Examples/source fixtures: [video_smoke.pos](../scripts/video_smoke.pos), [validation.pos](../scripts/validation.pos), [unit.cpp](../tests/foundation/unit.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **get_pixel, pixels** — readiness: Framebuffer ready and dimensions/capacity must match.
   - Registry: `Drivers:/VIDEO/ready` (Bool, RO, —); `Services:/VIDEO/ready` (Bool, RO, —).
   - Examples/source fixtures: [unit.cpp](../tests/foundation/unit.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [app.h](../src/pocketos/app.h), [context.cpp](../src/core/context.cpp), [application_abi.cpp](../src/runtime/application_abi.cpp), [video.cpp](../src/drivers/video.cpp), [video.cpp](../src/services/video.cpp).
 
@@ -174,13 +189,14 @@ Result:uint8_t = Ok, NotFound, AlreadyExists, NoSpace, BufferTooSmall, InvalidAr
 
 C++ lifetime (not a VM request): `virtual ~File()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual Result read(void* data, uint32_t capacity, uint32_t& transferred)`; `virtual Result write(const void* data, uint32_t size, uint32_t& transferred)`; `virtual Result seek(uint32_t offset)`; `virtual Result tell(uint32_t& offset) const`; `virtual Result size(uint32_t& bytes) const`; `virtual Result flush()`; `virtual Result close()` | **native** — Scoped pocket_os_open_file returns File* for a provider (hosted guest disk); device support varies. | No File handle ABI (whole-file IO separate); `none` | Bounded non-pointer file handles needed for VM; native Tab5 whole-file IO is not this stream API. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual Result read(void* data, uint32_t capacity, uint32_t& transferred)`; `virtual Result write(const void* data, uint32_t size, uint32_t& transferred)`; `virtual Result seek(uint32_t offset)`; `virtual Result tell(uint32_t& offset) const`; `virtual Result size(uint32_t& bytes) const`; `virtual Result flush()`; `virtual Result close()` | **native** — Scoped pocket_os_open_file returns File* for a provider (hosted guest disk); device support varies. | No File handle ABI (whole-file IO separate); `none` | Bounded non-pointer file handles needed for VM; native Tab5 whole-file IO is not this stream API. | 34 — native bridge; 35 — native bridge; 36 — native bridge; 37 — native bridge; 38 — native bridge; 39 — native bridge; 40 — native bridge |
 
 - **read, write, seek, tell, size, flush, close** — readiness: Check open and each operation result; close then delete; no handle when storage_open unavailable.
   - Registry: no direct property/command mapping.
   - Examples/source fixtures: [unit.cpp](../tests/foundation/unit.cpp), [main.cpp](../src/platform/raith_null/main.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [app_file.h](../src/pocketos/app_file.h), [context.cpp](../src/core/context.cpp), [pocket_os.cpp](../src/core/pocket_os.cpp), [main.cpp](../src/platform/raith_null/main.cpp), [platform.h](../src/pocketos/platform.h).
 
@@ -192,25 +208,29 @@ Uses File::Result and File::Mode; root-relative UTF-8 slash paths; ListCallback 
 
 C++ lifetime (not a VM request): `virtual ~Filesystem()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual Result open(const char*, File::Mode, File*& file)` | **native** — Host scoped stream via pocket_os_open_file; not all targets supply storage_open. | No stream handle ABI; `none` | Portable stream ABI with bounded handles; native Tab5 currently whole-file only. |
-| `virtual Result create(const char* path, const void* data, uint32_t size)`; `virtual Result update(const char* path, const void* data, uint32_t size)` | **adapted** — write_file whole-file backend; native Tab5 mounts dedicated SD/USB folder and reads/writes. | io.storage_write; `none` | Distinct create vs replace behavior, status and namespacing; legacy whole-file is not scoped stream. |
-| `virtual Result read(const char* path, void* data, uint32_t capacity, uint32_t& size)` | **adapted** — read_file/read_file_checked; RAITH guest disk and native Tab5 whole-file. | io.storage_read; `none` | Preserve BufferTooSmall and required size contract on every target. |
-| `virtual Result remove(const char* path)`; `virtual Result get_size(const char* path, uint32_t& size) const`; `virtual Result rename(const char* from, const char* to)`; `virtual Result list(const char* path, ListCallback callback, void* context) const` | **missing** — Some hosted backend capabilities, no universal native app CRUD/list interface. | None; `none` | Expose scoped remove/size/rename and bounded directory iteration; never marshal callback pointers. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual Result open(const char*, File::Mode, File*& file)` | **native** — Host scoped stream via pocket_os_open_file; not all targets supply storage_open. | No stream handle ABI; `none` | Portable stream ABI with bounded handles; native Tab5 currently whole-file only. | 41 — native bridge |
+| `virtual Result create(const char* path, const void* data, uint32_t size)`; `virtual Result update(const char* path, const void* data, uint32_t size)` | **adapted** — write_file whole-file backend; native Tab5 mounts dedicated SD/USB folder and reads/writes. | io.storage_write; `none` | Distinct create vs replace behavior, status and namespacing; legacy whole-file is not scoped stream. | 42 — native bridge; 43 — native bridge |
+| `virtual Result read(const char* path, void* data, uint32_t capacity, uint32_t& size)` | **adapted** — read_file/read_file_checked; RAITH guest disk and native Tab5 whole-file. | io.storage_read; `none` | Preserve BufferTooSmall and required size contract on every target. | 44 — native bridge |
+| `virtual Result remove(const char* path)`; `virtual Result get_size(const char* path, uint32_t& size) const`; `virtual Result rename(const char* from, const char* to)`; `virtual Result list(const char* path, ListCallback callback, void* context) const` | **missing** — Some hosted backend capabilities, no universal native app CRUD/list interface. | None; `none` | Expose scoped remove/size/rename and bounded directory iteration; never marshal callback pointers. | 45 — capability missing; 46 — native bridge; 47 — capability missing; 48 — capability missing |
 
 - **open** — readiness: Check provider and result, scope appdata/APP-ID.
   - Registry: `Drivers:/STORAGE/ready` (Bool, RO, —); `Services:/STORAGE/ready` (Bool, RO, —).
   - Examples/source fixtures: [unit.cpp](../tests/foundation/unit.cpp), [main.cpp](../src/platform/raith_null/main.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **create, update** — readiness: Permission + storage readiness and write result. mb is legacy; total/free explicitly MiB.
   - Registry: `Drivers:/STORAGE/ready` (Bool, RO, —); `Drivers:/STORAGE/mb` (Int, RO, legacy target-defined); `Drivers:/STORAGE/total_mb` (Int, RO, MiB); `Drivers:/STORAGE/free_mb` (Int, RO, MiB); `Services:/STORAGE/ready` (Bool, RO, —); `Services:/STORAGE/mb` (Int, RO, legacy target-defined); `Services:/STORAGE/total_mb` (Int, RO, MiB); `Services:/STORAGE/free_mb` (Int, RO, MiB).
   - Examples/source fixtures: [storage.cpp](../src/apps/storage/storage.cpp), [main.cpp](../src/platform/raith_null/main.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **read** — readiness: Check permission + storage ready and result; backend may not report required size.
   - Registry: `Drivers:/STORAGE/ready` (Bool, RO, —); `Services:/STORAGE/ready` (Bool, RO, —).
   - Examples/source fixtures: [storage.cpp](../src/apps/storage/storage.cpp), [main.cpp](../src/platform/raith_null/main.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **remove, get_size, rename, list** — readiness: Storage ready does not prove these operations.
   - Registry: no direct property/command mapping.
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [app_file.h](../src/pocketos/app_file.h), [app.h](../src/pocketos/app.h), [context.cpp](../src/core/context.cpp), [platform.h](../src/pocketos/platform.h), [main.cpp](../src/platform/raith_null/main.cpp), [platform.cpp](../src/platform/tab5_native/main/platform.cpp), [application_abi.cpp](../src/runtime/application_abi.cpp).
 
@@ -222,17 +242,19 @@ Mode:uint8_t = Input, Output, InputPullUp, InputPullDown; pin uint32_t; digital 
 
 C++ lifetime (not a VM request): `virtual ~GPIO()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool set_mode(uint32_t pin, Mode mode)`; `virtual bool analog_read(uint32_t pin, uint32_t& millivolts) const` | **missing** — No portable GPIO mode/ADC operation. Tab5 internally applies configured expansion pin restrictions. | None; `none` | Explicit board pin namespace, permitted directions and analog mV reading; deny reserved pins. |
-| `virtual bool digital_read(uint32_t pin, bool& value) const`; `virtual bool digital_write(uint32_t pin, bool value)` | **adapted** — Native Tab5 ExpansionPinRead/Write uses uint8_t pin and 0/1 level; only approved expansion connector pins. | No GPIO ABI; `none` | Map uint32_t contract pin to authorized board pin; avoid unrestricted SoC access. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool set_mode(uint32_t pin, Mode mode)`; `virtual bool analog_read(uint32_t pin, uint32_t& millivolts) const` | **missing** — No portable GPIO mode/ADC operation. Tab5 internally applies configured expansion pin restrictions. | None; `none` | Explicit board pin namespace, permitted directions and analog mV reading; deny reserved pins. | 49 — capability missing; 50 — capability missing |
+| `virtual bool digital_read(uint32_t pin, bool& value) const`; `virtual bool digital_write(uint32_t pin, bool value)` | **adapted** — Native Tab5 ExpansionPinRead/Write uses uint8_t pin and 0/1 level; only approved expansion connector pins. | No GPIO ABI; `none` | Map uint32_t contract pin to authorized board pin; avoid unrestricted SoC access. | 51 — capability missing; 52 — capability missing |
 
 - **set_mode, analog_read** — readiness: No generic provider readiness.
   - Registry: no direct property/command mapping.
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **digital_read, digital_write** — readiness: ExpansionGpio available/ready and actual result; Denied for restricted pins.
   - Registry: `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [hardware.cpp](../src/apps/hardware/hardware.cpp), [app-integration-test.cpp](../src/platform/tab5_native/app-integration-test.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [peripheral.h](../src/pocketos/peripheral.h), [extended.hpp](../src/platform/tab5_native/main/extended.hpp), [hardware.cpp](../src/apps/hardware/hardware.cpp).
 
@@ -244,13 +266,14 @@ State {uint32_t buttons; int16_t left_x,left_y,right_x,right_y; uint16_t left_tr
 
 C++ lifetime (not a VM request): `virtual ~Gamepad()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool get(State& state) const` | **adapted** — Semantic move/look axes and action counters from desktop gamepad/keyboard and other providers. | services.get(INPUT,...); `registry-read` | Full raw button bitmask and triggers, device identity and coherent state; normalize axes. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool get(State& state) const` | **adapted** — Semantic move/look axes and action counters from desktop gamepad/keyboard and other providers. | services.get(INPUT,...); `registry-read` | Full raw button bitmask and triggers, device identity and coherent state; normalize axes. | 53 — capability missing |
 
 - **get** — readiness: Check input provider and buttons_ready; these keys are semantic, not gamepad-specific readiness.
   - Registry: `Drivers:/INPUT/button_count` (Int, RO, —); `Drivers:/INPUT/buttons_ready` (Bool, RO, —); `Drivers:/INPUT/jump_count` (Int, RO, —); `Drivers:/INPUT/left_count` (Int, RO, —); `Drivers:/INPUT/look_dx` (Int, RO, —); `Drivers:/INPUT/look_dy` (Int, RO, —); `Drivers:/INPUT/look_sequence` (Int, RO, —); `Drivers:/INPUT/look_x` (Float, RO, —); `Drivers:/INPUT/look_y` (Float, RO, —); `Drivers:/INPUT/move_x` (Float, RO, —); `Drivers:/INPUT/move_y` (Float, RO, —); `Drivers:/INPUT/primary_count` (Int, RO, —); `Drivers:/INPUT/reset_count` (Int, RO, —); `Drivers:/INPUT/right_count` (Int, RO, —); `Drivers:/INPUT/secondary_count` (Int, RO, —); `Drivers:/INPUT/select_count` (Int, RO, —); `Drivers:/INPUT/selected_slot` (Int, RO, —); `Drivers:/INPUT/total_presses` (Int, RO, —); `Services:/INPUT/button_count` (Int, RO, —); `Services:/INPUT/buttons_ready` (Bool, RO, —); `Services:/INPUT/jump_count` (Int, RO, —); `Services:/INPUT/left_count` (Int, RO, —); `Services:/INPUT/look_dx` (Int, RO, —); `Services:/INPUT/look_dy` (Int, RO, —); `Services:/INPUT/look_sequence` (Int, RO, —); `Services:/INPUT/look_x` (Float, RO, —); `Services:/INPUT/look_y` (Float, RO, —); `Services:/INPUT/move_x` (Float, RO, —); `Services:/INPUT/move_y` (Float, RO, —); `Services:/INPUT/primary_count` (Int, RO, —); `Services:/INPUT/reset_count` (Int, RO, —); `Services:/INPUT/right_count` (Int, RO, —); `Services:/INPUT/secondary_count` (Int, RO, —); `Services:/INPUT/select_count` (Int, RO, —); `Services:/INPUT/selected_slot` (Int, RO, —); `Services:/INPUT/total_presses` (Int, RO, —).
   - Examples/source fixtures: [flappy.cpp](../src/apps/flappy/flappy.cpp), [input.cpp](../src/apps/input/input.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [input.cpp](../src/services/input.cpp), [main.cpp](../src/platform/raith_null/main.cpp).
 
@@ -262,13 +285,14 @@ Right-hand angular velocity, degrees/s in native device axes (+X right,+Y up,+Z 
 
 C++ lifetime (not a VM request): `virtual ~Gyroscope()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool get(float& x, float& y, float& z) const` | **adapted** — Platform gyro_x/y/z and native Tab5 BMI270; registry degree/s. | services.get(ORIENT,...); `registry-read` | Deliver one coherent triple with axes normalized; no assurance of sensor hardware on every target. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool get(float& x, float& y, float& z) const` | **adapted** — Platform gyro_x/y/z and native Tab5 BMI270; registry degree/s. | services.get(ORIENT,...); `registry-read` | Deliver one coherent triple with axes normalized; no assurance of sensor hardware on every target. | 54 — capability missing |
 
 - **get** — readiness: Check ORIENT/ready; target may simulate or lack motion.
   - Registry: `Drivers:/SENSORS/imu_ready` (Bool, RO, —); `Drivers:/SENSORS/gx` (Float, RO, deg/s); `Drivers:/SENSORS/gy` (Float, RO, deg/s); `Drivers:/SENSORS/gz` (Float, RO, deg/s); `Services:/ORIENT/ready` (Bool, RO, —); `Services:/ORIENT/gx` (Float, RO, deg/s); `Services:/ORIENT/gy` (Float, RO, deg/s); `Services:/ORIENT/gz` (Float, RO, deg/s).
   - Examples/source fixtures: [gyroaccel.cpp](../src/apps/gyroaccel/gyroaccel.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [platform.cpp](../src/platform/tab5_native/main/platform.cpp), [sensors.cpp](../src/drivers/sensors.cpp), [orientation.cpp](../src/services/orientation.cpp).
 
@@ -280,13 +304,14 @@ GET URL plus bytes buffer, uint32_t capacity/size/timeout_ms and uint16_t HTTP s
 
 C++ lifetime (not a VM request): `virtual ~Http()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool get(const char* url, void* data, uint32_t capacity, uint32_t& size, uint16_t& status, uint32_t timeout_ms)` | **adapted** — Native http_get/http_request, WASM/legacy bridge and Tab5 network_http; text NUL-terminated response. | io.http (method/body/text transport/status); `none` | Explicit timeout, binary lengths and exact uint16 HTTP status; no VM network buffer bridge. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool get(const char* url, void* data, uint32_t capacity, uint32_t& size, uint16_t& status, uint32_t timeout_ms)` | **adapted** — Native http_get/http_request, WASM/legacy bridge and Tab5 network_http; text NUL-terminated response. | io.http (method/body/text transport/status); `none` | Explicit timeout, binary lengths and exact uint16 HTTP status; no VM network buffer bridge. | 55 — capability missing |
 
 - **get** — readiness: Network permission/provider, successful transport, valid status; browser-online is only a hint.
   - Registry: `Services:/NETWORK/browser_online` (Int, RO, —); `Services:/NETWORK/connection_known` (Bool, RO, —); `Services:/NETWORK/connected` (Bool, RO, —); `Drivers:/NETWORK/ready` (Bool, RO, —); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [domotica.cpp](../src/apps/domotica/domotica.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [app.h](../src/pocketos/app.h), [context.cpp](../src/core/context.cpp), [application_abi.cpp](../src/runtime/application_abi.cpp), [extended.hpp](../src/platform/tab5_native/main/extended.hpp).
 
@@ -298,13 +323,14 @@ Event {uint16_t key; bool pressed}; USB HID usages; ordered press/release events
 
 C++ lifetime (not a VM request): `virtual ~Keyboard()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool is_down(uint16_t key) const`; `virtual bool read(Event& event)` | **adapted** — Semantic key/action counters, focused text edit and platform keyboard events; no full raw HID state/queue on all targets. | services.get(INPUT,...) for semantic data only; `registry-read` | Raw HID-key bitset and ordered bounded event queue, loss/overflow reporting and app focus permissions. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool is_down(uint16_t key) const`; `virtual bool read(Event& event)` | **adapted** — Semantic key/action counters, focused text edit and platform keyboard events; no full raw HID state/queue on all targets. | services.get(INPUT,...) for semantic data only; `registry-read` | Raw HID-key bitset and ordered bounded event queue, loss/overflow reporting and app focus permissions. | 56 — capability missing; 57 — capability missing |
 
 - **is_down, read** — readiness: hardware_keyboard indicates text keyboard capability; counters are not raw press state.
   - Registry: `Services:/INPUT/hardware_keyboard` (Bool, RO, —); `Services:/INPUT/text_focus` (Bool, control, —); `Drivers:/INPUT/button_count` (Int, RO, —); `Drivers:/INPUT/buttons_ready` (Bool, RO, —); `Drivers:/INPUT/jump_count` (Int, RO, —); `Drivers:/INPUT/left_count` (Int, RO, —); `Drivers:/INPUT/look_dx` (Int, RO, —); `Drivers:/INPUT/look_dy` (Int, RO, —); `Drivers:/INPUT/look_sequence` (Int, RO, —); `Drivers:/INPUT/look_x` (Float, RO, —); `Drivers:/INPUT/look_y` (Float, RO, —); `Drivers:/INPUT/move_x` (Float, RO, —); `Drivers:/INPUT/move_y` (Float, RO, —); `Drivers:/INPUT/primary_count` (Int, RO, —); `Drivers:/INPUT/reset_count` (Int, RO, —); `Drivers:/INPUT/right_count` (Int, RO, —); `Drivers:/INPUT/secondary_count` (Int, RO, —); `Drivers:/INPUT/select_count` (Int, RO, —); `Drivers:/INPUT/selected_slot` (Int, RO, —); `Drivers:/INPUT/total_presses` (Int, RO, —); `Services:/INPUT/button_count` (Int, RO, —); `Services:/INPUT/buttons_ready` (Bool, RO, —); `Services:/INPUT/jump_count` (Int, RO, —); `Services:/INPUT/left_count` (Int, RO, —); `Services:/INPUT/look_dx` (Int, RO, —); `Services:/INPUT/look_dy` (Int, RO, —); `Services:/INPUT/look_sequence` (Int, RO, —); `Services:/INPUT/look_x` (Float, RO, —); `Services:/INPUT/look_y` (Float, RO, —); `Services:/INPUT/move_x` (Float, RO, —); `Services:/INPUT/move_y` (Float, RO, —); `Services:/INPUT/primary_count` (Int, RO, —); `Services:/INPUT/reset_count` (Int, RO, —); `Services:/INPUT/right_count` (Int, RO, —); `Services:/INPUT/secondary_count` (Int, RO, —); `Services:/INPUT/select_count` (Int, RO, —); `Services:/INPUT/selected_slot` (Int, RO, —); `Services:/INPUT/total_presses` (Int, RO, —).
   - Examples/source fixtures: [input.cpp](../src/apps/input/input.cpp), [hardware.cpp](../src/apps/hardware/hardware.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [input.cpp](../src/services/input.cpp), [silk.cpp](../src/silk/silk.cpp), [app.h](../src/pocketos/app.h).
 
@@ -316,13 +342,14 @@ Float illuminance in lux; get returns false when unavailable.
 
 C++ lifetime (not a VM request): `virtual ~LightSensor()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool get(float& lux) const` | **missing** — No generic light sensor state or callback. | None; `none` | Add optional provider with valid lux; keep sensor and display brightness separate. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool get(float& lux) const` | **missing** — No generic light sensor state or callback. | None; `none` | Add optional provider with valid lux; keep sensor and display brightness separate. | 58 — capability missing |
 
 - **get** — readiness: No light sensor capability; brightness control is not lux.
   - Registry: no direct property/command mapping.
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [peripheral.h](../src/pocketos/peripheral.h).
 
@@ -334,13 +361,14 @@ get_total/get_free return uint64_t RAM byte counts, not OS-state usage.
 
 C++ lifetime (not a VM request): `virtual ~Memory()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual uint64_t get_total() const`; `virtual uint64_t get_free() const` | **adapted** — SYSINFO heap telemetry on supported providers; Tab5 measures allocatable 8-bit heap; OS memory meter is reserved state. | services.get(SYSINFO,...) returns int32; `registry-read` | 64-bit total/free with defined RAM domain, no silent clamp/signed overflow. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual uint64_t get_total() const`; `virtual uint64_t get_free() const` | **adapted** — SYSINFO heap telemetry on supported providers; Tab5 measures allocatable 8-bit heap; OS memory meter is reserved state. | services.get(SYSINFO,...) returns int32; `registry-read` | 64-bit total/free with defined RAM domain, no silent clamp/signed overflow. | 59 — capability missing; 60 — capability missing |
 
 - **get_total, get_free** — readiness: Heap -1 = unknown; OS state/framebuffer counters are not physical RAM.
   - Registry: `Services:/SYSINFO/heap_total_bytes` (Int, RO, B); `Services:/SYSINFO/heap_free_bytes` (Int, RO, B); `Services:/SYSINFO/state_bytes` (Int, RO, B); `Services:/SYSINFO/state_capacity` (Int, RO, B); `Services:/SYSINFO/framebuffer_bytes` (Int, RO, B).
   - Examples/source fixtures: [ram.cpp](../src/apps/ram/ram.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [bridge.cpp](../src/core/bridge.cpp), [platform.cpp](../src/platform/tab5_native/main/platform.cpp), [ram.cpp](../src/apps/ram/ram.cpp).
 
@@ -352,17 +380,19 @@ SAMPLE_RATE=44100; signed mono PCM16; sample counts, nonblocking.
 
 C++ lifetime (not a VM request): `virtual ~Microphone()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual uint32_t available() const` | **missing** — Meter only via registry; native PCM block availability indicated by read result, not sample count. | No sample availability ABI; `none` | Bounded sample availability query; explicit capture lifecycle and permission. |
-| `virtual uint32_t read(int16_t* samples, uint32_t capacity)` | **adapted** — Native capture_pcm callback on capable targets; Tab5 PcmStart/PcmRead/PcmStop blocks at 16 kHz, not canonical mono 44.1 kHz. | No PCM capture ABI; `none` | Resample/convert channel layout to mono; caller buffer and exact partial sample-count semantics. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual uint32_t available() const` | **missing** — Meter only via registry; native PCM block availability indicated by read result, not sample count. | No sample availability ABI; `none` | Bounded sample availability query; explicit capture lifecycle and permission. | 61 — capability missing |
+| `virtual uint32_t read(int16_t* samples, uint32_t capacity)` | **adapted** — Native capture_pcm callback on capable targets; Tab5 PcmStart/PcmRead/PcmStop blocks at 16 kHz, not canonical mono 44.1 kHz. | No PCM capture ABI; `none` | Resample/convert channel layout to mono; caller buffer and exact partial sample-count semantics. | 62 — capability missing |
 
 - **available** — readiness: mic_level is normalized level, not valid capture or queue count.
   - Registry: `Drivers:/AUDIO/mic_level` (Float, RO, 0..1); `Services:/AUDIO/mic_level` (Float, RO, 0..1); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **read** — readiness: PcmIn feature, ready and operation result; no sampling while not permitted.
   - Registry: `Drivers:/AUDIO/mic_level` (Float, RO, 0..1); `Services:/AUDIO/mic_level` (Float, RO, 0..1); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [hardware.cpp](../src/apps/hardware/hardware.cpp), [app-integration-test.cpp](../src/platform/tab5_native/app-integration-test.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [peripheral.h](../src/pocketos/peripheral.h), [extended.hpp](../src/platform/tab5_native/main/extended.hpp), [app.h](../src/pocketos/app.h), [context.cpp](../src/core/context.cpp), [audio.cpp](../src/services/audio.cpp).
 
@@ -374,13 +404,14 @@ State {int32_t x,y; uint8_t buttons}; Left=1, Right=2, Middle=4; absolute displa
 
 C++ lifetime (not a VM request): `virtual ~Mouse()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool get(State& state) const` | **adapted** — Desktop/browser pointer mapped into touch and semantic look axes; no full raw mouse state. | services.get(INPUT,...); `registry-read` | Expose complete coherent pointer and three-button bitmask; coordinate normalization. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool get(State& state) const` | **adapted** — Desktop/browser pointer mapped into touch and semantic look axes; no full raw mouse state. | services.get(INPUT,...); `registry-read` | Expose complete coherent pointer and three-button bitmask; coordinate normalization. | 63 — capability missing |
 
 - **get** — readiness: Pointer may be synthetic touch; touch_ready not proof of mouse.
   - Registry: `Drivers:/INPUT/touch_ready` (Bool, RO, —); `Drivers:/INPUT/touching` (Bool, RO, —); `Drivers:/INPUT/x` (Int, RO, —); `Drivers:/INPUT/y` (Int, RO, —); `Drivers:/INPUT/look_dx` (Int, RO, —); `Drivers:/INPUT/look_dy` (Int, RO, —); `Drivers:/INPUT/look_sequence` (Int, RO, —); `Drivers:/INPUT/look_x` (Float, RO, —); `Drivers:/INPUT/look_y` (Float, RO, —); `Drivers:/INPUT/secondary_count` (Int, RO, —); `Services:/INPUT/touch_ready` (Bool, RO, —); `Services:/INPUT/touching` (Bool, RO, —); `Services:/INPUT/x` (Int, RO, —); `Services:/INPUT/y` (Int, RO, —); `Services:/INPUT/look_dx` (Int, RO, —); `Services:/INPUT/look_dy` (Int, RO, —); `Services:/INPUT/look_sequence` (Int, RO, —); `Services:/INPUT/look_x` (Float, RO, —); `Services:/INPUT/look_y` (Float, RO, —); `Services:/INPUT/secondary_count` (Int, RO, —).
   - Examples/source fixtures: [input.cpp](../src/apps/input/input.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [input.cpp](../src/services/input.cpp), [main.cpp](../src/platform/raith_null/main.cpp).
 
@@ -392,21 +423,24 @@ Connection accepted is not online; IP copied into caller buffer; no implicit pas
 
 C++ lifetime (not a VM request): `virtual ~Network()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool is_connected() const` | **adapted** — Native Tab5 Snapshot.wifi_online (-1 unknown); bounded native snapshot projects connection_known/connected; browser_online is only connectivity hint. | services.get(NETWORK,connection_known/connected); `registry-read` | Additional providers must report verified association distinct from internet reachability. |
-| `virtual bool get_ip_address(char* address, uint32_t capacity) const` | **adapted** — Native Tab5 Snapshot.ip[16] IPv4 when associated; bounded ip_address projection. | services.get(NETWORK,ip_address); `registry-read` | Generic bounded IP-string API including provider semantics and IPv6. |
-| `virtual bool connect(const char* ssid, const char* password)`; `virtual void disconnect()` | **adapted** — Native Tab5 WifiJoin/WifiLeave asynchronous bounded operations; Registry scan_request starts scans only. | No join/leave ABI; `none` | Permissioned join/leave ABI; credentials never through registry or logs. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool is_connected() const` | **adapted** — Native Tab5 Snapshot.wifi_online (-1 unknown); bounded native snapshot projects connection_known/connected; browser_online is only connectivity hint. | services.get(NETWORK,connection_known/connected); `registry-read` | Additional providers must report verified association distinct from internet reachability. | 64 — native bridge |
+| `virtual bool get_ip_address(char* address, uint32_t capacity) const` | **adapted** — Native Tab5 Snapshot.ip[16] IPv4 when associated; bounded ip_address projection. | services.get(NETWORK,ip_address); `registry-read` | Generic bounded IP-string API including provider semantics and IPv6. | 65 — native bridge |
+| `virtual bool connect(const char* ssid, const char* password)`; `virtual void disconnect()` | **adapted** — Native Tab5 WifiJoin/WifiLeave asynchronous bounded operations; Registry scan_request starts scans only. | No join/leave ABI; `none` | Permissioned join/leave ABI; credentials never through registry or logs. | 66 — native bridge; 67 — native bridge |
 
 - **is_connected** — readiness: Check connection_known; network readiness is not association.
   - Registry: `Services:/NETWORK/ready` (Bool, RO, —); `Services:/NETWORK/connection_known` (Bool, RO, —); `Services:/NETWORK/connected` (Bool, RO, —); `Services:/NETWORK/browser_online` (Int, RO, —); `Services:/NETWORK/scanning` (Bool, RO, —); `Services:/NETWORK/ssid` (String, RO, —); `Drivers:/NETWORK/ready` (Bool, RO, —); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [hardware.cpp](../src/apps/hardware/hardware.cpp), [app-integration-test.cpp](../src/platform/tab5_native/app-integration-test.cpp), [air.cpp](../src/apps/air/air.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **get_ip_address** — readiness: Check connection_known/connected and nonempty IP; browser does not infer an address.
   - Registry: `Services:/NETWORK/connection_known` (Bool, RO, —); `Services:/NETWORK/connected` (Bool, RO, —); `Services:/NETWORK/ip_address` (String, RO, —); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [hardware.cpp](../src/apps/hardware/hardware.cpp), [app-integration-test.cpp](../src/platform/tab5_native/app-integration-test.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **connect, disconnect** — readiness: Wifi feature ready, provider result; accepted does not equal associated.
   - Registry: `Drivers:/NETWORK/scanning` (Bool, RO, —); `Drivers:/NETWORK/count` (Int, RO, —); `Drivers:/NETWORK/rssi` (Int, RO, dBm); `Drivers:/NETWORK/ssid` (String, RO, —); `Services:/NETWORK/scanning` (Bool, RO, —); `Services:/NETWORK/count` (Int, RO, —); `Services:/NETWORK/rssi` (Int, RO, dBm); `Services:/NETWORK/ssid` (String, RO, —); `Drivers:/NETWORK/ready` (Bool, RO, —); `Drivers:/NETWORK/scan_request` (Bool, RO, —); `Services:/NETWORK/scan_request` (Bool, control, —); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [hardware.cpp](../src/apps/hardware/hardware.cpp), [app-integration-test.cpp](../src/platform/tab5_native/app-integration-test.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [peripheral.h](../src/pocketos/peripheral.h), [extended.hpp](../src/platform/tab5_native/main/extended.hpp), [network.cpp](../src/services/network.cpp), [network.cpp](../src/drivers/network.cpp), [bridge.cpp](../src/core/bridge.cpp).
 
@@ -418,13 +452,14 @@ Rotation:uint16_t = Deg0(0), Deg90(90), Deg180(180), Deg270(270); clockwise rela
 
 C++ lifetime (not a VM request): `virtual ~Orientation()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool get(Rotation& value) const` | **adapted** — ORIENT rotation result derived from sensor, lock and platform profile; display orientation may be manually selected. | services.get(ORIENT,rotation); `registry-read` | Map valid rotation to canonical enum with sensor-not-available status; lock is an OS extension. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool get(Rotation& value) const` | **adapted** — ORIENT rotation result derived from sensor, lock and platform profile; display orientation may be manually selected. | services.get(ORIENT,rotation); `registry-read` | Map valid rotation to canonical enum with sensor-not-available status; lock is an OS extension. | 68 — native bridge |
 
 - **get** — readiness: ORIENT/ready indicates IMU availability; lock/manual mode distinct from sensor output.
   - Registry: `Services:/ORIENT/ready` (Bool, RO, —); `Services:/ORIENT/rotation` (Int, RO, degrees); `Services:/ORIENT/locked` (Bool, control, —); `Services:/ORIENT/landscape` (Bool, RO, —); `Services:/ORIENT/portrait` (Bool, RO, —); `Services:/ORIENT/roll` (Float, RO, degrees); `Services:/ORIENT/pitch` (Float, RO, degrees); `Services:/ORIENT/mode` (String, RO, —); `Services:/ORIENT/detail` (String, RO, —); `Drivers:/VIDEO/orientation` (Int, RO, degrees); `Services:/VIDEO/orientation` (Int, control, degrees).
   - Examples/source fixtures: [orientation.cpp](../src/apps/orientation/orientation.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [orientation.cpp](../src/services/orientation.cpp), [video.cpp](../src/services/video.cpp).
 
@@ -436,21 +471,24 @@ Battery percent uint8_t 0..100; get_battery_percent returns false without batter
 
 C++ lifetime (not a VM request): `virtual ~Power()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool get_battery_percent(uint8_t& percent) const` | **adapted** — POWER percent from platform snapshot; native Tab5 voltage/available data may not provide accurate state of charge. | services.get(POWER,percent); `registry-read` | Separate battery presence and valid state-of-charge; do not report unknown as 0%. |
-| `virtual bool is_charging() const` | **adapted** — POWER charging flag from target; browser charging when available. | services.get(POWER,charging); `registry-read` | Separate battery-charger state and power presence validity across targets. |
-| `virtual bool is_external_power() const` | **adapted** — POWER usb/source for native providers; web source UNKNOWN, no reliable external-power equivalent. | services.get(POWER,usb/source); `registry-read` | Canonical external source status independent of USB and charging. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool get_battery_percent(uint8_t& percent) const` | **adapted** — POWER percent from platform snapshot; native Tab5 voltage/available data may not provide accurate state of charge. | services.get(POWER,percent); `registry-read` | Separate battery presence and valid state-of-charge; do not report unknown as 0%. | 69 — native bridge |
+| `virtual bool is_charging() const` | **adapted** — POWER charging flag from target; browser charging when available. | services.get(POWER,charging); `registry-read` | Separate battery-charger state and power presence validity across targets. | 70 — native bridge |
+| `virtual bool is_external_power() const` | **adapted** — POWER usb/source for native providers; web source UNKNOWN, no reliable external-power equivalent. | services.get(POWER,usb/source); `registry-read` | Canonical external source status independent of USB and charging. | 71 — native bridge |
 
 - **get_battery_percent** — readiness: Check POWER/ready and valid percent; uncalibrated estimate not a hardware guarantee.
   - Registry: `Drivers:/SENSORS/power_ready` (Bool, RO, —); `Drivers:/SENSORS/percent` (Int, RO, %); `Drivers:/SENSORS/mv` (Int, RO, mV); `Services:/POWER/ready` (Bool, RO, —); `Services:/POWER/percent` (Int, RO, %); `Services:/POWER/mv` (Int, RO, mV); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [power.cpp](../src/apps/power/power.cpp), [hardware.cpp](../src/apps/hardware/hardware.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **is_charging** — readiness: POWER/ready; charging flag may not represent USB.
   - Registry: `Drivers:/SENSORS/power_ready` (Bool, RO, —); `Drivers:/SENSORS/charging` (Bool, RO, —); `Services:/POWER/ready` (Bool, RO, —); `Services:/POWER/charging` (Bool, RO, —); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
   - Examples/source fixtures: [power.cpp](../src/apps/power/power.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **is_external_power** — readiness: Check provider; absent USB value not evidence of battery operation.
   - Registry: `Services:/POWER/ready` (Bool, RO, —); `Services:/POWER/usb` (Bool, RO, —); `Services:/POWER/source` (String, RO, —); `Services:/POWER/managed` (Bool, RO, —).
   - Examples/source fixtures: [power.cpp](../src/apps/power/power.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [power.cpp](../src/services/power.cpp), [platform.cpp](../src/platform/tab5_native/main/platform.cpp), [peripheral.h](../src/pocketos/peripheral.h).
 
@@ -462,13 +500,14 @@ uint32_t deterministic seedable pseudo-random interface; not automatically a cry
 
 C++ lifetime (not a VM request): `virtual ~Random()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual uint32_t get()`; `virtual void seed(uint32_t seed)` | **missing** — Apps may have local RNG, but no public seedable Random provider. | None; `none` | Explicit deterministic per-app generator semantics, separation from cryptographic RNG. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual uint32_t get()`; `virtual void seed(uint32_t seed)` | **missing** — Apps may have local RNG, but no public seedable Random provider. | None; `none` | Explicit deterministic per-app generator semantics, separation from cryptographic RNG. | 72 — native bridge; 73 — native bridge |
 
 - **get, seed** — readiness: No generic provider readiness.
   - Registry: no direct property/command mapping.
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [app.h](../src/pocketos/app.h), [application_abi.cpp](../src/runtime/application_abi.cpp).
 
@@ -478,9 +517,9 @@ Source evidence: [platform.h](../src/pocketos/platform.h), [app.h](../src/pocket
 
 Descriptor {uint32_t id; Type type; uint32_t size; const void* data}. Type:uint8_t Binary(0), Image(1), Texture(2), Vector(3), Font(4), Audio(5), Text(6). Borrowed read-only payload; not wire format.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| Descriptor fields | **metadata** — Native static assets and bounded external texture/binary import expose borrowed descriptor. | No resource descriptor ABI; `none` | Provide copied descriptor metadata and bounded reads, never raw native pointers. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| Descriptor fields | **metadata** — Native static assets and bounded external texture/binary import expose borrowed descriptor. | No resource descriptor ABI; `none` | Provide copied descriptor metadata and bounded reads, never raw native pointers. | metadata (no ID) |
 
 - **descriptor** — readiness: Provider lookup returned non-null; honor lifetime and type.
   - Registry: no direct property/command mapping.
@@ -496,13 +535,14 @@ Lookup by uint32_t ID, returns borrowed const Resource* or nullptr; manager owns
 
 C++ lifetime (not a VM request): `virtual ~ResourceManager()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual const Resource* retrieve(uint32_t resource_id)` | **native** — Context retrieve_resource resolves built-in and managed external assets on capable targets. | No resource lookup API; `none` | Bounded resource handles and copy operation for VM; preserve read-only ownership. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual const Resource* retrieve(uint32_t resource_id)` | **native** — Context retrieve_resource resolves built-in and managed external assets on capable targets. | No resource lookup API; `none` | Bounded resource handles and copy operation for VM; preserve read-only ownership. | 74 — native bridge |
 
 - **retrieve** — readiness: Non-null lookup and appropriate Resource::Type; external providers optional.
   - Registry: no direct property/command mapping.
   - Examples/source fixtures: [fountain.cpp](../src/apps/fountain/fountain.cpp), [main.cpp](../src/platform/raith_null/main.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [managed_resources.h](../src/pocketos/managed_resources.h), [context.cpp](../src/core/context.cpp), [app.h](../src/pocketos/app.h), [main.cpp](../src/platform/raith_null/main.cpp).
 
@@ -514,13 +554,14 @@ Protocol:uint8_t TCP/UDP; Result:uint8_t Ok, WouldBlock, Closed, Error; Handle u
 
 C++ lifetime (not a VM request): `virtual ~Socket()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual Handle open(Protocol protocol)`; `virtual Result connect(Handle handle, const char* address, uint16_t port)`; `virtual Result write(Handle handle, const void* data, uint32_t size, uint32_t& transferred)`; `virtual Result read(Handle handle, void* data, uint32_t capacity, uint32_t& transferred)`; `virtual void close(Handle handle)` | **missing** — No universal socket provider or native app socket API; HTTP is not TCP/UDP socket access. | None; `none` | Add permissioned, bounded per-app sockets, nonblocking partial transfers and cleanup on exit. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual Handle open(Protocol protocol)`; `virtual Result connect(Handle handle, const char* address, uint16_t port)`; `virtual Result write(Handle handle, const void* data, uint32_t size, uint32_t& transferred)`; `virtual Result read(Handle handle, void* data, uint32_t capacity, uint32_t& transferred)`; `virtual void close(Handle handle)` | **missing** — No universal socket provider or native app socket API; HTTP is not TCP/UDP socket access. | None; `none` | Add permissioned, bounded per-app sockets, nonblocking partial transfers and cleanup on exit. | 75 — capability missing; 76 — capability missing; 77 — capability missing; 78 — capability missing; 79 — capability missing |
 
 - **open, connect, write, read, close** — readiness: No socket readiness key.
   - Registry: no direct property/command mapping.
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [app.h](../src/pocketos/app.h), [application_abi.cpp](../src/runtime/application_abi.cpp).
 
@@ -532,17 +573,19 @@ Version borrowed NUL-terminated string; reset/shutdown bool acceptance before po
 
 C++ lifetime (not a VM request): `virtual ~System()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual const char* get_version() const` | **native** — Core/Services version metadata; native OS version API. | services.get(SYSINFO,version); `registry-read` | No borrowed C string in VM; copied value limited by ABI string size. |
-| `virtual bool reset()`; `virtual bool shutdown()` | **privileged** — Platform restart/shutdown hooks and OS/host controls; Tab5 restart available but full poweroff target-dependent. | No reset/shutdown ABI; `none` | Keep reset/shutdown privileged; do not expose unrestricted guest termination or host poweroff. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual const char* get_version() const` | **native** — Core/Services version metadata; native OS version API. | services.get(SYSINFO,version); `registry-read` | No borrowed C string in VM; copied value limited by ABI string size. | 80 — native bridge |
+| `virtual bool reset()`; `virtual bool shutdown()` | **privileged** — Platform restart/shutdown hooks and OS/host controls; Tab5 restart available but full poweroff target-dependent. | No reset/shutdown ABI; `none` | Keep reset/shutdown privileged; do not expose unrestricted guest termination or host poweroff. | 81 — privileged; 82 — privileged |
 
 - **get_version** — readiness: Registered system service; key missing means unavailable.
   - Registry: `Core:/version` (String, RO, —); `Services:/SYSINFO/version` (String, RO, —).
   - Examples/source fixtures: [core.cpp](../src/apps/core/core.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 - **reset, shutdown** — readiness: Only platform/host controls know whether operation supported.
   - Registry: no direct property/command mapping.
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [pocket_os.cpp](../src/core/pocket_os.cpp), [bridge.cpp](../src/core/bridge.cpp), [platform.cpp](../src/platform/tab5_native/main/platform.cpp).
 
@@ -554,13 +597,14 @@ uint64_t millis/micros monotonic since startup, not civil time.
 
 C++ lifetime (not a VM request): `virtual ~Timer()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual uint64_t millis() const`; `virtual uint64_t micros() const` | **native** — New optional context millis64/micros64 on native Tab5, SDL2, RAITH desktop/null, Android through platform monotonic_micros; existing 32-bit callbacks preserved. | Append-only, size-gated system.millis64/micros64 (status plus u64 out); VM SYS_TIME64, old system.millis/micros remain u32; `system` | Add exact clock providers on remaining targets; do not invent extended time or change registry datatype. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual uint64_t millis() const`; `virtual uint64_t micros() const` | **native** — New optional context millis64/micros64 on native Tab5, SDL2, RAITH desktop/null, Android through platform monotonic_micros; existing 32-bit callbacks preserved. | Append-only, size-gated system.millis64/micros64 (status plus u64 out); VM SYS_TIME64, old system.millis/micros remain u32; `system` | Add exact clock providers on remaining targets; do not invent extended time or change registry datatype. | 83 — native bridge; 84 — native bridge |
 
 - **millis, micros** — readiness: 64-bit provider must be present; no claim on other targets; uptime_ms is signed 32-bit projection and can wrap.
   - Registry: `Services:/SYSINFO/uptime_ms` (Int, RO, ms).
   - Examples/source fixtures: [performance.cpp](../src/apps/performance/performance.cpp), [unit.cpp](../tests/foundation/unit.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [app.h](../src/pocketos/app.h), [context.cpp](../src/core/context.cpp), [application_abi.cpp](../src/runtime/application_abi.cpp), [bridge.cpp](../src/core/bridge.cpp).
 
@@ -572,13 +616,14 @@ Contact {uint32_t id; int32_t x,y}; get fills caller capacity with active contac
 
 C++ lifetime (not a VM request): `virtual ~Touch()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual uint32_t get(Contact* contacts, uint32_t capacity) const` | **adapted** — Platform snapshot maps one active touch to x/y/touching; Silk converts to semantic gestures. | services.get(INPUT,...) + ABI semantic event, not raw contacts; `registry-read` | Preserve multiple simultaneous contacts/IDs and bounded capacity without interfering with Silk system gestures. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual uint32_t get(Contact* contacts, uint32_t capacity) const` | **adapted** — Platform snapshot maps one active touch to x/y/touching; Silk converts to semantic gestures. | services.get(INPUT,...) + ABI semantic event, not raw contacts; `registry-read` | Preserve multiple simultaneous contacts/IDs and bounded capacity without interfering with Silk system gestures. | 85 — capability missing |
 
 - **get** — readiness: Check touch_ready, touching, logical dimensions; no contact array or stable ID.
   - Registry: `Drivers:/INPUT/touch_ready` (Bool, RO, —); `Drivers:/INPUT/touching` (Bool, RO, —); `Drivers:/INPUT/x` (Int, RO, —); `Drivers:/INPUT/y` (Int, RO, —); `Services:/INPUT/touch_ready` (Bool, RO, —); `Services:/INPUT/touching` (Bool, RO, —); `Services:/INPUT/x` (Int, RO, —); `Services:/INPUT/y` (Int, RO, —).
   - Examples/source fixtures: [input.cpp](../src/apps/input/input.cpp), [unit.cpp](../tests/foundation/unit.cpp).
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [input.cpp](../src/services/input.cpp), [silk.cpp](../src/silk/silk.cpp), [platform.cpp](../src/platform/tab5_native/main/platform.cpp).
 
@@ -590,13 +635,14 @@ strength uint8_t (0..100), duration_ms uint32_t; nonblocking start/stop, bool st
 
 C++ lifetime (not a VM request): `virtual ~Vibration()`.
 
-| Contract operation | Native coverage | Application ABI / VM route | Remaining contract gap |
-| --- | --- | --- | --- |
-| `virtual bool start(uint8_t strength, uint32_t duration_ms)`; `virtual void stop()` | **missing** — No portable haptic provider or app API. | None; `none` | Add optional haptics provider, bounded validated duration/strength and exit cleanup. |
+| Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
+| --- | --- | --- | --- | --- |
+| `virtual bool start(uint8_t strength, uint32_t duration_ms)`; `virtual void stop()` | **missing** — No portable haptic provider or app API. | None; `none` | Add optional haptics provider, bounded validated duration/strength and exit cleanup. | 86 — capability missing; 87 — capability missing |
 
 - **start, stop** — readiness: No generic vibration capability.
   - Registry: no direct property/command mapping.
-  - No portable runnable example yet.
+  - No native/legacy runnable example yet.
+  - [Generated Contract-call packages and status-path tests](VM_CONTRACT_OPERATIONS.md).
 
 Source evidence: [platform.h](../src/pocketos/platform.h), [peripheral.h](../src/pocketos/peripheral.h).
 

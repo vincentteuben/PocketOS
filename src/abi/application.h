@@ -125,6 +125,19 @@ typedef struct PocketOSAbiIoApi {
                                       PocketOSAbiMessage* output);
 } PocketOSAbiIoApi;
 
+/* Optional contract bridge, byte-oriented and independently versioned.
+   Inputs and outputs are borrowed counted spans valid only for the call.
+   Callback must write no more than output_capacity bytes; successful calls
+   report actual output_size. All payloads use the contract wire format. */
+typedef struct PocketOSAbiContractApi {
+    uint32_t struct_size;
+    uint32_t version;
+    PocketOSAbiStatus (*call)(PocketOSAbiAppHandle*, uint16_t operation,
+                              const uint8_t* input, size_t input_size,
+                              uint8_t* output, size_t output_capacity,
+                              size_t* output_size);
+} PocketOSAbiContractApi;
+
 typedef struct PocketOSApplicationAbi {
     uint32_t struct_size;
     uint32_t version;
@@ -133,11 +146,20 @@ typedef struct PocketOSApplicationAbi {
     const PocketOSAbiServiceApi* services;
     const PocketOSAbiGraphicsApi* graphics;
     const PocketOSAbiIoApi* io;
+    /* Append-only optional extension. The v1 prefix stays ABI compatible. */
+    const PocketOSAbiContractApi* contracts;
 } PocketOSApplicationAbi;
+#define POCKETOS_APP_ABI_V1_SIZE offsetof(PocketOSApplicationAbi, contracts)
+
+static inline const PocketOSAbiContractApi* pocketos_application_abi_contracts(
+        const PocketOSApplicationAbi* abi) {
+    return abi && abi->struct_size >= POCKETOS_APP_ABI_V1_SIZE + sizeof(abi->contracts)
+        ? abi->contracts : NULL;
+}
 
 static inline PocketOSAbiStatus pocketos_application_abi_validate(
         const PocketOSApplicationAbi* abi) {
-    if (!abi || abi->struct_size < sizeof(PocketOSApplicationAbi))
+    if (!abi || abi->struct_size < POCKETOS_APP_ABI_V1_SIZE)
         return POCKETOS_ABI_INVALID_ARGUMENT;
     if (abi->version < POCKETOS_APP_ABI_MIN_VERSION ||
         abi->version > POCKETOS_APP_ABI_VERSION)

@@ -1,4 +1,5 @@
 #include "vm/vm.h"
+#include "abi/contract_operations.h"
 #if defined(POCKET_OS_FREESTANDING) && POCKET_OS_FREESTANDING
 #include "pocketos/freestanding_runtime.h"
 #else
@@ -14,7 +15,8 @@ enum Opcode : uint8_t {
     RegistryGet = 0x04, RegistrySet = 0x05, ValueConst = 0x06,
     SystemGet = 0x07, Invalidate = 0x08, U32Const = 0x09,
     AddU32 = 0x0a, SubU32 = 0x0b, Jump = 0x0c, JumpZero = 0x0d,
-    Pixel = 0x0e, Line = 0x0f, Rect = 0x10, Circle = 0x11, SystemTime64 = 0x12
+    Pixel = 0x0e, Line = 0x0f, Rect = 0x10, Circle = 0x11, SystemTime64 = 0x12,
+    ContractCall = 0x13, U8Get = 0x14
 };
 
 static_assert(sizeof(float) == 4 && FLT_RADIX == 2 && FLT_MANT_DIG == 24 && FLT_MAX_EXP == 128,
@@ -43,6 +45,10 @@ bool room(size_t pc, size_t need, size_t size) {
 }
 bool mem_room(const PocketOSVm& vm, const uint8_t* p, size_t bytes) {
     return room(u16(p), bytes, vm.memory_size);
+}
+// The ranges were checked against VM memory first, so additions are bounded.
+bool overlaps(size_t a, size_t a_size, size_t b, size_t b_size) {
+    return a_size && b_size && a < b + b_size && b < a + a_size;
 }
 void mark_start(PocketOSVm& vm, size_t pc) {
     vm.instruction_starts[pc / 8] |= static_cast<uint8_t>(1u << (pc % 8));
@@ -129,10 +135,29 @@ Status decode(const PocketOSVm& vm, size_t pc, Instruction& ins) {
             if (!mem_room(vm, p, 8)) return Status::MemoryBounds;
             if (p[2] > 1) return Status::InvalidInstruction;
             n = 3; break;
+        case ContractCall: {
+            n = 12;
+            if (!room(pc, n, vm.code_size)) return Status::InvalidPackage;
+            if (!pocketos_contract_operation_known(u16(p))) return Status::InvalidInstruction;
+            const size_t in = u16(p + 2), in_size = u16(p + 4);
+            const size_t out = u16(p + 6), out_cap = u16(p + 8);
+            const size_t result = u16(p + 10);
+            constexpr size_t result_size = POCKETOS_VM_CONTRACT_RESULT_BYTES;
+            if (!room(in, in_size, vm.memory_size) || !room(out, out_cap, vm.memory_size) ||
+                !room(result, result_size, vm.memory_size) ||
+                overlaps(in, in_size, out, out_cap) || overlaps(in, in_size, result, result_size) ||
+                overlaps(out, out_cap, result, result_size)) return Status::MemoryBounds;
+            break;
+        }
         case U32Const:
             if (!room(pc, 6, vm.code_size)) return Status::InvalidPackage;
             if (!mem_room(vm, p, 4)) return Status::MemoryBounds;
             n = 6; break;
+        case U8Get:
+            n = 4;
+            if (!room(pc, n, vm.code_size)) return Status::InvalidPackage;
+            if (!mem_room(vm, p, 4) || !mem_room(vm, p + 2, 1)) return Status::MemoryBounds;
+            break;
         case AddU32: case SubU32:
             if (!room(pc, 6, vm.code_size)) return Status::InvalidPackage;
             if (!mem_room(vm, p, 4) || !mem_room(vm, p + 2, 4) || !mem_room(vm, p + 4, 4))
@@ -414,6 +439,39 @@ PocketOSVmStatus pocket_os_vm_run(PocketOSVm& vm, PocketOSApplicationAbi& host,
                 put64(vm.memory + u16(p), value);
                 break;
             }
+            case ContractCall: {
+                const uint16_t operation = u16(p);
+                const uint8_t* input = vm.memory + u16(p + 2);
+                const size_t input_size = u16(p + 4);
+                uint8_t* output = vm.memory + u16(p + 6);
+                const size_t capacity = u16(p + 8);
+                uint8_t* result = vm.memory + u16(p + 10);
+                memset(output, 0, capacity);
+                size_t written = 0;
+                PocketOSAbiStatus status = POCKETOS_ABI_PERMISSION_DENIED;
+                if (!pocketos_contract_operation_privileged(operation) && vm.contract_policy &&
+                    vm.contract_policy(vm.contract_policy_user, operation)) {
+                    const auto* table = pocketos_application_abi_contracts(&host);
+                    if (!table) status = POCKETOS_ABI_CAPABILITY_MISSING;
+                    else {
+                        status = table_status(table);
+                        if (status == POCKETOS_ABI_OK) {
+                            status = table->call ? table->call(host.handle, operation, input, input_size,
+                                                               output, capacity, &written)
+                                                 : POCKETOS_ABI_CAPABILITY_MISSING;
+                        }
+                    }
+                }
+                // The native callback may fail after partially writing bytes,
+                // or incorrectly claim a larger result than the supplied span.
+                // Never expose partial/stale output on an ABI failure.
+                if (written > capacity) status = POCKETOS_ABI_BACKEND_FAILURE;
+                if (status != POCKETOS_ABI_OK) written = 0;
+                memset(output + written, 0, capacity - written);
+                put32(result, static_cast<uint32_t>(status));
+                put32(result + 4, static_cast<uint32_t>(written));
+                break;
+            }
             case Invalidate: {
                 REQUIRE_CALLBACK(system, invalidate);
                 const auto s = host.system->invalidate(host.handle);
@@ -421,6 +479,12 @@ PocketOSVmStatus pocket_os_vm_run(PocketOSVm& vm, PocketOSApplicationAbi& host,
                 break;
             }
             case U32Const: put32(vm.memory + u16(p), u32(p+2)); break;
+            case U8Get: {
+                // Read before writing so the source may alias the destination.
+                const uint32_t value = vm.memory[u16(p + 2)];
+                put32(vm.memory + u16(p), value);
+                break;
+            }
             case AddU32: case SubU32: {
                 const uint32_t a = u32(vm.memory + u16(p+2)), b = u32(vm.memory + u16(p+4));
                 put32(vm.memory + u16(p), ins.op == AddU32 ? a + b : a - b);
