@@ -216,6 +216,10 @@ Uses current SILK and the shared touch launcher; consult the native
 [setup and acceptance notes](src/platform/tab5_native/README.md).
 
 USB CONSOLE: 115200 baud. Common SILK touch gestures above.
+Runtime telemetry boots off; `log serial on` enables Core and native TAB5
+performance diagnostics, `log serial off` silences them again. The on-screen
+profiler and console commands remain available in either mode. Boot and
+fault status still appear; runtime serial transport is bounded/best-effort.
 The native adapter keeps polling at the original rate until a real touch IRQ
 is observed; during idle it then uses the IRQ plus a 120 ms recovery heartbeat.
 An asserted interrupt, active touch (including release), or failed read keeps

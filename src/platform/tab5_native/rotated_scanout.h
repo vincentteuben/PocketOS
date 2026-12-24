@@ -29,6 +29,30 @@ struct RotationTiles {
             visit(Rect{x,y,right-x,bottom-y});
         }
     }
+    // Collapse identical horizontal runs on consecutive rows into one
+    // rectangle. PPA setup is per rectangle, not per 32x32 tile.
+    template<class Visit> void blocks(int w,int h,Visit visit)const {
+        const int nx=(w+Side-1)/Side,ny=(h+Side-1)/Side;
+        const auto exact=[&](int row_index,int first,int end){
+            if(row_index<0||row_index>=ny)return false;
+            const uint64_t mask=((uint64_t(1)<<(end-first))-1)<<first;
+            return (row[row_index]&mask)==mask&&
+                (first==0||!has(first-1,row_index))&&(end==nx||!has(end,row_index));
+        };
+        for(int ty=0;ty<ny;++ty)for(int tx=0;tx<nx;){
+            if(!has(tx,ty)){++tx;continue;}
+            const int first=tx++;
+            while(tx<nx&&has(tx,ty))++tx;
+            if(exact(ty-1,first,tx))continue;
+            int end=ty+1;while(exact(end,first,tx))++end;
+            const int x=first*Side,y=ty*Side;
+            const int right=tx*Side<w?tx*Side:w,bottom=end*Side<h?end*Side:h;
+            visit(Rect{x,y,right-x,bottom-y});
+        }
+    }
+    unsigned block_count(int w,int h)const{
+        unsigned n=0;blocks(w,h,[&](Rect){++n;});return n;
+    }
     size_t area(int w,int h)const{
         size_t n=0;runs(w,h,[&](Rect a){n+=size_t(a.w)*a.h;});return n;
     }
@@ -100,9 +124,9 @@ struct RotationPlan {
     RotationWork work=RotationWork::Full;
     RotationTiles changed{},repair{};
     int32_t changed_pixels=-1; // exact only after a complete comparison
-    size_t rotated_pixels=Pixels, compared_pixels=0, shadow_pixels=0;
+    size_t rotated_pixels=Pixels, compared_pixels=0, shadow_pixels=0, repair_pixels=Pixels;
     Rect declared{};
-    bool rebase=false, dense=false, direct=false;
+    bool rebase=false, dense=false, direct=false, cropped=false;
 };
 
 // Both scanout pages can be a generation apart. The current back page needs
@@ -193,7 +217,7 @@ public:
     // logical comparison or shadow copy is required. A full transform
     // still repairs unknown/over-budget pages and records exact tile
     // coverage for the next page, instead of marking the whole frame stale.
-    RotationPlan plan_tiles(int r,Rect damage,const PocketOSDamageTiles* tiles,bool force,size_t budget)const{
+    RotationPlan plan_tiles(int r,Rect damage,const PocketOSDamageTiles* tiles,bool force,size_t budget,size_t crop_budget=0)const{
         RotationPlan p{};
         if(!rotation_ok(r)||!r||!logical_valid(r,damage))return p;
         p.declared=force?Rect{0,0,width(r),height(r)}:damage;
@@ -211,7 +235,13 @@ public:
         if(!force&&!back_unknown_){
             p.repair.merge(stale_);
             const size_t repair_area=p.repair.area(w,h);
-            if(repair_area<=budget){p.work=RotationWork::Partial;p.rotated_pixels=repair_area;}
+            p.repair_pixels=repair_area;
+            // Small sparse changes stay on CPU. Larger dense bands use
+            // verified ROI hardware rather than triggering a full transform.
+            if(crop_budget&&repair_area>=32768&&repair_area<=crop_budget&&
+               p.repair.block_count(w,h)<=8){
+                p.work=RotationWork::Partial;p.rotated_pixels=repair_area;p.cropped=true;
+            }else if(repair_area<=budget){p.work=RotationWork::Partial;p.rotated_pixels=repair_area;}
         }
         return p;
     }

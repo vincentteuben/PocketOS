@@ -2,6 +2,8 @@
 #include "apps/launcher/layout.h"
 #include "apps/app_state.h"
 #include "apps/video/history.h"
+#include "apps/system/video_profile.h"
+#include "rotated_scanout.h"
 #include <algorithm>
 #include "apps/launcher/catalogue.h"
 #include <cassert>
@@ -304,6 +306,83 @@ static void graphics_damage_tiles(){
     g.clear(0);CHECK(tiles->row[0]==((uint64_t(1)<<40)-1));
     CHECK(tiles->row[22]==((uint64_t(1)<<40)-1));
 }
+// Production System benchmark on a persistent 1280x720 logical canvas,
+// as used by the physical rotated TAB5. Test the actual damage handoff,
+// not just synthetic rectangles; all pixels independently checked.
+static void landscape_system_motion(){
+    Fixture f{};PocketOSPlatform p{};p.user=&f;p.video_width=1280;p.video_height=720;
+    p.video_framebuffer=fb;p.init=init;p.millis=ms;
+    PocketOS os(p);CHECK(os.init());os.set_animations_enabled(false);
+    PocketOSAppContext root(&os,"LAUNCHER");CHECK(root.launch_app("SYSTEM"));
+    PocketOSAppContext c(&os,"SYSTEM");auto* core=pocketos::S(&os);
+    auto& app=core->apps[core->current_app];CHECK(!strcmp(app.id,"SYSTEM"));
+    CHECK(core->service_registry.set("/POWER/ready",PocketOSValue::boolean(true),0));
+    // Four carousel moves: Core -> Memory -> Power -> Storage -> Video.
+    for(int i=0;i<4;++i){CHECK(app.event(c,{PocketOSEventType::KeyRight}));app.update(c);}
+    for(unsigned i=0;i<unsigned(pocketos_system::VideoView::Benchmark);++i){
+        CHECK(app.event(c,{PocketOSEventType::KeyActivate}));app.update(c);
+    }
+    const int r=270;const tab5::Rect full{0,0,1280,720};
+    tab5::RotatedScanout tracker;tab5::ScanoutPages pages;
+    std::vector<uint16_t> first(tab5::Pixels+2,0xa55a),second(tab5::Pixels+2,0xa55a);
+    CHECK(pages.init(first.data()+1,second.data()+1));
+    unsigned partial=0,cropped=0;
+    for(unsigned frame=0;frame<14;++frame){
+        f.t+=35;core->graphics.begin_frame();
+        if(frame%3==0){ // numeric overlays churn alongside the unchanged workload
+            CHECK(core->service_registry.set("/VIDEO/render_fps",PocketOSValue::real(20.f+float(frame)),f.t));
+            CHECK(core->service_registry.set("/VIDEO/present_fps",PocketOSValue::real(19.f+float(frame)),f.t));
+            CHECK(core->service_registry.set("/VIDEO/profile_interval_p99_us",PocketOSValue::integer(35000+int(frame)*1000),f.t));
+        }
+        app.update(c);
+        auto damage=core->graphics.damage();CHECK(damage.valid);
+        auto plan=tracker.plan_tiles(r,{damage.x,damage.y,damage.w,damage.h},
+            core->graphics.damage_tiles(),frame==0,tab5::Pixels/4,tab5::Pixels/2);
+        auto* dst=pages.writable();auto* front=pages.front();
+        const std::vector<uint16_t> before(front,front+tab5::Pixels);
+        if(plan.work==tab5::RotationWork::Partial){
+            ++partial;if(plan.cropped)++cropped;
+            // Host emulates the validated crop geometry, not ESP PPA timing.
+            plan.repair.blocks(1280,720,[&](tab5::Rect a){
+                for(int y=a.y;y<a.y+a.h;++y)for(int x=a.x;x<a.x+a.w;++x)
+                    dst[size_t(1279-x)*720+y]=f.fb[size_t(y)*1280+x];
+            });
+        }else {tab5::Rect out{};CHECK(tab5::copy_damage(dst,tab5::Pixels,r,full,f.fb.data(),tab5::Pixels,1280,out));}
+        CHECK(std::equal(before.begin(),before.end(),front));
+        for(int y=0;y<720;++y)for(int x=0;x<1280;++x)
+            CHECK(dst[size_t(1279-x)*720+y]==f.fb[size_t(y)*1280+x]);
+        CHECK(pages.submit(dst)&&pages.complete());tracker.commit(plan,r,f.fb.data(),nullptr);
+        CHECK(first.front()==0xa55a&&first.back()==0xa55a&&second.front()==0xa55a&&second.back()==0xa55a);
+    }
+    CHECK(partial>=10&&cropped>=10);
+    printf("System landscape Full Motion with changing telemetry: %u/14 partial, %u cropped, exact fenced pixel oracle PASS\n",partial,cropped);
+    CHECK(app.event(c,{PocketOSEventType::KeyActivate})); // Benchmark -> Overview
+    unsigned graph_crops=0,graph_partial=0;
+    for(unsigned frame=0;frame<10;++frame){
+        f.t+=251;core->graphics.begin_frame();
+        CHECK(core->service_registry.set("/VIDEO/render_frame_ms",PocketOSValue::real(27.f+float(frame)*13.f),f.t));
+        CHECK(core->service_registry.set("/VIDEO/present_fps",PocketOSValue::real(4.f+float(frame)),f.t));
+        app.update(c);const auto damage=core->graphics.damage();CHECK(damage.valid);
+        auto plan=tracker.plan_tiles(r,{damage.x,damage.y,damage.w,damage.h},
+            core->graphics.damage_tiles(),false,tab5::Pixels/4,tab5::Pixels/2);
+        auto* dst=pages.writable();auto* front=pages.front();
+        const std::vector<uint16_t> before(front,front+tab5::Pixels);
+        if(plan.work==tab5::RotationWork::Partial){
+            ++graph_partial;if(plan.cropped)++graph_crops;
+            plan.repair.blocks(1280,720,[&](tab5::Rect a){
+                for(int y=a.y;y<a.y+a.h;++y)for(int x=a.x;x<a.x+a.w;++x)
+                    dst[size_t(1279-x)*720+y]=f.fb[size_t(y)*1280+x];
+            });
+        }else{tab5::Rect out{};CHECK(tab5::copy_damage(dst,tab5::Pixels,r,full,f.fb.data(),tab5::Pixels,1280,out));}
+        CHECK(std::equal(before.begin(),before.end(),front));
+        for(int y=0;y<720;++y)for(int x=0;x<1280;++x)
+            CHECK(dst[size_t(1279-x)*720+y]==f.fb[size_t(y)*1280+x]);
+        CHECK(pages.submit(dst)&&pages.complete());tracker.commit(plan,r,f.fb.data(),nullptr);
+        CHECK(first.front()==0xa55a&&first.back()==0xa55a&&second.front()==0xa55a&&second.back()==0xa55a);
+    }
+    printf("System landscape Overview: %u/10 partial, %u cropped, exact fenced pixel oracle PASS\n",graph_partial,graph_crops);
+    CHECK(graph_partial>=6&&graph_crops>=6);
+}
 static void refresh_core(){
     struct Clock {
         std::vector<uint16_t> pixels=std::vector<uint16_t>(720*1280);
@@ -337,4 +416,4 @@ static void refresh_core(){
     os.set_core_mode(PocketOSCoreMode::NoBrakes);clock.time=155100;os.loop();
     CHECK(clock.disabled>0&&clock.begins==2);
 }
-int main(){registry_index();graphics_damage_tiles();refresh_core();test();printf("Integration assertions: %d\n",checks);}
+int main(){registry_index();graphics_damage_tiles();refresh_core();landscape_system_motion();test();printf("Integration assertions: %d\n",checks);}

@@ -283,6 +283,9 @@ struct PocketOSPlatform {
     // Optional conservative per-frame tile hint, borrowed for the immediately
     // following synchronous video_blit_rgb565. Null means use its bounding rect.
     void (*video_damage_tiles)(void*,const PocketOSDamageTiles*) = nullptr;
+    // Opt-in runtime telemetry. Providers with this hook boot quiet; normal
+    // console input/output and explicit serial driver messages still work.
+    void (*diagnostic_enable)(void*,bool) = nullptr;
 
 };
 

@@ -1,4 +1,6 @@
 #pragma once
+#include "platform/tab5_native/diagnostic_queue.h"
+#include "platform/tab5_native/rotated_scanout.h"
 
 // These fixtures exercise real Core/VIDEO paths with a synthetic clock and
 // controlled display outcome. They are transport/accounting tests, not panel
@@ -293,4 +295,54 @@ TEST(DamageTiles_SeparatedRegionsDoNotFillBoundingRectangle){
     EXPECT_EQ(t.row[0],3u);
     EXPECT_EQ(t.row[22],uint64_t(1)<<39);
     for(unsigned i=1;i<22;++i)EXPECT_EQ(t.row[i],0u);
+}
+
+
+TEST(Tab5DiagnosticQueueNeverRetriesBlockedSinkInSameTick){
+    tab5::DiagnosticQueue q;EXPECT_FALSE(q.enabled);
+    q.set(true);
+    for(unsigned i=0;i<q.Slots;++i)EXPECT_TRUE(q.push("abc",3));
+    EXPECT_FALSE(q.push("overflow",8));EXPECT_EQ(q.dropped,1u);
+    unsigned calls=0;
+    for(unsigned n=0;n<100;++n)q.drain_one([&](const char*,size_t){++calls;return 0;});
+    EXPECT_EQ(calls,100u);EXPECT_EQ(q.count,q.Slots);EXPECT_EQ(q.blocked,100u);
+    q.drain_one([&](const char* text,size_t count){EXPECT_EQ(count,3u);EXPECT_EQ(text[0],'a');return 1;});
+    q.drain_one([&](const char* text,size_t count){EXPECT_EQ(count,2u);EXPECT_EQ(text[0],'b');return 2;});
+    EXPECT_EQ(q.count,q.Slots-1);EXPECT_EQ(q.bytes,3u);
+    q.set(false);EXPECT_EQ(q.count,0u);EXPECT_FALSE(q.enabled);
+    q.drain_one([&](const char*,size_t){++calls;return 0;});EXPECT_EQ(calls,100u);
+}
+
+TEST(Tab5RotationBandsCoalesceAndConserveCoverage){
+    tab5::RotationTiles t;t.mark_rect({32,32,128,96});t.mark_rect({320,160,64,64});
+    unsigned blocks=0;size_t pixels=0;
+    t.blocks(1280,720,[&](tab5::Rect r){++blocks;pixels+=size_t(r.w)*r.h;});
+    EXPECT_EQ(blocks,2u);EXPECT_EQ(pixels,t.area(1280,720));
+    tab5::RotatedScanout planner;PocketOSDamageTiles hint;
+    hint.mark(0,0,1280,720);
+    auto p=planner.plan_tiles(90,{0,0,1280,720},&hint,true,tab5::Pixels/4,tab5::Pixels/2);
+    planner.commit(p,90,nullptr,nullptr);
+    planner.commit(p,90,nullptr,nullptr);
+    PocketOSDamageTiles band;band.mark(32,384,1152,224);
+    p=planner.plan_tiles(90,{0,0,1280,720},&band,false,tab5::Pixels/4,tab5::Pixels/2);
+    planner.commit(p,90,nullptr,nullptr); // stale full page repaired once
+    p=planner.plan_tiles(90,{0,0,1280,720},&band,false,tab5::Pixels/4,tab5::Pixels/2);
+    EXPECT_TRUE(p.cropped);EXPECT_EQ(p.rotated_pixels,size_t(1152*224));
+    EXPECT_EQ(p.repair.block_count(1280,720),1u);
+    const auto fallback=planner.plan_tiles(90,{0,0,1280,720},&band,false,tab5::Pixels/4,0);
+    EXPECT_TRUE(fallback.work==tab5::RotationWork::Full);
+}
+
+
+TEST(Tab5DiagnosticProviderBootsQuietAndFollowsLogSerialCommand){
+    TestPlatformState st;
+    auto p=make_platform(st);
+    p.diagnostic_enable=[](void* u,bool on){fixture(u).restarts=on?1:0;};
+    st.restarts=7;
+    PocketOS os(p);EXPECT_TRUE(os.init());
+    EXPECT_FALSE(os.state_->log_serial);EXPECT_EQ(st.restarts,0);
+    EXPECT_TRUE(pocket_os_console_execute(os,"log serial on"));
+    EXPECT_TRUE(os.state_->log_serial);EXPECT_EQ(st.restarts,1);
+    EXPECT_TRUE(pocket_os_console_execute(os,"log serial off"));
+    EXPECT_FALSE(os.state_->log_serial);EXPECT_EQ(st.restarts,0);
 }

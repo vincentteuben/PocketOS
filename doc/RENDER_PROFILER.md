@@ -350,3 +350,40 @@ PSRAM bus traffic); ROTATE_ACTIVE measures both transform paths against
 the inactive panel page while LCD DMA scans the other page. VSYNC
 work_us/lead_us report the adaptation. Static screens may intentionally
 have no presents; use Full motion rather than Overview to qualify FPS.
+
+### TAB5 smooth-as-silk IV (physical candidate)
+
+The 0d6917d trace measured 1,438 successful-present intervals in 49.813 s
+in portrait: P99 bound 35 ms, maximum 69.229 ms, one interval above 50 ms
+at the beginning, then unchanged miss counters. This is not a 15-minute
+qualification. Under active LCD DMA, full PPA 90/270 rotation cost
+43.101/43.509 ms; CPU 70.359/69.905 ms. All 120 rotated presents in the
+trace used full PPA transforms, not partial repair. The Overview graph
+updates intentionally; low present FPS with no-damage skips is not a
+motion failure.
+
+TAB5 groups identical damage-tile row runs into rectangles. A repair
+between 32,768 pixels and half a frame with at most eight rectangles may
+use cropped PPA SRM after per-orientation boot pixel/untouched-area
+verification. Failure disables ROI for that orientation and fully
+overwrites the inactive scanout page before submitting. Small sparse
+CPU repairs and existing full-frame paths remain. The active-DMA boot
+benchmark emits ROTATE_ROI and ROTATE_ROI_ACTIVE; ROTATE_COST reports
+actual declared/repair coverage and cumulative crop count. These are
+logical pixels/bytes, not PSRAM bus counters. The half-frame limit is a
+conservative starting policy, not a measured FPS guarantee.
+
+The default TAB5 firmware is quiet after boot. See CONTROLS.md for the
+existing log serial toggle, now controlling native diagnostics as well.
+Runtime logs use a fixed six-record queue; one nonblocking write attempt
+outside the planned render lead, short-write continuation, drop-newest
+on saturation. LOG_IO measures actual format/write elapsed totals, maxima
+and blocked/drop counters. PERF nonidle_us = total interval minus
+explicit pacing idle (includes DMA waits and other scheduler overhead;
+not CPU utilization). PERF log_format_us measures the periodic Core
+diagnostic burst including formatting, not USB interrupt execution.
+Compare silent and opt-in traces under identical Full Motion workloads;
+keep the display profiler on in both. The attempt labels distinguish
+render attempts from actual present rates, and exiting the benchmark
+resets cadence so subsequent static screen intervals cannot be confused
+with its previous motion session.

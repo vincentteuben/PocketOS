@@ -63,7 +63,7 @@ void PocketOS::app_alert(const char* source,const char* title,const char* messag
     state_->silk.dispatch(*this,{PocketOSEventType::Notification},&request);
 }
 
-bool PocketOS::init(){if(!state_)return false;if(platform_.init&&!platform_.init(platform_.user,&state_->hw))return false;pocketos::init_console(*this);uint32_t now=clock_millis();state_->core_registry.set("/version",PocketOSValue::string(pocket_os_version()),now);state_->core_registry.set("/root/os_name",PocketOSValue::string("PocketOS"),now);state_->core_registry.set("/IDENTITY/address",PocketOSValue::string(POCKETOS_IDENTITY_ADDRESS),now);state_->core_registry.set("/IDENTITY/owner",PocketOSValue::string(POCKETOS_IDENTITY_OWNER),now);state_->core_registry.set("/architecture",PocketOSValue::string("core-drivers-services-apps-platform"),now);state_->core_registry.set("/target/capabilities",PocketOSValue::integer(static_cast<int32_t>(pocket_os_target_capabilities())),now);state_->service_registry.set("/SYSINFO/registry_rejected",PocketOSValue::integer(0),now);state_->service_registry.set("/SILK/titlebar",PocketOSValue::boolean(POCKETOS_TITLE_BAR_ON!=0),now);state_->service_registry.set("/SILK/swipe_down",PocketOSValue::integer(2),now);state_->service_registry.set("/SILK/swipe_up",PocketOSValue::integer(1),now);state_->service_registry.set("/SILK/swipe_left",PocketOSValue::integer(0),now);state_->service_registry.set("/SILK/swipe_right",PocketOSValue::integer(0),now);pocketos::register_drivers(*this);pocketos::register_services(*this);state_->apps=pocket_os_default_apps(state_->app_count);
+bool PocketOS::init(){if(!state_)return false;if(platform_.init&&!platform_.init(platform_.user,&state_->hw))return false;if(platform_.diagnostic_enable){state_->log_serial=false;platform_.diagnostic_enable(platform_.user,false);}pocketos::init_console(*this);uint32_t now=clock_millis();state_->core_registry.set("/version",PocketOSValue::string(pocket_os_version()),now);state_->core_registry.set("/root/os_name",PocketOSValue::string("PocketOS"),now);state_->core_registry.set("/IDENTITY/address",PocketOSValue::string(POCKETOS_IDENTITY_ADDRESS),now);state_->core_registry.set("/IDENTITY/owner",PocketOSValue::string(POCKETOS_IDENTITY_OWNER),now);state_->core_registry.set("/architecture",PocketOSValue::string("core-drivers-services-apps-platform"),now);state_->core_registry.set("/target/capabilities",PocketOSValue::integer(static_cast<int32_t>(pocket_os_target_capabilities())),now);state_->service_registry.set("/SYSINFO/registry_rejected",PocketOSValue::integer(0),now);state_->service_registry.set("/SILK/titlebar",PocketOSValue::boolean(POCKETOS_TITLE_BAR_ON!=0),now);state_->service_registry.set("/SILK/swipe_down",PocketOSValue::integer(2),now);state_->service_registry.set("/SILK/swipe_up",PocketOSValue::integer(1),now);state_->service_registry.set("/SILK/swipe_left",PocketOSValue::integer(0),now);state_->service_registry.set("/SILK/swipe_right",PocketOSValue::integer(0),now);pocketos::register_drivers(*this);pocketos::register_services(*this);state_->apps=pocket_os_default_apps(state_->app_count);
 for(size_t i=0;i<state_->app_count;++i){const PocketOSAppCompatibility compatibility=pocket_os_app_compatibility(state_->apps[i].manifest);if(compatibility!=PocketOSAppCompatibility::Compatible){pocketos::core_log(*this,pocketos::LogLevel::Error,"BOOT","app %s incompatible (%d)",state_->apps[i].id,static_cast<int>(compatibility));return false;}}
 for(size_t i=0;i<state_->driver_count;++i){pocketos::DriverContext c(this,state_->drivers[i].id);bool ok=state_->drivers[i].init?state_->drivers[i].init(c):true;state_->driver_init_ok[i]=ok;pocketos::core_log(*this,ok?pocketos::LogLevel::Info:pocketos::LogLevel::Error,"BOOT","driver %s %s",state_->drivers[i].id,ok?"OK":"FAIL");}
 for(size_t i=0;i<state_->service_count;++i){pocketos::ServiceContext c(this,state_->services[i].id);bool ok=state_->services[i].init?state_->services[i].init(c):true;state_->service_init_ok[i]=ok;pocketos::core_log(*this,ok?pocketos::LogLevel::Info:pocketos::LogLevel::Error,"BOOT","service %s %s",state_->services[i].id,ok?"OK":"FAIL");}
@@ -214,8 +214,9 @@ void PocketOS::loop(){
         profiler.complete(slot,rendered_app,rendered_orientation,now,bridge_end);
     }
 #if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-    if(rendered_app&&now-state_->last_profile_ms>=1000){
+    if(rendered_app&&now-state_->last_profile_ms>=1000&&(!platform_.diagnostic_enable||state_->log_serial)){
         state_->last_profile_ms=now;
+        const uint32_t log_started=tick();
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","active_app %s",rendered_app);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","platform_us %lu",(unsigned long)(platform_end-loop_start));
         // The serial mailbox stores 39 characters including its 13-char
@@ -259,6 +260,9 @@ void PocketOS::loop(){
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","diff_us %ld",(long)last(Stage::Diff));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","shadow_us %ld",(long)last(Stage::Shadow));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","idle_us %ld",(long)last(Stage::Idle));
+        const int32_t total=last(Stage::Total),idle=last(Stage::Idle);
+        if(total>=0&&idle>=0&&total>=idle)
+            pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","nonidle_us %ld",(long)(total-idle));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","residual_us %ld",(long)last(Stage::Other));
 #if defined(POCKETOS_GRAPHICS_RETAINED_REGIONS) && POCKETOS_GRAPHICS_RETAINED_REGIONS
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","retained_hits %lu",
@@ -268,6 +272,8 @@ void PocketOS::loop(){
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","graph_pixels %lu",
             (unsigned long)state_->graphics.graph_delta_pixels());
 #endif
+        if(platform_.diagnostic_enable&&state_->log_serial)
+            pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","log_format_us %lu",(unsigned long)(tick()-log_started));
     }
 #endif
     if(state_->core_mode==PocketOSCoreMode::SleepyCore&&platform_.delay_ms){

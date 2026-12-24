@@ -370,7 +370,7 @@ void video_graph(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
     }
 }
 void video(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
-    label(c,l.ref(18,42,162,14),"Render FPS",l.font(11),muted(c));
+    label(c,l.ref(18,42,162,14),"Render attempts FPS",l.font(11),muted(c));
     label(c,l.ref(180,42,162,14),"Present FPS",l.font(11),muted(c));
     video_rate(c,l,0,v.rates.render);video_rate(c,l,1,v.rates.present);
     video_skips(c,l,v.rates);video_interval(c,l,v);video_geometry(c,l,v);video_graph(c,l,v);
@@ -463,7 +463,7 @@ void update_benchmark(PocketOSAppContext& c,const Layout& l,const BenchmarkScene
 struct TimingStage {const char* title;const char* key;};
 struct TimingTable {const char* title;const TimingStage* stages;int count;};
 constexpr TimingStage frame_stages[]={
-    {"Total","total"},{"App draw/update","app"},{"SILK","silk"},{"Present","present"},{"Pacing idle","idle"},{"Other","other"}};
+    {"Total (incl. idle)","total"},{"App draw/update","app"},{"SILK","silk"},{"Present","present"},{"Pacing idle","idle"},{"Other","other"}};
 constexpr TimingStage loop_stages[]={
     {"Platform","platform"},{"Console","console"},{"Drivers","driver"},{"Services","service"},{"Pre-draw","pre_draw"},{"Registry bridge","bridge"}};
 constexpr TimingStage renderer_stages[]={
@@ -471,12 +471,12 @@ constexpr TimingStage renderer_stages[]={
 constexpr TimingStage present_stages[]={
     {"Rotate","rotate"},{"Copy","copy"},{"Cache","cache"},{"Submit","submit"},{"DMA wait","dma_wait"},{"Present other","present_other"}};
 constexpr TimingStage workload_stages[]={
-    {"P95 frame (ms)",""},{"P99 frame (ms)",""},{"Changed pixels",""},{"Rotated pixels",""},{"Diff (ms)",""},{"Shadow (ms)",""}};
+    {"P95 attempt (ms)",""},{"P99 attempt (ms)",""},{"Changed pixels",""},{"Rotated pixels",""},{"Diff (ms)",""},{"Shadow (ms)",""}};
 constexpr TimingStage cadence_stages[]={
     {"P95 bound (ms)",""},{"P99 bound (ms)",""},{"Max present (ms)",""},
     {"Jitter (ms)",""},{"Intervals > 50 ms",""},{"Intervals / seconds",""}};
 constexpr TimingStage rate_stages[]={
-    {"Render FPS",""},{"Present FPS",""},{"Attempts / presents",""},
+    {"Attempt FPS",""},{"Present FPS",""},{"Attempts / presents",""},
     {"Skipped no damage",""},{"Skipped same",""},{"Present failures",""}};
 constexpr TimingTable timing_table(VideoView view){
     switch(view){
@@ -942,6 +942,7 @@ void move(PocketOSAppContext& c,State& s,const Catalogue& pages,int direction){
     const int previous=pages.index(s.page);
     const int next=(previous+direction+pages.count)%pages.count;
     const int old_list_start=s.list_start;
+    if(s.page==Page::Video&&s.video_view==VideoView::Benchmark)c.profile_reset_present_cadence();
     s.previous_video_view=s.video_view;s.video_view=VideoView::Overview;
     s.page=pages.at(next);s.list_start=0;s.editor={};s.registry_settings=false;s.core_detail=false;
     c.begin_page_slide(previous,next,old_list_start,direction,pages.count);
@@ -955,6 +956,7 @@ bool activate(PocketOSAppContext& c,State& s,const Layout& l){
     switch(s.page){
     case Page::Core:s.core_detail=!s.core_detail;return true;
     case Page::Video:
+        if(s.video_view==VideoView::Benchmark)c.profile_reset_present_cadence();
         s.video_view=next_video_view(s.video_view);
         if(s.video_view==VideoView::Benchmark){
             s.benchmark_phase=0;s.benchmark_running=true;s.benchmark_sampled=false;

@@ -1091,6 +1091,10 @@ bool execute_command(PocketOS& os, const PocketOSConsoleCommandInfo& command,
             if (equal_ci(tokens.value[2], "toggle")) enabled = !enabled;
             else if (!parse_bool(tokens.value[2], enabled)) return false;
             state->log_serial = enabled;
+            if(os.platform_.diagnostic_enable){
+                state->log_serial_pending=0;
+                os.platform_.diagnostic_enable(os.platform_.user,enabled);
+            }
         }
         pocket_os_console_write(os, enabled ? "on" : "off");
         return true;
