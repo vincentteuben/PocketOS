@@ -234,6 +234,70 @@ static void rotation_cost_policy(){
         CHECK(p.work==RotationWork::Skip);pages.fault();CHECK(!pages.writable());
     }
 }
+static void direct_damage_scanout(){
+    constexpr uint16_t BG=0x9ca6,Guard=0xa55a;
+    for(int r:{90,180,270}){
+        const int w=width(r),h=height(r);const Rect full{0,0,w,h};
+        std::vector<uint16_t> logical(Pixels,BG),shadow(Pixels+2,Guard);
+        std::vector<uint16_t> a(Pixels+2,Guard),b(Pixels+2,Guard),expected(Pixels,BG),visible(Pixels,Guard);
+        RotatedScanout tracker;ScanoutPages pages;FrameAccelerator accel{};
+        CHECK(pages.init(a.data()+1,b.data()+1));
+        auto set=[&](int x,int y,uint16_t c){
+            logical[size_t(y)*w+x]=c;
+            // Mathematical oracle independent of the copy/present helpers.
+            const size_t index=r==90?size_t(x)*720+719-y:r==180?size_t(1279-y)*720+719-x:size_t(1279-x)*720+y;
+            expected[index]=c;
+        };
+        auto equal=[&](const uint16_t* dst,const std::vector<uint16_t>& wanted){
+            const auto it=std::mismatch(dst,dst+Pixels,wanted.begin());
+            if(it.first!=dst+Pixels){
+                const size_t i=size_t(it.first-dst);
+                std::fprintf(stderr,"direct rotation %d pixel (%zu,%zu) actual=%04x expected=%04x\n",
+                             r,i%720,i/720,unsigned(*it.first),unsigned(*it.second));
+            }
+            CHECK(it.first==dst+Pixels);
+        };
+        unsigned partials=0;
+        for(unsigned n=0;n<18;++n){
+            // Deliberate alternation of full, old-shadow, dense, forced,
+            // direct and conservative edge damage. Every edit is real.
+            Rect damage=full;bool force=n==0||n==11;
+            size_t budget=8192,direct_budget=8192;
+            if(n==0||n==8){
+                const uint16_t bg=n==0?0x07e0:0x001f;
+                std::fill(logical.begin(),logical.end(),bg);
+                std::fill(expected.begin(),expected.end(),bg);
+                if(n==8)budget=1024;
+            }else{
+                const int x=n%3==0?w-2:int(n*43u)% (w-1),y=n%4==0?h-2:int(n*97u)%(h-1);
+                set(x,y,uint16_t(0x8000+n));set(x+1,y+1,uint16_t(0x0400+n));
+                damage={x,y,2,2};
+                if(n==1||n==6||n==7||n==15){direct_budget=0;damage=full;}
+            }
+            if(force)tracker.reset();
+            const auto before=shadow;
+            const auto p=tracker.plan(r,damage,logical.data(),shadow.data()+1,force,budget,direct_budget);
+            CHECK(p.work!=RotationWork::Skip);
+            if(force)CHECK(p.work==RotationWork::Full);
+            auto* dst=pages.writable();const auto* front=pages.front();
+            CHECK(dst&&front&&dst!=front);
+            if(p.work==RotationWork::Partial){
+                CHECK(tracker.rotate_partial(p,r,dst,logical.data()));
+                if(p.direct){
+                    ++partials;CHECK(p.changed_pixels==-1&&p.compared_pixels==0&&p.shadow_pixels==0);
+                }
+            }else{Rect out{};CHECK(present(accel,dst,Pixels,r,full,logical.data(),Pixels,w,out,false)==PresentPath::Software);}
+            equal(dst,expected);equal(front,visible);
+            CHECK(pages.submit(dst));CHECK(!pages.writable());CHECK(pages.front()==front);
+            CHECK(pages.complete());tracker.commit(p,r,logical.data(),shadow.data()+1);
+            equal(front,visible);visible=expected;
+            if(p.direct)CHECK(shadow==before);
+            CHECK(a.front()==Guard&&a.back()==Guard&&b.front()==Guard&&b.back()==Guard);
+            CHECK(shadow.front()==Guard&&shadow.back()==Guard);
+        }
+        CHECK(partials>=4);
+    }
+}
 static void rtc_power(){
     Clock c{};
     uint8_t bytes[]={0x59,0x58,0x23};
@@ -327,7 +391,7 @@ static void board_orientation(){
     }
 }
 int main(){
-    touch_poll_policy();rotations();tiled_partial_rotation();present_telemetry();acceleration();rotation_cost_policy();rtc_power();storage();audio_shared();radio_gate();board_orientation();
+    touch_poll_policy();rotations();tiled_partial_rotation();present_telemetry();acceleration();rotation_cost_policy();direct_damage_scanout();rtc_power();storage();audio_shared();radio_gate();board_orientation();
     printf("Tab5 host logic: PASS (%d assertions)\n",checks);
     // Host-only CPU copy estimate. No ESP32-P4 performance claim.
     std::vector<uint16_t> src(Pixels,123),dst(Pixels);Rect out{};

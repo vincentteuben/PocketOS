@@ -181,6 +181,29 @@ match (not merely a prefix match) is required, and overlay damage invalidates
 the retained scene. Small independent RGB565 fixtures verify the unchanged
 back page, untouched visible front, subsequent real edit and buffer guards.
 
+## Direct sparse rotation: follow-up physical trace
+
+The log from 24 December after the measured-policy update records 960 fenced
+presents (409 full, 551 partial, 406 PPA, 3 native direct). Cumulative full
+presentation averaged 56.174 ms, partial 35.451 ms, prepare 31.752 ms and
+fence 9.639 ms. The final 90-degree cost model estimated full PPA 43.408 ms,
+CPU 55.157 ms (boot measurement), partial CPU 66.337 ms, comparison
+54.434 ms and shadow 34.200 ms per full-frame-equivalent work. Comparison
+alone could exhaust the partial budget. These are measurements of the
+previous firmware, not a prediction of the new route's FPS.
+
+The new direct-damage route trusts the conservative Core write bounds, marks
+the corresponding tiles without reading RGB565, then repairs those tiles and
+the tiles missed by the inactive page. The direct budget excludes comparison
+and shadow costs because neither is performed. When the conservative union
+is too large, the normal verified full transform remains available. Broad
+damage can resume exact comparison after a full shadow rebase. Only successful
+fences advance either history. No pixel count is invented: changed_permille
+is -1 on direct damage, rotated_permille remains actual tile coverage, and
+same-pixels skipping is not claimed on that route. No additional framebuffer
+or rendering core is used. Physical acceptance must verify the new
+direct_damage counter and guard against stale pixels in alternating pages.
+
 ## Performance improvements and verification
 
 The shared RASTA-style axis-aligned AA stroke path emits full interior spans

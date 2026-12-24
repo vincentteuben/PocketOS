@@ -147,7 +147,7 @@ struct Board {
 #endif
     uint32_t full_count=0,partial_count=0;
     uint64_t full_us=0,partial_us=0;
-    uint32_t ppa_count=0,direct_count=0;
+    uint32_t ppa_count=0,direct_count=0,damage_direct_count=0;
     uint64_t prepare_us=0,submit_us=0;
     uint32_t rs_bytes=0;
 };
@@ -602,14 +602,15 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
         if(!page)return;
         auto route=PresentPath::Software;
         uint32_t rotate_us=0,diff_us=0,shadow_us=0;
-        size_t partial_budget=0;
+        size_t partial_budget=0,direct_budget=0;
         RotationPlan plan{};
         if(b.rotation!=0){
             // b.stage is otherwise unused on the panel-owned path; reuse
             // it as the last fenced logical shadow, no extra framebuffer.
             const uint32_t diff_start=us(nullptr);
             partial_budget=costs.budget(size_t(damage.w)*damage.h,ppa_available);
-            plan=b.rotated_scanout.plan(b.rotation,damage,b.frame,b.stage,b.force_full,partial_budget);
+            direct_budget=costs.direct_budget(ppa_available);
+            plan=b.rotated_scanout.plan(b.rotation,damage,b.frame,b.stage,b.force_full,partial_budget,direct_budget);
             diff_us=us(nullptr)-diff_start;
             costs.compare(diff_us,plan.compared_pixels);
             if(plan.work==RotationWork::Skip){
@@ -646,7 +647,8 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
         const uint32_t fenced=us(nullptr);
         if(b.rotation!=0){
             b.rotated_scanout.commit(plan,b.rotation,b.frame,b.stage);
-            shadow_us=us(nullptr)-fenced;
+            if(!plan.direct)shadow_us=us(nullptr)-fenced;
+            else ++b.damage_direct_count;
             if(plan.work==RotationWork::Full)costs.full(route,rotate_us);
             else costs.partial(rotate_us,plan.rotated_pixels);
             costs.shadow(shadow_us,plan.shadow_pixels);
@@ -670,9 +672,10 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
               (unsigned long)b.direct_count,(unsigned long long)(b.prepare_us/b.flip_count),
               (unsigned long long)(b.submit_us/b.flip_count),(unsigned long)b.flip_count,
               (unsigned long long)(b.fence_us/b.flip_count),(unsigned long)b.skipped_present);
-            if(b.rotation!=0)ESP_LOGI(TAG,"ROTATE_COST r=%d cpu_full_us=%lu ppa_full_us=%lu cpu_partial_equiv_us=%lu diff_equiv_us=%lu shadow_equiv_us=%lu budget_pixels=%lu",
+            if(b.rotation!=0)ESP_LOGI(TAG,"ROTATE_COST r=%d cpu_full_us=%lu ppa_full_us=%lu cpu_partial_equiv_us=%lu diff_equiv_us=%lu shadow_equiv_us=%lu budget_pixels=%lu direct_budget_pixels=%lu direct_damage=%lu",
               b.rotation,(unsigned long)costs.cpu_us,(unsigned long)costs.ppa_us,(unsigned long)costs.partial_cpu_us,
-              (unsigned long)costs.diff_us,(unsigned long)costs.shadow_us,(unsigned long)partial_budget);
+              (unsigned long)costs.diff_us,(unsigned long)costs.shadow_us,(unsigned long)partial_budget,
+              (unsigned long)direct_budget,(unsigned long)b.damage_direct_count);
         }
         return;
     }

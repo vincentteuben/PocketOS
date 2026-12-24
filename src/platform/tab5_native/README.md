@@ -96,7 +96,19 @@ fenced frames before rechecking the budget. No hash or approximate equality
 is used; only a complete exact comparison can skip a frame or report exact
 changed pixels. Full and partial routes use the same fence as before, and
 only a successful fence advances shadow history. No extra framebuffer,
-render core or unsafe fence change. See Workload for measured cost and
+render core or unsafe fence change.
+
+The direct-damage route avoids a second read of PSRAM for small conservative
+Core damage rectangles. It marks the rectangle in tile coordinates and
+repairs the union with changes missed by the inactive page. It does not
+compare pixels or maintain a logical shadow, so exact changed coverage is
+unavailable (-1) and a same-pixels repaint may still present. The measured
+direct budget pays only for CPU repair; a too-large repair falls back to one
+full verified transform. Broad damage can still use the exact comparison
+route after rebuilding its shadow, or go straight to full rotation. Page
+history survives dense cooldown and is updated only after the same fence.
+The ROTATE_COST log reports direct_budget_pixels and the cumulative
+direct_damage route count separately from native portrait direct presents. See Workload for measured cost and
 P95/P99. If the driver
 cannot expose both pages or a refresh callback, the existing copy path is
 retained. A runtime fence failure quarantines the pages until restart.
