@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "pocketos/storage_result.h"
+#include "pocketos/damage_tiles.h"
 
 struct Resource;
 
@@ -275,6 +276,17 @@ struct PocketOSPlatform {
     // Exact monotonic microseconds since provider startup. Optional: never
     // manufacture this by widening a wrapping uint32_t callback.
     uint64_t (*monotonic_micros)(void* user) = nullptr;
+    // Optional refresh-locked frame-start deadline in the micros() domain.
+    // rate=0 disables it; begin commits the currently planned attempt.
+    // False means Core must use its ordinary software deadline.
+    bool (*video_frame_pacing)(void*,uint32_t now,unsigned rate,bool begin,uint32_t* deadline) = nullptr;
+    // Optional conservative per-frame tile hint, borrowed for the immediately
+    // following synchronous video_blit_rgb565. Null means use its bounding rect.
+    void (*video_damage_tiles)(void*,const PocketOSDamageTiles*) = nullptr;
+    // Opt-in runtime telemetry. Providers with this hook boot quiet; normal
+    // console input/output and explicit serial driver messages still work.
+    void (*diagnostic_enable)(void*,bool) = nullptr;
+
 };
 
 PocketOSPlatform pocket_os_platform_default();

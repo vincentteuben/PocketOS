@@ -176,6 +176,11 @@ public:
     void uncover();
     bool covered()const{return covered_!=nullptr;}
     DamageRect damage()const{return damage_;}
+#ifdef POCKETOS_NATIVE_DAMAGE_TILES
+    const PocketOSDamageTiles* damage_tiles()const{
+        return width_<=PocketOSDamageTiles::Extent&&height_<=PocketOSDamageTiles::Extent?&damage_tiles_:nullptr;
+    }
+#endif
     // Native RGB565 compositors writing through pixels() must report their clipped bounds.
     void mark_damage(int x,int y,int w,int h){damage(x,y,w,h);}
     void clear(uint16_t c);
@@ -266,9 +271,25 @@ private:
     RetainedRegion* retained_page();
 #endif
     void damage(int x,int y,int w,int h);
+    void reset_damage(){
+        damage_={};
+#ifdef POCKETOS_NATIVE_DAMAGE_TILES
+        damage_tiles_={};
+#endif
+    }
+    void full_damage(){
+        damage_={0,0,width_,height_,true};
+#ifdef POCKETOS_NATIVE_DAMAGE_TILES
+        if(width_>0&&height_>0&&width_<=PocketOSDamageTiles::Extent&&height_<=PocketOSDamageTiles::Extent)
+            damage_tiles_.mark(0,0,width_,height_);
+#endif
+    }
     void glyph(const PocketOSFont&font,int x,int y,int scale,uint16_t c,uint8_t ch);
     static uint8_t mask_sample(const PocketOSSurface&surface,int x,int y);
     uint16_t*pixels_=nullptr;uint16_t*covered_=nullptr;const uint16_t* previous_=nullptr;size_t capacity_=0;int width_=0,height_=0;DamageRect damage_={};
+#ifdef POCKETOS_NATIVE_DAMAGE_TILES
+    PocketOSDamageTiles damage_tiles_{};
+#endif
 #if defined(POCKETOS_GRAPHICS_PRESERVED_CLEAR) && POCKETOS_GRAPHICS_PRESERVED_CLEAR
     // Opt-in history for page-flipped framebuffers. It lets clear() restore
     // only regions changed on that particular page's previous use.

@@ -64,6 +64,23 @@ struct TouchPollPolicy {
     }
 };
 inline Rect physical_rect(int r,Rect a){switch(r){case 90:return {PW-a.y-a.h,a.x,a.h,a.w};case 180:return {PW-a.x-a.w,PH-a.y-a.h,a.w,a.h};case 270:return {a.y,PH-a.x-a.w,a.h,a.w};default:return a;}}
+// Equivalent SRM encodings: a half turn plus two mirrors is identity.
+enum class CropEncoding : uint8_t { Native, Rebased, Mirrored, RebasedMirrored };
+struct CropGeometry {
+    Rect in,out;
+    int ccw,source_rows,dest_rows;
+    bool mirror;
+};
+inline CropGeometry crop_geometry(int r,Rect a,CropEncoding encoding){
+    const bool mirror=encoding==CropEncoding::Mirrored||encoding==CropEncoding::RebasedMirrored;
+    const bool rebase=encoding==CropEncoding::Rebased||encoding==CropEncoding::RebasedMirrored;
+    Rect out=physical_rect(r,a);
+    // A multiple of eight RGB565 rows preserves 128-byte address alignment
+    // for both native pitches (720 and 1280 pixels).
+    const int source_rows=rebase?(a.y/8)*8:0,dest_rows=rebase?(out.y/8)*8:0;
+    a.y-=source_rows;out.y-=dest_rows;
+    return {a,out,(360-r+(mirror?180:0))%360,source_rows,dest_rows,mirror};
+}
 // dst is the complete portrait staging frame, src points at the logical damage origin.
 // A false return never changes the destination. Strides and lengths are pixels.
 POCKETOS_TAB5_ROTATION_HOT inline bool copy_damage(uint16_t* dst,size_t dn,int r,Rect a,const uint16_t* src,size_t sn,int stride,Rect& out){

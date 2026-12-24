@@ -32,12 +32,14 @@ static bool finish_video_epoch(PocketOS& os,uint32_t now_ms){
     s->video_render_fps=float(counts.attempts())*rate;
     s->video_rate_known=true;s->frame_count=0;s->fps_epoch_ms=now_ms;
     // Keep the historical short fps/frame diagnostic for existing log readers.
-    core_log(os,LogLevel::Debug,"VIDEO","fps %.1f frame %.1fms",s->fps,s->video_frame_ms);
-    core_log(os,LogLevel::Debug,"VIDEO","render_fps %.1f",s->video_render_fps);
+    if(!P(&os).diagnostic_enable||s->log_serial){
+        core_log(os,LogLevel::Debug,"VIDEO","fps %.1f frame %.1fms",s->fps,s->video_frame_ms);
+        core_log(os,LogLevel::Debug,"VIDEO","render_fps %.1f",s->video_render_fps);
 #if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-    core_log(os,LogLevel::Debug,"VIDEO","draw_us %lu",(unsigned long)s->draw_us);
-    core_log(os,LogLevel::Debug,"VIDEO","blit_us %lu",(unsigned long)s->hw.video_blit_us);
+        core_log(os,LogLevel::Debug,"VIDEO","draw_us %lu",(unsigned long)s->draw_us);
+        core_log(os,LogLevel::Debug,"VIDEO","blit_us %lu",(unsigned long)s->hw.video_blit_us);
 #endif
+    }
     return true;
 }
 
@@ -145,6 +147,9 @@ bool driver_video_present(PocketOS& os) {
         ? P(&os).micros(P(&os).user)
         : 0;
     const uint16_t* frame=s->graphics.present_pixels();
+#ifdef POCKETOS_NATIVE_DAMAGE_TILES
+    if(P(&os).video_damage_tiles)P(&os).video_damage_tiles(P(&os).user,s->graphics.damage_tiles());
+#endif
     P(&os).video_blit_rgb565(
         P(&os).user, damage.x, damage.y, damage.w, damage.h,
         frame + (size_t)damage.y * s->graphics.stride() + damage.x,

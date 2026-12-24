@@ -113,10 +113,13 @@ struct FrameHistory {
     }
 };
 // Consecutive successful presents, not render attempts. A bounded 1 ms
-// histogram reports conservative nearest-rank upper bounds through 50 ms;
-// the overflow bucket uses the actual session maximum. No frame allocations.
+// histogram reports conservative nearest-rank upper bounds in 1 ms buckets
+// through 50 ms and wider tail buckets thereafter. The final overflow uses
+// the actual session maximum. No frame allocations.
 struct PresentCadence {
-    uint32_t bins[51]={}, count=0, maximum=0, over50=0, previous=0,last=0;
+    static constexpr uint32_t tail[]={55000,60000,65000,70000,80000,90000,100000,125000,150000,200000,300000,500000,750000,1000000,2000000};
+    static constexpr unsigned TailCount=sizeof(tail)/sizeof(tail[0]), BinCount=51+TailCount;
+    uint32_t bins[BinCount]={}, count=0, maximum=0, over50=0, previous=0,last=0;
     uint64_t elapsed=0,variation=0;
     bool started=false;
     void add(uint32_t now){
@@ -126,15 +129,23 @@ struct PresentCadence {
         if(count)variation+=interval>last?interval-last:last-interval;
         ++count;elapsed+=interval;last=interval;
         if(interval>maximum)maximum=interval;
-        if(interval>50000u){++over50;++bins[50];}
-        else ++bins[interval?(interval-1)/1000:0];
+        if(interval>50000u){
+            ++over50;unsigned i=0;
+            while(i<TailCount&&interval>tail[i])++i;
+            ++bins[50+i];
+        }else ++bins[interval?(interval-1)/1000:0];
     }
     int32_t percentile(unsigned percent)const{
         if(!count)return -1;
         const uint64_t rank=(uint64_t(count)*percent+99)/100;
         uint64_t seen=0;
-        for(unsigned i=0;i<51;++i){
-            seen+=bins[i];if(seen>=rank)return profile_us(i==50?maximum:(i+1)*1000);
+        for(unsigned i=0;i<BinCount;++i){
+            seen+=bins[i];
+            if(seen>=rank){
+                if(i<50)return profile_us((i+1)*1000);
+                const uint32_t bound=i==BinCount-1?maximum:tail[i-50];
+                return profile_us(bound<maximum?bound:maximum);
+            }
         }
         return -1;
     }

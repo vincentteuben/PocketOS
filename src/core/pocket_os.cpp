@@ -63,7 +63,7 @@ void PocketOS::app_alert(const char* source,const char* title,const char* messag
     state_->silk.dispatch(*this,{PocketOSEventType::Notification},&request);
 }
 
-bool PocketOS::init(){if(!state_)return false;if(platform_.init&&!platform_.init(platform_.user,&state_->hw))return false;pocketos::init_console(*this);uint32_t now=clock_millis();state_->core_registry.set("/version",PocketOSValue::string(pocket_os_version()),now);state_->core_registry.set("/root/os_name",PocketOSValue::string("PocketOS"),now);state_->core_registry.set("/IDENTITY/address",PocketOSValue::string(POCKETOS_IDENTITY_ADDRESS),now);state_->core_registry.set("/IDENTITY/owner",PocketOSValue::string(POCKETOS_IDENTITY_OWNER),now);state_->core_registry.set("/architecture",PocketOSValue::string("core-drivers-services-apps-platform"),now);state_->core_registry.set("/target/capabilities",PocketOSValue::integer(static_cast<int32_t>(pocket_os_target_capabilities())),now);state_->service_registry.set("/SYSINFO/registry_rejected",PocketOSValue::integer(0),now);state_->service_registry.set("/SILK/titlebar",PocketOSValue::boolean(POCKETOS_TITLE_BAR_ON!=0),now);state_->service_registry.set("/SILK/swipe_down",PocketOSValue::integer(2),now);state_->service_registry.set("/SILK/swipe_up",PocketOSValue::integer(1),now);state_->service_registry.set("/SILK/swipe_left",PocketOSValue::integer(0),now);state_->service_registry.set("/SILK/swipe_right",PocketOSValue::integer(0),now);pocketos::register_drivers(*this);pocketos::register_services(*this);state_->apps=pocket_os_default_apps(state_->app_count);
+bool PocketOS::init(){if(!state_)return false;if(platform_.init&&!platform_.init(platform_.user,&state_->hw))return false;if(platform_.diagnostic_enable){state_->log_serial=false;platform_.diagnostic_enable(platform_.user,false);}pocketos::init_console(*this);uint32_t now=clock_millis();state_->core_registry.set("/version",PocketOSValue::string(pocket_os_version()),now);state_->core_registry.set("/root/os_name",PocketOSValue::string("PocketOS"),now);state_->core_registry.set("/IDENTITY/address",PocketOSValue::string(POCKETOS_IDENTITY_ADDRESS),now);state_->core_registry.set("/IDENTITY/owner",PocketOSValue::string(POCKETOS_IDENTITY_OWNER),now);state_->core_registry.set("/architecture",PocketOSValue::string("core-drivers-services-apps-platform"),now);state_->core_registry.set("/target/capabilities",PocketOSValue::integer(static_cast<int32_t>(pocket_os_target_capabilities())),now);state_->service_registry.set("/SYSINFO/registry_rejected",PocketOSValue::integer(0),now);state_->service_registry.set("/SILK/titlebar",PocketOSValue::boolean(POCKETOS_TITLE_BAR_ON!=0),now);state_->service_registry.set("/SILK/swipe_down",PocketOSValue::integer(2),now);state_->service_registry.set("/SILK/swipe_up",PocketOSValue::integer(1),now);state_->service_registry.set("/SILK/swipe_left",PocketOSValue::integer(0),now);state_->service_registry.set("/SILK/swipe_right",PocketOSValue::integer(0),now);pocketos::register_drivers(*this);pocketos::register_services(*this);state_->apps=pocket_os_default_apps(state_->app_count);
 for(size_t i=0;i<state_->app_count;++i){const PocketOSAppCompatibility compatibility=pocket_os_app_compatibility(state_->apps[i].manifest);if(compatibility!=PocketOSAppCompatibility::Compatible){pocketos::core_log(*this,pocketos::LogLevel::Error,"BOOT","app %s incompatible (%d)",state_->apps[i].id,static_cast<int>(compatibility));return false;}}
 for(size_t i=0;i<state_->driver_count;++i){pocketos::DriverContext c(this,state_->drivers[i].id);bool ok=state_->drivers[i].init?state_->drivers[i].init(c):true;state_->driver_init_ok[i]=ok;pocketos::core_log(*this,ok?pocketos::LogLevel::Info:pocketos::LogLevel::Error,"BOOT","driver %s %s",state_->drivers[i].id,ok?"OK":"FAIL");}
 for(size_t i=0;i<state_->service_count;++i){pocketos::ServiceContext c(this,state_->services[i].id);bool ok=state_->services[i].init?state_->services[i].init(c):true;state_->service_init_ok[i]=ok;pocketos::core_log(*this,ok?pocketos::LogLevel::Info:pocketos::LogLevel::Error,"BOOT","service %s %s",state_->services[i].id,ok?"OK":"FAIL");}
@@ -96,8 +96,12 @@ void PocketOS::loop(){
     const uint32_t now=clock_millis();
 #ifdef POCKETOS_DEADLINE_PACING
     const bool deadline_pacing=platform_.micros&&state_->core_mode==PocketOSCoreMode::SleepyCore;
-    if(deadline_pacing)state_->frame_pacing.configure(loop_start,unsigned(pocketos::clamp_int(state_->target_fps,10,60)));
+    const unsigned pacing_rate=deadline_pacing?unsigned(pocketos::clamp_int(state_->target_fps,10,60)):0;
+    if(deadline_pacing)state_->frame_pacing.configure(loop_start,pacing_rate);
     else state_->frame_pacing.reset();
+    uint32_t refresh_deadline=0;
+    const bool refresh_pacing=platform_.video_frame_pacing&&
+        platform_.video_frame_pacing(platform_.user,loop_start,pacing_rate,false,&refresh_deadline);
 #endif
     if(platform_.update)platform_.update(platform_.user,&state_->hw);
     const uint32_t platform_end=phase_tick();
@@ -122,11 +126,16 @@ void PocketOS::loop(){
         const uint32_t interval=1000u/(uint32_t)pocketos::clamp_int(state_->target_fps,10,60);
         bool frame_due=now-state_->last_frame_ms>=interval;
 #ifdef POCKETOS_DEADLINE_PACING
-        if(deadline_pacing)frame_due=state_->frame_pacing.due(loop_start);
+        if(deadline_pacing)frame_due=refresh_pacing?int32_t(loop_start-refresh_deadline)>=0:state_->frame_pacing.due(loop_start);
+        // In refresh lock, coalesce invalidations until the next render slot.
+        const bool dirty_now=state_->dirty&&!refresh_pacing;
+#else
+        const bool dirty_now=state_->dirty;
 #endif
-        if(state_->core_mode==PocketOSCoreMode::NoBrakes||state_->dirty||frame_due){
+        if(state_->core_mode==PocketOSCoreMode::NoBrakes||dirty_now||frame_due){
 #ifdef POCKETOS_DEADLINE_PACING
             if(deadline_pacing)state_->frame_pacing.consume(loop_start);
+            if(refresh_pacing)platform_.video_frame_pacing(platform_.user,loop_start,pacing_rate,true,&refresh_deadline);
 #endif
             rendered_app=state_->boot_active?"BOOT":state_->apps[state_->current_app].id;
             rendered_orientation=state_->display_orientation;
@@ -205,8 +214,9 @@ void PocketOS::loop(){
         profiler.complete(slot,rendered_app,rendered_orientation,now,bridge_end);
     }
 #if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-    if(rendered_app&&now-state_->last_profile_ms>=1000){
+    if(rendered_app&&now-state_->last_profile_ms>=1000&&(!platform_.diagnostic_enable||state_->log_serial)){
         state_->last_profile_ms=now;
+        const uint32_t log_started=tick();
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","active_app %s",rendered_app);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","platform_us %lu",(unsigned long)(platform_end-loop_start));
         // The serial mailbox stores 39 characters including its 13-char
@@ -231,12 +241,28 @@ void PocketOS::loop(){
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","p95_us %ld",(long)p95);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","p99_us %ld",(long)p99);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","history_n %lu",(unsigned long)work.history.count);
+#if POCKET_OS_SERVICE_VIDEO && defined(POCKETOS_DEADLINE_PACING)
+        // Keep the cadence snapshot together and out of the 24-entry log
+        // mailbox. Native serial_write is bounded/best-effort.
+        if(platform_.video_frame_pacing&&platform_.serial_write&&state_->log_serial){
+            const auto& c=work.cadence;
+            char line[240];
+            snprintf(line,sizeof(line),"CADENCE app=%s n=%lu elapsed_ms=%llu p95_us=%ld p99_us=%ld max_us=%ld jitter_us=%ld over50=%lu",
+                rendered_app,(unsigned long)c.count,(unsigned long long)(c.elapsed/1000),
+                (long)c.percentile(95),(long)c.percentile(99),(long)(c.count?pocketos::profile_us(c.maximum):-1),
+                (long)c.jitter(),(unsigned long)c.over50);
+            platform_.serial_write(platform_.user,line);
+        }
+#endif
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","changed_permille %ld",(long)work.changed_permille);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","rotated_permille %ld",(long)work.rotated_permille);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","skipped %d",int(work.skipped));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","diff_us %ld",(long)last(Stage::Diff));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","shadow_us %ld",(long)last(Stage::Shadow));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","idle_us %ld",(long)last(Stage::Idle));
+        const int32_t total=last(Stage::Total),idle=last(Stage::Idle);
+        if(total>=0&&idle>=0&&total>=idle)
+            pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","nonidle_us %ld",(long)(total-idle));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","residual_us %ld",(long)last(Stage::Other));
 #if defined(POCKETOS_GRAPHICS_RETAINED_REGIONS) && POCKETOS_GRAPHICS_RETAINED_REGIONS
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","retained_hits %lu",
@@ -246,6 +272,8 @@ void PocketOS::loop(){
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","graph_pixels %lu",
             (unsigned long)state_->graphics.graph_delta_pixels());
 #endif
+        if(platform_.diagnostic_enable&&state_->log_serial)
+            pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","log_format_us %lu",(unsigned long)(tick()-log_started));
     }
 #endif
     if(state_->core_mode==PocketOSCoreMode::SleepyCore&&platform_.delay_ms){
@@ -253,7 +281,13 @@ void PocketOS::loop(){
         uint32_t remaining=budget>state_->loop_us?budget-state_->loop_us:0;
 #ifdef POCKETOS_DEADLINE_PACING
         // Include bridge, profiler and logging work; no second relative sleep.
-        if(deadline_pacing)remaining=state_->frame_pacing.remaining(tick());
+        if(deadline_pacing){
+            const uint32_t current=tick();
+            uint32_t next=0;
+            if(platform_.video_frame_pacing&&platform_.video_frame_pacing(platform_.user,current,pacing_rate,false,&next))
+                remaining=int32_t(next-current)>0?next-current:0;
+            else remaining=state_->frame_pacing.remaining(current);
+        }
 #endif
         if(remaining>=1000u){
             const uint32_t idle_start=profiling?tick():0u;

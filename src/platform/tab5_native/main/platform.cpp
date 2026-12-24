@@ -2,7 +2,9 @@
 #include "pocketos/pocket_os.h"
 #include "tab5_logic.h"
 #include "tab5_present_profile.h"
+#include "pocketos/refresh_pacing.h"
 #include "rotated_scanout.h"
+#include "diagnostic_queue.h"
 #include "tab5_extended_logic.h"
 #include "sdkconfig.h"
 #include "bsp/m5stack_tab5.h"
@@ -51,6 +53,7 @@
 #endif
 #if CONFIG_POCKETOS_TAB5_PPA
 #include "driver/ppa.h"
+#include "esp_cache.h"
 #endif
 #include "driver/usb_serial_jtag.h"
 #include "esp_heap_caps.h"
@@ -137,10 +140,18 @@ struct Board {
     uint32_t skipped_present=0;
     PresentTelemetry present_telemetry;
     SemaphoreHandle_t refresh_done=nullptr;
+    pocketos::RefreshPacing refresh_pacing{};
+    uint32_t last_refresh_log=0,frame_start_us=0;
+    const PocketOSDamageTiles* damage_tiles=nullptr;
+    uint64_t rotated_pixels=0,compared_pixels=0,shadow_pixels=0;
+    uint64_t cpu_rotate_us=0,ppa_rotate_us=0;uint32_t cpu_rotates=0,ppa_rotates=0, crop_rotates=0;
+    uint8_t crop_verified=0;CropEncoding crop_encoding[4]{};size_t last_damage_pixels=0,last_repair_pixels=0;
     uint32_t flip_count=0;uint64_t fence_us=0;
     int rotation=0;
     uint32_t last_sensor=0,last_slow=0,last_power=0,last_heap=0,wifi_join_started=0;
-    uint32_t yield_count=0,diag_dropped=0;
+    uint32_t yield_count=0;
+    DiagnosticQueue diagnostics{};
+    uint32_t diag_format_max=0,diag_write_max=0;uint64_t diag_format_us=0,diag_write_us=0;
     bool serial=false, force_full=true, video_fault=false;
     SharedPort shared=SharedPort::Idle;
     FrameAccelerator accelerator{};
@@ -154,18 +165,51 @@ struct Board {
     uint32_t rs_bytes=0;
 };
 Board b;
+// The ISR only timestamps and publishes a coherent pair, then gives the
+// existing DMA fence semaphore. The planner lives entirely on CPU0.
+portMUX_TYPE refresh_mux=portMUX_INITIALIZER_UNLOCKED;
+pocketos::RefreshStamp refresh_stamp{};
+pocketos::RefreshStamp read_refresh(){
+    portENTER_CRITICAL(&refresh_mux);
+    const auto stamp=refresh_stamp;
+    portEXIT_CRITICAL(&refresh_mux);
+    return stamp;
+}
 uint32_t us(void*){return uint32_t(esp_timer_get_time());}
 uint64_t us64(void*){return static_cast<uint64_t>(esp_timer_get_time());}
 uint32_t ms(void*){return uint32_t(esp_timer_get_time()/1000);}
-void delay_ms(void*,uint32_t n){++b.yield_count;vTaskDelay(pdMS_TO_TICKS(n)?pdMS_TO_TICKS(n):1);}
-// Periodic telemetry is best-effort; USB backpressure must not stall video.
-void diag(const char* fmt,...){
+void delay_ms(void*,uint32_t n);
+// Runtime diagnostics format only on opt-in, then enqueue a bounded line.
+void queue_diag(const char* fmt,...){
     if(!b.serial)return;
-    char line[480];
+    const uint32_t start=us(nullptr);
+    char line[DiagnosticQueue::Bytes];
     va_list ap;va_start(ap,fmt);const int n=vsnprintf(line,sizeof(line)-1,fmt,ap);va_end(ap);
-    if(n<0||n>=int(sizeof(line)-1)){++b.diag_dropped;return;}
-    line[n]='\n';
-    if(usb_serial_jtag_write_bytes(line,n+1,0)!=n+1)++b.diag_dropped;
+    if(n<0||n>=int(sizeof(line)-1))++b.diagnostics.dropped;
+    else {line[n]='\n';b.diagnostics.push(line,size_t(n)+1);}
+    const uint32_t elapsed=us(nullptr)-start;
+    b.diag_format_us+=elapsed;if(elapsed>b.diag_format_max)b.diag_format_max=elapsed;
+}
+// Avoid even evaluating diagnostic-only arguments, including heap scans.
+#define diag(...) do {if(b.diagnostics.enabled)queue_diag(__VA_ARGS__);} while(0)
+void diagnostic_enable(void*,bool enabled){b.diagnostics.set(enabled);}
+// Consume only existing SleepyCore idle; preserve the original RTOS
+// wake tick even if a diagnostic write uses part of that budget. No writes
+// on the 1-tick fallback yield, no additional task, no blocking flush.
+void delay_ms(void*,uint32_t n){
+    ++b.yield_count;
+    const TickType_t ticks=pdMS_TO_TICKS(n)?pdMS_TO_TICKS(n):1;
+    if(!b.serial||!b.diagnostics.count||ticks<2){vTaskDelay(ticks);return;}
+    b.diagnostics.idle_window(ticks,1000000u/configTICK_RATE_HZ,
+        [](){return xTaskGetTickCount();},
+        [](const char* data,size_t count){
+            const uint32_t start=us(nullptr);
+            const int sent=usb_serial_jtag_write_bytes(data,count,0);
+            const uint32_t used=us(nullptr)-start;
+            b.diag_write_us+=used;if(used>b.diag_write_max)b.diag_write_max=used;
+            return sent;
+        },
+        [](TickType_t anchor,TickType_t duration){xTaskDelayUntil(&anchor,duration);});
 }
 void log_status(const char* item,bool ok){ESP_LOGI(TAG,"%s: %s",item,ok?"initialized":"unavailable");}
 bool add_i2c(i2c_master_dev_handle_t& dev,int address){
@@ -274,15 +318,86 @@ bool shared_init(){
 #endif
 }
 #if CONFIG_POCKETOS_TAB5_PPA
-bool ppa_rotate(void*,uint16_t* dst,const uint16_t* src,int r){
+esp_err_t ppa_crop_op(uint16_t* dst,const uint16_t* src,int r,Rect a,CropEncoding encoding){
+    if(!logical_valid(r,a))return ESP_ERR_INVALID_ARG;
+    const auto g=crop_geometry(r,a,encoding);
     ppa_srm_oper_config_t cfg{};
-    cfg.in.buffer=src;cfg.in.pic_w=width(r);cfg.in.pic_h=height(r);
-    cfg.in.block_w=cfg.in.pic_w;cfg.in.block_h=cfg.in.pic_h;cfg.in.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
-    cfg.out.buffer=dst;cfg.out.buffer_size=Pixels*2;cfg.out.pic_w=PW;cfg.out.pic_h=PH;cfg.out.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
-    // PPA counterclockwise angles; our physical transform is clockwise.
-    cfg.rotation_angle=r==90?PPA_SRM_ROTATION_ANGLE_270:r==180?PPA_SRM_ROTATION_ANGLE_180:PPA_SRM_ROTATION_ANGLE_90;
+    cfg.in.buffer=src+size_t(g.source_rows)*width(r);cfg.in.pic_w=width(r);cfg.in.pic_h=height(r)-g.source_rows;
+    cfg.in.block_w=g.in.w;cfg.in.block_h=g.in.h;cfg.in.block_offset_x=g.in.x;cfg.in.block_offset_y=g.in.y;cfg.in.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
+    cfg.out.buffer=dst+size_t(g.dest_rows)*PW;cfg.out.buffer_size=size_t(PH-g.dest_rows)*PW*2;
+    cfg.out.pic_w=PW;cfg.out.pic_h=PH-g.dest_rows;cfg.out.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
+    cfg.out.block_offset_x=g.out.x;cfg.out.block_offset_y=g.out.y;
+    cfg.rotation_angle=g.ccw==0?PPA_SRM_ROTATION_ANGLE_0:g.ccw==90?PPA_SRM_ROTATION_ANGLE_90:
+        g.ccw==180?PPA_SRM_ROTATION_ANGLE_180:PPA_SRM_ROTATION_ANGLE_270;
+    cfg.mirror_x=g.mirror;cfg.mirror_y=g.mirror;
     cfg.scale_x=1.f;cfg.scale_y=1.f;cfg.mode=PPA_TRANS_MODE_BLOCKING;
-    return ppa_do_scale_rotate_mirror(b.ppa,&cfg)==ESP_OK;
+    return ppa_do_scale_rotate_mirror(b.ppa,&cfg);
+}
+bool ppa_crop(uint16_t* dst,const uint16_t* src,int r,Rect a){
+    return ppa_crop_op(dst,src,r,a,b.crop_encoding[r/90])==ESP_OK;
+}
+bool ppa_rotate(void*,uint16_t* dst,const uint16_t* src,int r){
+    // Full-frame transforms were already qualified on real hardware. Keep
+    // their original encoding independently of the ROI experiment.
+    return ppa_crop_op(dst,src,r,{0,0,width(r),height(r)},CropEncoding::Native)==ESP_OK;
+}
+// CPU-written sentinels must reach PSRAM before DMA invalidates any cache
+// lines. Invalidate again before comparing DMA output. Boot-only full sync;
+// the runtime uses the existing fenced, previously presented clean pages.
+bool crop_sync(uint16_t* p,unsigned flags){
+    const esp_err_t err=esp_cache_msync(p,Pixels*2,flags|ESP_CACHE_MSYNC_FLAG_TYPE_DATA);
+    if(err!=ESP_OK)ESP_LOGW(TAG,"ROTATE_ROI_CACHE flags=%u err=%d",flags,int(err));
+    return err==ESP_OK;
+}
+bool verify_crop(uint16_t* dst,uint16_t* src,int r,CropEncoding encoding,bool active){
+    constexpr uint16_t Guard=0x9a53;
+    const Rect areas[]={{64,96,128,64},{width(r)-32,height(r)-16,32,16},
+        {0,0,32,32},{width(r)-16,32,16,96},
+        {32,384,width(r)>720?1152:640,224}};
+    if(!crop_sync(src,ESP_CACHE_MSYNC_FLAG_DIR_C2M))return false;
+    for(const auto a:areas){
+        for(size_t i=0;i<Pixels;++i)dst[i]=Guard;
+        if(!crop_sync(dst,ESP_CACHE_MSYNC_FLAG_DIR_C2M|ESP_CACHE_MSYNC_FLAG_INVALIDATE))return false;
+        const uint32_t t=us(nullptr);
+        const esp_err_t err=ppa_crop_op(dst,src,r,a,encoding);
+        const uint32_t elapsed=us(nullptr)-t;
+        if(err!=ESP_OK||!crop_sync(dst,ESP_CACHE_MSYNC_FLAG_DIR_M2C)){
+            ESP_LOGW(TAG,"ROTATE_ROI_FAIL r=%d mode=%u active=%u a=%d,%d,%d,%d err=%d",
+                r,unsigned(encoding),unsigned(active),a.x,a.y,a.w,a.h,int(err));return false;
+        }
+        const Rect out=physical_rect(r,a);
+        for(int y=0;y<PH;++y)for(int x=0;x<PW;++x){
+            uint16_t expected=Guard;
+            const bool inside=x>=out.x&&x<out.x+out.w&&y>=out.y&&y<out.y+out.h;
+            if(inside){
+                int lx=0,ly=0;
+                if(r==90){lx=y;ly=PW-1-x;}
+                else if(r==180){lx=PW-1-x;ly=PH-1-y;}
+                else {lx=PH-1-y;ly=x;}
+                expected=src[size_t(ly)*width(r)+lx];
+            }
+            const uint16_t actual=dst[size_t(y)*PW+x];
+            if(actual!=expected){
+                ESP_LOGW(TAG,"ROTATE_ROI_FAIL r=%d mode=%u active=%u a=%d,%d,%d,%d xy=%d,%d inside=%u exp=%04x got=%04x",
+                    r,unsigned(encoding),unsigned(active),a.x,a.y,a.w,a.h,x,y,unsigned(inside),unsigned(expected),unsigned(actual));return false;
+            }
+        }
+        if(active&&a.y==384)ESP_LOGI(TAG,"ROTATE_ROI_ACTIVE r=%d pixels=%lu us=%lu ok=1",r,
+            (unsigned long)(size_t(a.w)*a.h),(unsigned long)elapsed);
+        vTaskDelay(1); // boot-only check; allow the installing core to yield
+    }
+    return true;
+}
+bool qualify_crop(uint16_t* dst,uint16_t* src,int r,bool active){
+    // Re-check the selected encoding first under real LCD DMA contention.
+    const CropEncoding modes[]={b.crop_encoding[r/90],CropEncoding::Native,CropEncoding::Rebased,
+        CropEncoding::Mirrored,CropEncoding::RebasedMirrored};
+    unsigned tried=0;
+    for(auto mode:modes){
+        const unsigned bit=1u<<unsigned(mode);if(tried&bit)continue;tried|=bit;
+        if(verify_crop(dst,src,r,mode,active)){b.crop_encoding[r/90]=mode;return true;}
+    }
+    return false;
 }
 // Dedicated small buffers, never the active framebuffer. An opaque blend
 // exercises a hardware blit; arbitrary-alpha compositing is not advertised.
@@ -322,6 +437,11 @@ void ppa_extra_bench(){
 // the whole-frame DMA completion ISR, after selecting the new link list.
 // It is NOT the color-transfer callback (which fires synchronously).
 bool IRAM_ATTR scanout_refresh(esp_lcd_panel_handle_t,esp_lcd_dpi_panel_event_data_t*,void* user){
+    const uint32_t now=uint32_t(esp_timer_get_time());
+    portENTER_CRITICAL_ISR(&refresh_mux);
+    refresh_stamp.us=now;
+    ++refresh_stamp.sequence;
+    portEXIT_CRITICAL_ISR(&refresh_mux);
     BaseType_t woken=pdFALSE;
     xSemaphoreGiveFromISR(static_cast<SemaphoreHandle_t>(user),&woken);
     return woken==pdTRUE;
@@ -345,6 +465,33 @@ void init_scanout() {
     b.frame=b.scanout.writable();
     // IDF initializes both pages to zero; only the inactive page is writable.
     ESP_LOGI(TAG,"SCANOUT two panel-owned RGB565 pages; DMA refresh fenced");
+}
+// Query the refresh-locked scheduler. The previous attempt may have been
+// skipped by damage detection, so clear its in-flight marker on query.
+bool video_frame_pacing(void*,uint32_t start,unsigned rate,bool begin,uint32_t* deadline){
+    auto& p=b.refresh_pacing;
+    if(!rate||!b.scanout.ready()||b.video_fault){p.reset_plan();return false;}
+    if(begin){b.frame_start_us=start;p.begin();return true;}
+    p.finish_attempt();
+    p.observe(read_refresh());
+    const uint32_t now=us(nullptr);
+    return deadline&&p.deadline(now,rate,*deadline);
+}
+// Never submit ahead of the refresh immediately preceding our target.
+// Usually drawing already consumed this time. A predicted early wake can
+// wait for the real IRQ, without altering page ownership or the later fence.
+void wait_refresh_submit_window(){
+    auto& p=b.refresh_pacing;
+    if(p.active)p.measure_work(us(nullptr)-b.frame_start_us);
+    if(p.before_submit(read_refresh())){
+        const uint32_t started=us(nullptr);
+        while(p.before_submit(read_refresh())&&us(nullptr)-started<2*p.period){
+            if(xSemaphoreTake(b.refresh_done,pdMS_TO_TICKS(40))!=pdTRUE)break;
+        }
+        // Lost refresh timing: abandon the pacing hint, not the existing
+        // post-submit DMA fence (which will quarantine pages on failure).
+        if(p.before_submit(read_refresh()))p.reset_plan();
+    }
 }
 // The GPIO ISR only latches a notification. All touch I2C reads and
 // gesture processing are still in app_main on CPU0.
@@ -409,6 +556,9 @@ bool init(void*,PocketOSPlatformState* s){
             Rect out{};
             const auto result=present(b.accelerator,b.stage,Pixels,r,{0,0,width(r),height(r)},b.frame,Pixels,width(r),out);
             if(result!=PresentPath::Accelerated){ESP_LOGW(TAG,"PPA self-check failed: CPU fallback");break;}
+            const bool crop_ok=qualify_crop(b.stage,b.frame,r,false);
+            if(crop_ok)b.crop_verified|=uint8_t(1u<<(r/90));
+            ESP_LOGI(TAG,"ROTATE_ROI r=%d verified=%u mode=%u",r,unsigned(crop_ok),unsigned(b.crop_encoding[r/90]));
             const Rect full{0,0,width(r),height(r)};
             uint32_t start=us(nullptr);
             copy_damage(b.stage,Pixels,r,full,b.frame,Pixels,width(r),out);
@@ -439,6 +589,37 @@ bool init(void*,PocketOSPlatformState* s){
     log_status("DSI RGB565",b.ready.video);
     if(!b.ready.video){heap_caps_free(b.frame);heap_caps_free(b.stage);b.frame=b.stage=nullptr;return false;}
     init_scanout();
+#if CONFIG_POCKETOS_TAB5_PPA
+    // Qualify CPU/PPA costs while LCD DMA is actually reading the other
+    // page. Both source and writable page already exist and hold black.
+    // No present or page ownership transition is performed here.
+    if(b.scanout.ready()&&b.accelerator.rotate&&!b.accelerator.disabled){
+        auto* dst=b.scanout.writable();
+        for(int r:{90,180,270}){
+            const Rect all{0,0,width(r),height(r)};Rect out{};
+            uint32_t t=us(nullptr);
+            const bool ok=copy_damage(dst,Pixels,r,all,b.scratch,Pixels,width(r),out);
+            const uint32_t cpu=us(nullptr)-t;t=us(nullptr);
+            const auto route=present(b.accelerator,dst,Pixels,r,all,b.scratch,Pixels,width(r),out);
+            const uint32_t ppa=us(nullptr)-t;
+            if(ok&&route==PresentPath::Accelerated){
+                b.rotation_costs[r/90].cpu_us=cpu;b.rotation_costs[r/90].ppa_us=ppa;
+                diag("ROTATE_ACTIVE r=%d cpu_us=%lu ppa_us=%lu",r,(unsigned long)cpu,(unsigned long)ppa);
+                ESP_LOGI(TAG,"ROTATE_ACTIVE r=%d cpu_us=%lu ppa_us=%lu",r,(unsigned long)cpu,(unsigned long)ppa);
+                // Repeat the independent pixel oracle on the actual inactive
+                // scanout page while the panel reads the other page.
+                for(size_t i=0;i<Pixels;++i)b.scratch[i]=uint16_t((i*1237u)^(i>>3));
+                const bool crop_ok=qualify_crop(dst,b.scratch,r,true);
+                if(crop_ok)b.crop_verified|=uint8_t(1u<<(r/90));
+                else b.crop_verified&=uint8_t(~(1u<<(r/90)));
+                ESP_LOGI(TAG,"ROTATE_ROI_SCANOUT r=%d verified=%u mode=%u",r,unsigned(crop_ok),unsigned(b.crop_encoding[r/90]));
+                memset(b.scratch,0,Pixels*2);
+                memset(dst,0,Pixels*2);
+                crop_sync(dst,ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+            }
+        }
+    }
+#endif
     if(i2c){
         bsp_touch_config_t cfg{};
         b.ready.touch=bsp_touch_new(&cfg,&b.touchscreen)==ESP_OK;
@@ -481,6 +662,7 @@ bool init(void*,PocketOSPlatformState* s){
 #endif
     usb_serial_jtag_driver_config_t serial_cfg{};serial_cfg.rx_buffer_size=256;serial_cfg.tx_buffer_size=1024;
     b.serial=usb_serial_jtag_driver_install(&serial_cfg)==ESP_OK;
+    log_status("USB serial/JTAG",b.serial);
     shared_init();
     extended_init();
     log_status("touch",b.ready.touch);log_status("BMI270",b.ready.imu);log_status("SD",b.ready.sd);
@@ -495,6 +677,16 @@ bool init(void*,PocketOSPlatformState* s){
 }
 void update(void*,PocketOSPlatformState* s){
     const uint32_t start=us(nullptr),now=ms(nullptr);
+    if(now-b.last_refresh_log>=1000){
+        b.last_refresh_log=now;
+        const auto& p=b.refresh_pacing;
+        diag("VSYNC locked=%u seq=%lu period_us=%lu stride=%u target_hz=%u effective_millihz=%lu work_us=%lu lead_us=%lu late_starts=%lu missed_frames=%lu missed_refreshes=%lu",
+          unsigned(p.planned&&p.ready(start)),(unsigned long)read_refresh().sequence,
+          (unsigned long)p.period,p.stride,p.rate,
+          (unsigned long)(p.period&&p.stride?1000000000u/(p.period*p.stride):0),
+          (unsigned long)p.work_us,(unsigned long)p.lead_us(),
+          (unsigned long)p.late_starts,(unsigned long)p.missed_frames,(unsigned long)p.missed_refreshes);
+    }
     auto& profile=b.poll_profile;
     if(!profile.loops)profile.since=now;
     ++profile.loops;
@@ -537,7 +729,7 @@ void update(void*,PocketOSPlatformState* s){
             unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
             unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
             unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)),
-            unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM)),(unsigned long)b.diag_dropped);
+            unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM)),(unsigned long)b.diagnostics.dropped);
     }
     // Stagger the RTC and power reads rather than bunch both with the IMU.
     if(now-b.last_slow>=1000||b.last_slow==0){
@@ -607,11 +799,17 @@ void update(void*,PocketOSPlatformState* s){
             (unsigned long long)(profile.touch_us/n),(unsigned long)profile.touch_max,
             (unsigned long long)(profile.sensor_us/n),(unsigned long)profile.sensor_max,(unsigned long long)(profile.radio_serial_us/n),
             (unsigned long long)(profile.extended_us/n),(unsigned long)profile.extended_max);
+        diag("LOG_IO format_us=%llu format_max_us=%lu write_us=%llu write_max_us=%lu bytes=%lu blocked=%lu dropped=%lu queued=%u",
+          (unsigned long long)b.diag_format_us,(unsigned long)b.diag_format_max,(unsigned long long)b.diag_write_us,
+          (unsigned long)b.diag_write_max,(unsigned long)b.diagnostics.bytes,(unsigned long)b.diagnostics.blocked,
+          (unsigned long)b.diagnostics.dropped,b.diagnostics.count);
         profile={};
     }
 }
 uint16_t* fb(void*,size_t* n){if(n)*n=b.frame?Pixels:0;return b.frame;}
+void damage_tiles(void*,const PocketOSDamageTiles* tiles){b.damage_tiles=tiles;}
 void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
+    const auto* tiles=b.damage_tiles;b.damage_tiles=nullptr;
     b.present_telemetry.begin();
     if(!b.ready.video||b.video_fault||!b.frame||!b.stage||!p||!logical_valid(b.rotation,{x,y,w,h})||stride!=width(b.rotation))return;
     // The Core contract passes a pointer into its own registered framebuffer.
@@ -637,7 +835,12 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             const uint32_t diff_start=us(nullptr);
             partial_budget=costs.budget(size_t(damage.w)*damage.h,ppa_available);
             direct_budget=costs.direct_budget(ppa_available);
-            plan=b.rotated_scanout.plan(b.rotation,damage,b.frame,b.stage,b.force_full,partial_budget,direct_budget);
+            const bool crop_ok=ppa_available&&(b.crop_verified&(1u<<(b.rotation/90)));
+            // At most half a frame: ~22 ms at the measured active-DMA rate.
+            // A crop is optional and never affects scanout page ownership.
+            const size_t crop_budget=crop_ok?Pixels/2:0;
+            plan=tiles?b.rotated_scanout.plan_tiles(b.rotation,damage,tiles,b.force_full,direct_budget,crop_budget):
+                b.rotated_scanout.plan(b.rotation,damage,b.frame,b.stage,b.force_full,partial_budget,direct_budget);
             diff_us=us(nullptr)-diff_start;
             costs.compare(diff_us,plan.compared_pixels);
             if(plan.work==RotationWork::Skip){
@@ -646,9 +849,25 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
                 return;
             }
             const uint32_t rotate_start=us(nullptr);
-            if(plan.work==RotationWork::Partial&&b.rotated_scanout.rotate_partial(plan,b.rotation,page,b.frame)){
-                route=PresentPath::Software;
-            }else{
+            b.last_damage_pixels=plan.changed.area(width(b.rotation),height(b.rotation));
+            b.last_repair_pixels=plan.repair_pixels;
+            bool partial_done=false;
+#if CONFIG_POCKETOS_TAB5_PPA
+            if(plan.cropped){
+                bool ok=true;
+                plan.repair.blocks(width(b.rotation),height(b.rotation),[&](Rect a){
+                    if(ok)ok=ppa_crop(page,b.frame,b.rotation,a);
+                });
+                if(ok){route=PresentPath::Accelerated;partial_done=true;++b.crop_rotates;}
+                else b.crop_verified&=uint8_t(~(1u<<(b.rotation/90)));
+                // A failed hardware operation may have modified its output;
+                // overwrite the complete inactive page before submission.
+            }
+#endif
+            if(!plan.cropped&&plan.work==RotationWork::Partial&&b.rotated_scanout.rotate_partial(plan,b.rotation,page,b.frame)){
+                route=PresentPath::Software;partial_done=true;
+            }
+            if(!partial_done){
                 plan.work=RotationWork::Full;plan.rotated_pixels=Pixels;
                 route=present(b.accelerator,page,Pixels,b.rotation,
                     {0,0,width(b.rotation),height(b.rotation)},b.frame,Pixels,width(b.rotation),physical_damage,
@@ -656,7 +875,12 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             }
             rotate_us=us(nullptr)-rotate_start;
             if(route==PresentPath::Rejected){b.rotated_scanout.reset();b.force_full=true;return;}
+            b.rotated_pixels+=plan.rotated_pixels;b.compared_pixels+=plan.compared_pixels;
+            b.shadow_pixels+=plan.shadow_pixels;
+            if(route==PresentPath::Accelerated){++b.ppa_rotates;b.ppa_rotate_us+=rotate_us;}
+            else{++b.cpu_rotates;b.cpu_rotate_us+=rotate_us;}
         }else if(page!=b.frame)return;
+        wait_refresh_submit_window();
         const uint32_t submit_start=us(nullptr);
         if(!b.scanout.submit(page))return;
         // Full cache writeback is intentional: a deferred logical restore
@@ -672,12 +896,13 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             ESP_LOGE(TAG,"SCANOUT fence failed; pages quarantined, restart to recover");return;
         }
         const uint32_t fenced=us(nullptr);
+        b.refresh_pacing.presented(read_refresh());
         if(b.rotation!=0){
             b.rotated_scanout.commit(plan,b.rotation,b.frame,b.stage);
             if(!plan.direct)shadow_us=us(nullptr)-fenced;
             else ++b.damage_direct_count;
             if(plan.work==RotationWork::Full)costs.full(route,rotate_us);
-            else costs.partial(rotate_us,plan.rotated_pixels);
+            else if(route==PresentPath::Software) costs.partial(rotate_us,plan.rotated_pixels);
             costs.shadow(shadow_us,plan.shadow_pixels);
         }
         const uint32_t end=us(nullptr);
@@ -699,10 +924,17 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
               (unsigned long)b.direct_count,(unsigned long long)(b.prepare_us/b.flip_count),
               (unsigned long long)(b.submit_us/b.flip_count),(unsigned long)b.flip_count,
               (unsigned long long)(b.fence_us/b.flip_count),(unsigned long)b.skipped_present);
-            if(b.rotation!=0)diag("ROTATE_COST r=%d cpu_full_us=%lu ppa_full_us=%lu cpu_partial_equiv_us=%lu diff_equiv_us=%lu shadow_equiv_us=%lu budget_pixels=%lu direct_budget_pixels=%lu direct_damage=%lu",
+            // Logical traffic estimate, not a PSRAM bus transaction counter.
+            // Each transform/compare/shadow pixel reads or writes 2 RGB565
+            // bytes on each side. Scanout/cache effects are separate.
+            diag("MOVE pixels_rot=%llu pixels_compare=%llu pixels_shadow=%llu logical_bytes=%llu cpu_n=%lu cpu_us=%llu ppa_n=%lu ppa_us=%llu",
+              (unsigned long long)b.rotated_pixels,(unsigned long long)b.compared_pixels,(unsigned long long)b.shadow_pixels,
+              (unsigned long long)(4*(b.rotated_pixels+b.compared_pixels+b.shadow_pixels)),(unsigned long)b.cpu_rotates,
+              (unsigned long long)b.cpu_rotate_us,(unsigned long)b.ppa_rotates,(unsigned long long)b.ppa_rotate_us);
+            if(b.rotation!=0)diag("ROTATE_COST r=%d cpu_full_us=%lu ppa_full_us=%lu cpu_partial_equiv_us=%lu diff_equiv_us=%lu shadow_equiv_us=%lu budget_pixels=%lu direct_budget_pixels=%lu direct_damage=%lu crop_n=%lu damage_pixels=%lu repair_pixels=%lu",
               b.rotation,(unsigned long)costs.cpu_us,(unsigned long)costs.ppa_us,(unsigned long)costs.partial_cpu_us,
               (unsigned long)costs.diff_us,(unsigned long)costs.shadow_us,(unsigned long)partial_budget,
-              (unsigned long)direct_budget,(unsigned long)b.damage_direct_count);
+              (unsigned long)direct_budget,(unsigned long)b.damage_direct_count,(unsigned long)b.crop_rotates,(unsigned long)b.last_damage_pixels,(unsigned long)b.last_repair_pixels);
         }
         return;
     }
@@ -805,8 +1037,8 @@ bool storage_write(void*,const char* path,const void* data,size_t n){
     const bool flushed=fflush(f)==0;
     const bool closed=fclose(f)==0;return written&&flushed&&closed;
 }
-void serial_write(void*,const char* text){if(text)diag("%s",text);}
-void console_write(void*,const char* text){if(text){fputs(text,stdout);fflush(stdout);}}
+void serial_write(void*,const char* text){if(text)queue_diag("%s",text);}
+void console_write(void*,const char* text){if(text)queue_diag("%s",text);}
 void restart(void*){esp_restart();}
 #include "extended.hpp"
 }
@@ -814,7 +1046,7 @@ PocketOSPlatform pocket_os_platform_default(){
     PocketOSPlatform p{};p.user=&b;p.video_width=tab5::PW;p.video_height=tab5::PH;p.button_count=0;
     p.init=init;p.update=update;p.millis=ms;p.micros=us;p.monotonic_micros=us64;p.delay_ms=delay_ms;p.video_framebuffer=fb;p.video_unpreserved_pages=true;
     p.video_blit_rgb565=blit;p.video_orientation=orientation;p.video_brightness=brightness;
-    p.video_present_profile=present_profile;
+    p.video_present_profile=present_profile;p.video_frame_pacing=video_frame_pacing;p.video_damage_tiles=damage_tiles;p.diagnostic_enable=diagnostic_enable;
     p.storage_read=storage_read;p.storage_write=storage_write;p.audio_tone=tone;p.audio_volume=volume;
     p.network_scan=scan;p.network_http=network_http;p.serial_write=serial_write;p.console_write=console_write;p.restart=restart;return p;
 }

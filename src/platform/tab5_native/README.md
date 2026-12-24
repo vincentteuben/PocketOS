@@ -205,3 +205,30 @@ interrupts, service batch ordering and DMA fence waits can still cause
 latency. Do not remove fence safety to meet timing. Use the actual serial
 trace and the System Video Cadence benchmark to establish remaining causes.
 No physical FPS improvement is claimed until acceptance.
+
+### Refresh-locked frame pacing
+
+See [Render profiler](../../../doc/RENDER_PROFILER.md) for VSYNC and CADENCE
+serial fields. SleepyCore uses measured whole-frame DMA completion events;
+the existing scanout fence remains mandatory. Physical gate: 15 minutes
+of Full motion at >=25 FPS (target 30), P99 <=40 ms, zero >50 ms intervals and pixel correctness.
+The effective FPS follows the measured refresh divisor, not an assumed
+60 Hz panel. Board timing is not modified.
+
+For the adaptive candidate, record VSYNC work_us and lead_us, CADENCE,
+ROTATE_ACTIVE and MOVE. MOVE is an estimate of logical pixel traffic,
+not a hardware bus counter. Compare the same orientation and scene.
+
+### Smooth as Silk IV physical test
+
+The default firmware boots quiet (boot status/ROI self-test lines remain).
+The graphical Video profiler still runs. For a diagnostic A/B test use
+the console logging toggle in [CONTROLS.md](../../../CONTROLS.md).
+After entering Full Motion, run landscape and portrait separately for
+15 minutes without interacting; capture benchmark FPS, P99 bound,
+maximum and >50 counter before leaving. Target >=25 FPS (~28.9 FPS at
+57.77 Hz), P99 <=40 ms, zero intervals >50 ms, no tearing/corruption.
+A separately enabled serial session should include ROTATE_ROI,
+ROTATE_ROI_ACTIVE, ROTATE_COST, MOVE, CADENCE and LOG_IO. A disabled
+ROI self-check uses safe existing paths; do not treat host tests as
+physical PPA verification. The physical-first PR remains unmerged.

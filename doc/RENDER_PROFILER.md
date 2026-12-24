@@ -285,8 +285,8 @@ baseline. Thus static screen gaps are intentional and are not FPS failures.
 
 The session resets on app/orientation/source-bucket changes or benchmark
 start, pause/resume and pattern changes. P95/P99 are conservative nearest-rank
-upper bounds in 1 ms buckets up to 50 ms; overflow uses the exact session
-maximum. Jitter is mean absolute difference of successive intervals, in
+upper bounds in 1 ms buckets up to 50 ms and explicit wider buckets
+through 2 seconds; only the final overflow uses the exact session maximum. Jitter is mean absolute difference of successive intervals, in
 integer microseconds; max and count over 50 ms are exact. No allocation,
 extra framebuffer or per-frame sorting. The elapsed time is accumulated
 between successful presents, not the time since boot. Registry keys:
@@ -300,5 +300,90 @@ Use Full motion for qualification, not idle Overview. Set target 30,
 let benchmark run uninterrupted for 15 minutes; capture FPS/P99/max/>50
 before leaving (navigation is excluded only by resetting on benchmark
 entry, so leaving the benchmark contaminates the session). Accept
-30 FPS sustained, P99 <=40 ms, max <=50 ms, zero failures, no stale pixels,
+at least 25 FPS sustained on TAB5 (target 30), P99 <=40 ms, max <=50 ms, zero failures, no stale pixels,
 portrait and both landscape orientations. CI cannot certify these values.
+
+### Native TAB5 refresh-locked pacing
+
+SleepyCore uses a measured whole-frame DMA refresh timestamp when the Tab5
+panel-owned page path is healthy. The ISR publishes a monotonic timestamp
+and sequence only; the existing fence still guards page ownership and
+pixel restoration. Core coalesces dirty requests to the next render slot
+and starts roughly one refresh ahead of the desired fence. The native
+adapter will not submit before the preceding refresh. If a render or
+submit misses its slot, the next deadline is anchored to the actual
+successful fence, without burst catch-up. Absent or stale refresh timing
+falls back to the existing software deadline. NoBrakes and OneTick remain
+unpaced.
+
+Integer refresh division is intentional: 60 Hz yields about 30 FPS with
+stride 2; 57.8 Hz yields about 28.9 FPS rather than alternating refresh
+intervals. Do not change panel timings without board qualification.
+
+Native serial diagnostics once per second:
+
+- `VSYNC`: lock, refresh sequence, measured period, stride, requested Hz,
+  effective millihertz, cumulative late starts, late fenced frames and
+  missed refresh slots. Counters are boot lifetime, not a benchmark reset.
+- `CADENCE`: app, successful-present interval sample count/elapsed time,
+  P95, P99, maximum, jitter and >50 ms count, matching the successful-present
+  session in System. This is separate from the existing DBG PERF history.
+
+### TAB5 adaptive refresh deadlines and tile damage
+
+Physical input from b7d8878: 17.311 ms LCD refresh (~57.77 Hz); 947
+late fenced frames and 5,672 missed refreshes, full rotation ~42 ms PPA
+and ~55 ms CPU. The measured preparation cost, excluding deliberate
+refresh wait, now increases lead immediately and limits it to the whole
+target interval. Over-budget work starts without an added refresh-idle;
+it cannot magically fit in a two-refresh slot. The existing fence still
+guards page ownership. No new render core or framebuffer.
+
+The optional native tile hint records conservative 32x32 coverage from
+Graphics damage (full clears mark the whole surface). On rotated TAB5
+pages the union of current and one-generation-old damage is repaired
+directly from the logical image, without a PSRAM comparison/shadow copy.
+Unknown pages, orientation changes and over-budget repairs still receive
+a full transform. Bounding rectangle fallback remains available.
+Counters in MOVE estimate logical RGB565 bytes read/written (not actual
+PSRAM bus traffic); ROTATE_ACTIVE measures both transform paths against
+the inactive panel page while LCD DMA scans the other page. VSYNC
+work_us/lead_us report the adaptation. Static screens may intentionally
+have no presents; use Full motion rather than Overview to qualify FPS.
+
+### TAB5 smooth-as-silk IV (physical candidate)
+
+The 0d6917d trace measured 1,438 successful-present intervals in 49.813 s
+in portrait: P99 bound 35 ms, maximum 69.229 ms, one interval above 50 ms
+at the beginning, then unchanged miss counters. This is not a 15-minute
+qualification. Under active LCD DMA, full PPA 90/270 rotation cost
+43.101/43.509 ms; CPU 70.359/69.905 ms. All 120 rotated presents in the
+trace used full PPA transforms, not partial repair. The Overview graph
+updates intentionally; low present FPS with no-damage skips is not a
+motion failure.
+
+TAB5 groups identical damage-tile row runs into rectangles. A repair
+between 32,768 pixels and half a frame with at most eight rectangles may
+use cropped PPA SRM after per-orientation boot pixel/untouched-area
+verification. Failure disables ROI for that orientation and fully
+overwrites the inactive scanout page before submitting. Small sparse
+CPU repairs and existing full-frame paths remain. The active-DMA boot
+benchmark emits ROTATE_ROI and ROTATE_ROI_ACTIVE; ROTATE_COST reports
+actual declared/repair coverage and cumulative crop count. These are
+logical pixels/bytes, not PSRAM bus counters. The half-frame limit is a
+conservative starting policy, not a measured FPS guarantee.
+
+The default TAB5 firmware is quiet after boot. See CONTROLS.md for the
+existing log serial toggle, now controlling native diagnostics as well.
+Runtime logs use a fixed six-record queue; one nonblocking write attempt
+outside the planned render lead, short-write continuation, drop-newest
+on saturation. LOG_IO measures actual format/write elapsed totals, maxima
+and blocked/drop counters. PERF nonidle_us = total interval minus
+explicit pacing idle (includes DMA waits and other scheduler overhead;
+not CPU utilization). PERF log_format_us measures the periodic Core
+diagnostic burst including formatting, not USB interrupt execution.
+Compare silent and opt-in traces under identical Full Motion workloads;
+keep the display profiler on in both. The attempt labels distinguish
+render attempts from actual present rates, and exiting the benchmark
+resets cadence so subsequent static screen intervals cannot be confused
+with its previous motion session.

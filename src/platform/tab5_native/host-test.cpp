@@ -234,6 +234,39 @@ static void rotation_cost_policy(){
         CHECK(p.work==RotationWork::Skip);pages.fault();CHECK(!pages.writable());
     }
 }
+static void disjoint_damage_scanout(){
+    for(int r:{90,180,270}){
+        const int w=width(r),h=height(r);Rect full{0,0,w,h};
+        std::vector<uint16_t> logical(Pixels,0x1234),expected(Pixels,0x1234),
+            a(Pixels+2,0xbeef),b(Pixels+2,0xbeef);
+        ScanoutPages pages;RotatedScanout tracker;CHECK(pages.init(a.data()+1,b.data()+1));
+        for(unsigned n=0;n<12;++n){
+            PocketOSDamageTiles tiles;
+            if(n==0){tiles.mark(0,0,w,h);}
+            else {
+                // Both corners and an independent changing center tile.
+                for(Point p: {Point{0,0},Point{w-1,h-1},Point{w/2+int(n),h/2}}){
+                    uint16_t color=uint16_t(0x4560+n);
+                    logical[size_t(p.y)*w+p.x]=color;
+                    const size_t i=r==90?size_t(p.x)*720+719-p.y:r==180?size_t(1279-p.y)*720+719-p.x:size_t(1279-p.x)*720+p.y;
+                    expected[i]=color;tiles.mark(p.x,p.y,1,1);
+                }
+            }
+            const auto plan=tracker.plan_tiles(r,full,&tiles,n==0,Pixels/4);
+            CHECK(plan.direct&&plan.compared_pixels==0&&plan.shadow_pixels==0);
+            if(n>=3)CHECK(plan.work==RotationWork::Partial&&plan.rotated_pixels<Pixels/16);
+            auto* dst=pages.writable();auto* front=pages.front();
+            const std::vector<uint16_t> old(front,front+Pixels);
+            if(plan.work==RotationWork::Partial)CHECK(tracker.rotate_partial(plan,r,dst,logical.data()));
+            else {Rect out{};CHECK(copy_damage(dst,Pixels,r,full,logical.data(),Pixels,w,out));}
+            CHECK(std::equal(old.begin(),old.end(),front)); // no active-page writes
+            CHECK(std::equal(expected.begin(),expected.end(),dst));
+            CHECK(pages.submit(dst)&&pages.complete());
+            tracker.commit(plan,r,logical.data(),nullptr); // no logical shadow needed
+            CHECK(a.front()==0xbeef&&a.back()==0xbeef&&b.front()==0xbeef&&b.back()==0xbeef);
+        }
+    }
+}
 static void direct_damage_scanout(){
     constexpr uint16_t BG=0x9ca6,Guard=0xa55a;
     for(int r:{90,180,270}){
@@ -391,7 +424,7 @@ static void board_orientation(){
     }
 }
 int main(){
-    touch_poll_policy();rotations();tiled_partial_rotation();present_telemetry();acceleration();rotation_cost_policy();direct_damage_scanout();rtc_power();storage();audio_shared();radio_gate();board_orientation();
+    touch_poll_policy();rotations();tiled_partial_rotation();present_telemetry();acceleration();rotation_cost_policy();disjoint_damage_scanout();direct_damage_scanout();rtc_power();storage();audio_shared();radio_gate();board_orientation();
     printf("Tab5 host logic: PASS (%d assertions)\n",checks);
     // Host-only CPU copy estimate. No ESP32-P4 performance claim.
     std::vector<uint16_t> src(Pixels,123),dst(Pixels);Rect out{};

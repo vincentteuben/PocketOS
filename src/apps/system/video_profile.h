@@ -67,8 +67,9 @@ constexpr int next_profile_mode(int mode, int direction) {
     return (clamp(mode,0,2)+(direction<0?2:1))%3;
 }
 constexpr Rect profile_source(const Layout& l) { return l.ref(18,42,324,20); }
-constexpr Rect benchmark_toggle(const Layout& l) { return l.ref(18,42,158,20); }
-constexpr Rect benchmark_pattern_control(const Layout& l) { return l.ref(184,42,158,20); }
+constexpr Rect benchmark_toggle(const Layout& l) { return l.ref(18,42,104,20); }
+constexpr Rect benchmark_log_control(const Layout& l) { return l.ref(238,42,104,20); }
+constexpr Rect benchmark_pattern_control(const Layout& l) { return l.ref(128,42,104,20); }
 constexpr Rect benchmark_area(const Layout& l) {
     const auto body=l.ref(18,98,324,105);
     const int side=smaller(l.width,l.height)*2/5;

@@ -368,7 +368,7 @@ void Graphics::bind_surface(uint16_t* b, size_t cap, int w, int h) {
     capacity_ = cap;
     width_ = w;
     height_ = h;
-    damage_ = {};
+    reset_damage();
 #if defined(POCKETOS_GRAPHICS_PRESERVED_CLEAR) && POCKETOS_GRAPHICS_PRESERVED_CLEAR
     clear_history_index_ = -1;
     if (b && w > 0 && h > 0) {
@@ -417,9 +417,9 @@ namespace {
 // reads it to tell a glyph that is being drawn from one that has gone.
 uint32_t frames_begun = 0;
 }
-void Graphics::begin_frame() { damage_ = {}; ++frames_begun; }
+void Graphics::begin_frame() { reset_damage(); ++frames_begun; }
 #else
-void Graphics::begin_frame() { damage_ = {}; }
+void Graphics::begin_frame() { reset_damage(); }
 #endif
 
 // The caller now replaces the whole page. So the displayed page need not be
@@ -441,6 +441,10 @@ void Graphics::damage(int x, int y, int w, int h) {
     x2 = clamp_int(x2, 0, width_);
     y2 = clamp_int(y2, 0, height_);
     if (x2 <= x || y2 <= y) return;
+#ifdef POCKETOS_NATIVE_DAMAGE_TILES
+    if(width_<=PocketOSDamageTiles::Extent&&height_<=PocketOSDamageTiles::Extent)
+        damage_tiles_.mark(x,y,x2-x,y2-y);
+#endif
 #if defined(POCKETOS_GRAPHICS_RETAINED_REGIONS) && POCKETOS_GRAPHICS_RETAINED_REGIONS
     if(auto* region=retained_page()) {
         const auto& r=region->rect;
@@ -548,7 +552,7 @@ bool Graphics::clear_retaining_prefix(int x,int y,int w,int h,uint16_t bg,const 
         if(x+w<width_)fill(dst+x+w,width_-x-w);
     }
     fill(pixels_+size_t(y+h)*width_,(height_-y-h)*width_);
-    damage_={0,0,width_,height_,true};
+    full_damage();
     ++retained_hits_;
 #if defined(POCKETOS_GRAPHICS_PRESERVED_CLEAR) && POCKETOS_GRAPHICS_PRESERVED_CLEAR
     if(clear_history_index_>=0)clear_history_[clear_history_index_].background_valid=false;
@@ -595,7 +599,7 @@ void Graphics::clear(uint16_t c) {
                 }
             }
             history.region_count = 0;
-            damage_ = {0, 0, width_, height_, true};
+            full_damage();
             return;
         }
         history.region_count = 0;
@@ -611,7 +615,7 @@ void Graphics::clear(uint16_t c) {
     } else {
         span_fill(dst, static_cast<int>(total), c);
     }
-    damage_ = {0, 0, width_, height_, true};
+    full_damage();
 }
 
 void Graphics::slide_up(int rows,uint16_t background) {
