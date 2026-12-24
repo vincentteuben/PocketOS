@@ -11,5 +11,5 @@
 // The 33-app desktop catalogue publishes 99 APPMGR metadata entries in
 // addition to the complete driver/service bridge. Leave room for commands
 // created after startup (theme toggles, settings, app-specific state).
-#define POCKETOS_SERVICE_REGISTRY_CAPACITY 384
+#define POCKETOS_SERVICE_REGISTRY_CAPACITY 400
 #define POCKETOS_STATE_STORAGE_BYTES 114688

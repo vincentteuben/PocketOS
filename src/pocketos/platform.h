@@ -159,9 +159,12 @@ inline constexpr int32_t pocket_os_storage_mib(uint64_t bytes) {
 // bit identifies a measured, non-overlapping phase; absent bits mean unknown.
 // A zero with a set bit really was measured (e.g. no rotation or copy).
 struct PocketOSPresentProfile {
-    enum : uint32_t { Rotate=1u<<0, Copy=1u<<1, Cache=1u<<2, Submit=1u<<3, Fence=1u<<4 };
+    enum : uint32_t { Rotate=1u<<0, Copy=1u<<1, Cache=1u<<2, Submit=1u<<3, Fence=1u<<4, Diff=1u<<5, Shadow=1u<<6 };
     uint32_t valid_mask=0, rotate_us=0, copy_us=0, cache_us=0, submit_us=0, fence_us=0;
     int32_t rotate_path=-1; // 0 none, 1 CPU, 2 PPA, -1 unknown
+    uint32_t diff_us=0, shadow_us=0;
+    int32_t changed_permille=-1, rotated_permille=-1; // fraction of screen, -1 unknown
+    bool skipped=false; // measured identical content, no hardware presentation
 };
 struct PocketOSPlatform {
     void* user = nullptr;

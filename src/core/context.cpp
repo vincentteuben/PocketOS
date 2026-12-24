@@ -74,6 +74,9 @@ void PocketOSAppContext::gui_page_header(const char* a,const char* b){pocketos::
 bool PocketOSAppContext::reuse_opaque_region(int x,int y,int w,int h,uint16_t bg,const void* key,size_t bytes){
     return os_->state_->graphics.clear_retaining(x,y,w,h,bg,key,bytes);
 }
+bool PocketOSAppContext::reuse_opaque_region_prefix(int x,int y,int w,int h,uint16_t bg,const void* key,size_t bytes,size_t prefix,void* previous){
+    return os_->state_->graphics.clear_retaining_prefix(x,y,w,h,bg,key,bytes,prefix,previous);
+}
 void PocketOSAppContext::remember_opaque_region(int x,int y,int w,int h,const void* key,size_t bytes){
     os_->state_->graphics.remember_region(x,y,w,h,key,bytes);
 }

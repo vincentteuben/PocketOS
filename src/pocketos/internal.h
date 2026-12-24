@@ -23,8 +23,8 @@
 #endif
 #ifndef POCKETOS_SERVICE_REGISTRY_CAPACITY
 #if POCKET_OS_SERVICE_VIDEO
-// Video publishes 21 timing stages with last/mean/peak plus source metadata.
-#define POCKETOS_SERVICE_REGISTRY_CAPACITY 304
+// Video publishes timing stages with last/mean/peak plus source and workload metadata.
+#define POCKETOS_SERVICE_REGISTRY_CAPACITY 320
 #else
 #define POCKETOS_SERVICE_REGISTRY_CAPACITY 240
 #endif

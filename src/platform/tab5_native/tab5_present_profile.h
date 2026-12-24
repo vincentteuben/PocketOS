@@ -31,6 +31,19 @@ public:
         }
         ready_=true;
     }
+    void work(uint32_t diff_us,uint32_t shadow_us,int32_t changed_pixels,size_t rotated_pixels){
+        if(!ready_)return;
+        using P=PocketOSPresentProfile;
+        latest_.valid_mask|=P::Diff|P::Shadow;
+        latest_.diff_us=diff_us;latest_.shadow_us=shadow_us;
+        latest_.changed_permille=changed_pixels<0?-1:int32_t((uint64_t(changed_pixels)*1000+Pixels/2)/Pixels);
+        latest_.rotated_permille=int32_t((uint64_t(rotated_pixels)*1000+Pixels/2)/Pixels);
+    }
+    void skip(uint32_t diff_us){
+        finish(true,0,PresentPath::Software,0,0,0);
+        work(diff_us,0,0,0);
+        latest_.skipped=true;
+    }
     bool take(PocketOSPresentProfile* out){
         if(!ready_||!out)return false;
         *out=latest_;ready_=false;return true;

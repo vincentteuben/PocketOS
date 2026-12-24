@@ -31,7 +31,7 @@ TEST(System_VideoProfilerViewsAndExactTimingStrings) {
     using namespace pocketos_system;
     auto view=VideoView::Overview;
     for(auto expected:{VideoView::Frame,VideoView::Loop,VideoView::Renderer,
-                       VideoView::Present,VideoView::Overview}){
+                       VideoView::Present,VideoView::Workload,VideoView::Overview}){
         view=next_video_view(view);EXPECT_EQ(view,expected);
     }
     EXPECT_EQ(next_profile_mode(0,-1),2);
@@ -43,6 +43,8 @@ TEST(System_VideoProfilerViewsAndExactTimingStrings) {
     timing_value(out,sizeof(out),1);EXPECT_STREQ(out,"0.001");
     timing_value(out,sizeof(out),123456);EXPECT_STREQ(out,"123.456");
     timing_value(out,sizeof(out),INT32_MAX);EXPECT_STREQ(out,"2147483.647");
+    workload_value(out,sizeof(out),2,123);EXPECT_STREQ(out,"12.3%");
+    workload_value(out,sizeof(out),3,-1);EXPECT_STREQ(out,"--");
     for(const auto& dims:{Layout(240,135),Layout(135,240),Layout(1280,720),Layout(720,1280)}){
         const auto source=profile_source(dims);
         EXPECT_TRUE(dims.body.contains(source.x,source.y));
@@ -80,7 +82,6 @@ TEST(System_VideoProfilerNavigatesCapturesAndRejectsMislabeledSnapshots) {
     auto paint=[&]{
         s->graphics.begin_frame();app.update(c);
         EXPECT_EQ(fb.front(),0xa55a);EXPECT_EQ(fb.back(),0xa55a);
-        EXPECT_TRUE(s->graphics.damage().valid);
         return std::vector<uint16_t>(fb.begin()+1,fb.end()-1);
     };
     const auto overview=paint();
@@ -104,7 +105,7 @@ TEST(System_VideoProfilerNavigatesCapturesAndRejectsMislabeledSnapshots) {
     EXPECT_EQ(c.service_int("VIDEO","profile_mode"),2);
     EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyUp}));
     EXPECT_EQ(c.service_int("VIDEO","profile_mode"),1);
-    for(int i=0;i<3;++i){
+    for(int i=0;i<4;++i){
         EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyActivate}));
         auto next=paint();EXPECT_TRUE(next!=detail);detail=std::move(next);
     }
@@ -132,7 +133,7 @@ TEST(System_VideoRetainsExactScenesOnAlternatingPagesAndInvalidatesOnChange) {
     os->platform_.video_width=W;os->platform_.video_height=H;
     g.attach(a.data()+1,N,W,H);app.init(c);
     for(int i=0;i<4;++i)EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyRight}));
-    auto paint=[&]{g.begin_frame();app.update(c);EXPECT_TRUE(g.damage().valid);};
+    auto paint=[&]{g.begin_frame();app.update(c);};
     paint();
     g.attach_next(b.data()+1,N);paint();
     EXPECT_TRUE(a==b);
@@ -154,5 +155,11 @@ TEST(System_VideoRetainsExactScenesOnAlternatingPagesAndInvalidatesOnChange) {
     EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyActivate}));
     paint();const auto profile=a;const auto profile_hits=g.retained_hits();
     paint();EXPECT_EQ(g.retained_hits(),profile_hits+1);EXPECT_TRUE(a==profile);
+    EXPECT_FALSE(g.damage().valid); // same persistent page, genuinely no write
+    EXPECT_TRUE(s->service_registry.set("/VIDEO/profile_total_us",PocketOSValue::integer(31000),0));
+    EXPECT_TRUE(s->service_registry.set("/VIDEO/profile_samples",PocketOSValue::integer(5),0));
+    EXPECT_TRUE(s->service_registry.set("/VIDEO/profile_snapshot_mode",PocketOSValue::integer(0),0));
+    paint();const auto incremental=a;EXPECT_TRUE(g.damage().valid);
+    g.attach(a.data()+1,N,W,H);paint();EXPECT_TRUE(a==incremental); // complete independent fresh-path parity
 }
 #endif

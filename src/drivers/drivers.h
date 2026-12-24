@@ -71,7 +71,7 @@ struct DriverDescriptor {
 bool driver_video_init(DriverContext& context);
 void driver_video_update(DriverContext& context);
 bool driver_video_present(PocketOS& os);
-void driver_video_frame_complete(PocketOS& os, uint32_t presented_ms);
+void driver_video_frame_complete(PocketOS& os, uint32_t now_ms, bool presented=true);
 
 bool driver_audio_init(DriverContext& context);
 void driver_audio_update(DriverContext& context);

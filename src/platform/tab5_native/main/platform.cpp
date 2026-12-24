@@ -2,6 +2,7 @@
 #include "pocketos/pocket_os.h"
 #include "tab5_logic.h"
 #include "tab5_present_profile.h"
+#include "rotated_scanout.h"
 #include "tab5_extended_logic.h"
 #include "sdkconfig.h"
 #include "bsp/m5stack_tab5.h"
@@ -130,6 +131,8 @@ struct Board {
     RadioGate radio;
     uint16_t *frame=nullptr,*stage=nullptr,*scratch=nullptr;
     ScanoutPages scanout;
+    RotatedScanout rotated_scanout;
+    uint32_t skipped_present=0;
     PresentTelemetry present_telemetry;
     SemaphoreHandle_t refresh_done=nullptr;
     uint32_t flip_count=0;uint64_t fence_us=0;
@@ -591,14 +594,29 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
         uint16_t* page=b.scanout.writable();
         if(!page)return;
         auto route=PresentPath::Software;
-        uint32_t rotate_us=0;
+        uint32_t rotate_us=0,diff_us=0,shadow_us=0;
+        RotationPlan plan{};
         if(b.rotation!=0){
+            // b.stage is otherwise unused on the panel-owned path; reuse
+            // it as the last fenced logical shadow, no extra framebuffer.
+            const uint32_t diff_start=us(nullptr);
+            plan=b.rotated_scanout.plan(b.rotation,damage,b.frame,b.stage,b.force_full);
+            diff_us=us(nullptr)-diff_start;
+            if(plan.work==RotationWork::Skip){
+                ++b.skipped_present;
+                b.present_telemetry.skip(diff_us);
+                return;
+            }
             const uint32_t rotate_start=us(nullptr);
-            route=present(b.accelerator,page,Pixels,b.rotation,
-                {0,0,width(b.rotation),height(b.rotation)},b.frame,Pixels,width(b.rotation),physical_damage);
+            if(plan.work==RotationWork::Partial&&b.rotated_scanout.rotate_partial(plan,b.rotation,page,b.frame)){
+                route=PresentPath::Software;
+            }else{
+                plan.work=RotationWork::Full;plan.rotated_pixels=Pixels;
+                route=present(b.accelerator,page,Pixels,b.rotation,
+                    {0,0,width(b.rotation),height(b.rotation)},b.frame,Pixels,width(b.rotation),physical_damage);
+            }
             rotate_us=us(nullptr)-rotate_start;
-            if(route==PresentPath::Rejected)return;
-            damage={0,0,width(b.rotation),height(b.rotation)};
+            if(route==PresentPath::Rejected){b.rotated_scanout.reset();b.force_full=true;return;}
         }else if(page!=b.frame)return;
         const uint32_t submit_start=us(nullptr);
         if(!b.scanout.submit(page))return;
@@ -614,24 +632,30 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             b.scanout.fault();b.video_fault=true;b.frame=b.scratch;
             ESP_LOGE(TAG,"SCANOUT fence failed; pages quarantined, restart to recover");return;
         }
+        const uint32_t fenced=us(nullptr);
+        if(b.rotation!=0){
+            b.rotated_scanout.commit(plan,b.rotation,b.frame,b.stage);
+            shadow_us=us(nullptr)-fenced;
+        }
         const uint32_t end=us(nullptr);
-        b.present_telemetry.finish(true,b.rotation,route,rotate_us,submitted-submit_start,end-submitted);
+        b.present_telemetry.finish(true,b.rotation,route,rotate_us,submitted-submit_start,fenced-submitted);
+        if(b.rotation!=0)b.present_telemetry.work(diff_us,shadow_us,plan.changed_pixels,plan.rotated_pixels);
         if(b.rotation==0)b.frame=b.scanout.writable();
-        ++b.flip_count;b.fence_us+=end-submitted;
-        const bool full=b.force_full||size_t(damage.w)*damage.h==Pixels;
+        ++b.flip_count;b.fence_us+=fenced-submitted;
+        const bool full=b.rotation!=0?plan.work==RotationWork::Full:b.force_full||size_t(damage.w)*damage.h==Pixels;
         b.force_full=false;
         b.prepare_us+=submit_start-start;b.submit_us+=submitted-submit_start;
         if(b.rotation==0)++b.direct_count;
         if(route==PresentPath::Accelerated)++b.ppa_count;
         if(full){++b.full_count;b.full_us+=end-start;}else{++b.partial_count;b.partial_us+=end-start;}
         if((b.full_count+b.partial_count)%120==0){
-            ESP_LOGI(TAG,"PRESENT count full=%lu partial=%lu ppa=%lu avg_full_us=%llu avg_partial_us=%llu direct=%lu avg_prepare_us=%llu avg_submit_us=%llu flips=%lu avg_fence_us=%llu",
+            ESP_LOGI(TAG,"PRESENT count full=%lu partial=%lu ppa=%lu avg_full_us=%llu avg_partial_us=%llu direct=%lu avg_prepare_us=%llu avg_submit_us=%llu flips=%lu avg_fence_us=%llu skipped=%lu",
               (unsigned long)b.full_count,(unsigned long)b.partial_count,(unsigned long)b.ppa_count,
               (unsigned long long)(b.full_count?b.full_us/b.full_count:0),
               (unsigned long long)(b.partial_count?b.partial_us/b.partial_count:0),
               (unsigned long)b.direct_count,(unsigned long long)(b.prepare_us/b.flip_count),
               (unsigned long long)(b.submit_us/b.flip_count),(unsigned long)b.flip_count,
-              (unsigned long long)(b.fence_us/b.flip_count));
+              (unsigned long long)(b.fence_us/b.flip_count),(unsigned long)b.skipped_present);
         }
         return;
     }
@@ -689,7 +713,7 @@ void orientation(void*,int r){
             b.frame=b.scanout.writable();memcpy(b.frame,b.scratch,Pixels*2);
         }
     }
-    b.rotation=panel;b.force_full=true;
+    b.rotation=panel;b.force_full=true;b.rotated_scanout.reset();
 }
 void brightness(void*,int n){if(b.ready.video)bsp_display_brightness_set(n<0?0:n>100?100:n);}
 void tone(void*,int hz,int duration){Tone t;if(b.speaker_healthy&&b.tones&&tone_begin(t,hz,duration)){AudioCommand c{hz,duration};xQueueSend(b.tones,&c,0);}}

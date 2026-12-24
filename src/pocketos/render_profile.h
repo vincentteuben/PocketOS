@@ -10,21 +10,22 @@ namespace pocketos {
 enum class ProfileStage : uint8_t {
     Total, Platform, Console, Driver, Service, PreDraw, App, Silk, Present, Other,
     Rasta, Kehmra, Fenix, ClearCopy, AppOther,
-    Rotate, Copy, Cache, Submit, DmaWait, PresentOther, Count
+    Rotate, Copy, Cache, Submit, DmaWait, Diff, Shadow, PresentOther, Count
 };
 constexpr unsigned profile_stage_count=static_cast<unsigned>(ProfileStage::Count);
 constexpr unsigned profile_index(ProfileStage p){return static_cast<unsigned>(p);}
 inline constexpr const char* profile_names[]={
     "total","platform","console","driver","service","pre_draw","app","silk","present","other",
     "rasta","kehmra","fenix","clear_copy","app_other",
-    "rotate","copy","cache","submit","dma_wait","present_other"
+    "rotate","copy","cache","submit","dma_wait","diff","shadow","present_other"
 };
 static_assert(sizeof(profile_names)/sizeof(profile_names[0])==profile_stage_count,"profile names");
 inline int32_t profile_us(uint32_t value){return value<=uint32_t(INT32_MAX)?int32_t(value):-1;}
 
 struct ProfileSample {
     int32_t us[profile_stage_count];
-    int32_t rotate_path=-1;
+    int32_t rotate_path=-1,changed_permille=-1,rotated_permille=-1;
+    bool skipped=false;
     ProfileSample(){for(auto& x:us)x=-1;}
     int32_t& operator[](ProfileStage p){return us[profile_index(p)];}
     int32_t operator[](ProfileStage p)const{return us[profile_index(p)];}
@@ -47,8 +48,11 @@ struct ProfileSample {
         if(p.valid_mask&PocketOSPresentProfile::Cache)(*this)[ProfileStage::Cache]=profile_us(p.cache_us);
         if(p.valid_mask&PocketOSPresentProfile::Submit)(*this)[ProfileStage::Submit]=profile_us(p.submit_us);
         if(p.valid_mask&PocketOSPresentProfile::Fence)(*this)[ProfileStage::DmaWait]=profile_us(p.fence_us);
+        if(p.valid_mask&PocketOSPresentProfile::Diff)(*this)[ProfileStage::Diff]=profile_us(p.diff_us);
+        if(p.valid_mask&PocketOSPresentProfile::Shadow)(*this)[ProfileStage::Shadow]=profile_us(p.shadow_us);
         if(p.rotate_path>=0&&p.rotate_path<=2)rotate_path=p.rotate_path;
-        split(ProfileStage::Present,ProfileStage::Rotate,ProfileStage::DmaWait,ProfileStage::PresentOther);
+        changed_permille=p.changed_permille;rotated_permille=p.rotated_permille;skipped=p.skipped;
+        split(ProfileStage::Present,ProfileStage::Rotate,ProfileStage::Shadow,ProfileStage::PresentOther);
     }
 };
 struct ProfileStat {
@@ -64,19 +68,46 @@ struct ProfileStat {
     int32_t maximum()const{return last>=0?peak:-1;}
 };
 
+// Exact nearest-rank percentiles of the last 128 render attempts for a
+// single app/orientation, independent of present path and 1 s stage windows.
+struct FrameHistory {
+    static constexpr unsigned Capacity=128;
+    int32_t values[Capacity]={};
+    unsigned count=0,next=0;
+    void add(int32_t value){
+        if(value<0)return;
+        values[next]=value;next=(next+1)%Capacity;if(count<Capacity)++count;
+    }
+    void percentile(int32_t& p95,int32_t& p99)const{
+        p95=p99=-1;if(!count)return;
+        int32_t sorted[Capacity];
+        for(unsigned i=0;i<count;++i){
+            unsigned j=i;while(j&&sorted[j-1]>values[i]){sorted[j]=sorted[j-1];--j;}
+            sorted[j]=values[i];
+        }
+        p95=sorted[(count*95+99)/100-1];p99=sorted[(count*99+99)/100-1];
+    }
+};
 struct ProfileWindow {
     static constexpr uint32_t WindowMs=1000;
     const char* app=nullptr; // stable built-in descriptor ID, never allocated
     int orientation=-1,rotate_path=-1;
     uint32_t started_ms=0,samples=0,valid_mask=0,revision=0;
     ProfileStat stages[profile_stage_count]{};
+    FrameHistory history{};
+    int32_t changed_permille=-1,rotated_permille=-1;
+    bool skipped=false;
     void add(const char* app_id,int rotation,uint32_t now,const ProfileSample& sample,bool reset,uint32_t sequence){
         uint32_t mask=0;
         for(unsigned i=0;i<profile_stage_count;++i)if(sample.us[i]>=0)mask|=uint32_t(1)<<i;
-        if(reset||app!=app_id||orientation!=rotation||rotate_path!=sample.rotate_path||
-           valid_mask!=mask||now-started_ms>=WindowMs){
-            *this={};app=app_id;orientation=rotation;started_ms=now;valid_mask=mask;
+        const bool identity_changed=reset||app!=app_id||orientation!=rotation;
+        if(identity_changed)history={};
+        if(identity_changed||rotate_path!=sample.rotate_path||valid_mask!=mask||now-started_ms>=WindowMs){
+            for(auto& stage:stages)stage={};
+            samples=0;app=app_id;orientation=rotation;started_ms=now;valid_mask=mask;
         }
+        history.add(sample[ProfileStage::Total]);
+        changed_permille=sample.changed_permille;rotated_permille=sample.rotated_permille;skipped=sample.skipped;
         rotate_path=sample.rotate_path;revision=sequence;++samples;
         for(unsigned i=0;i<profile_stage_count;++i)stages[i].add(sample.us[i]);
     }
