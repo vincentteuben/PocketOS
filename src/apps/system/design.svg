@@ -1370,10 +1370,12 @@
 <g id="screen-video-benchmark-light-reference" data-screen="video-benchmark" data-profile="reference" data-theme="light" data-screen-box="794 5440 360 250" data-background="#FFFFFF"><title>Video benchmark · light · reference</title><rect x="794" y="5440" width="360" height="250" fill="#FFFFFF" stroke="#9EB0BF"/><g transform="translate(794 5440)">
 
 <text x="101.512" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Video benchmark 5/17</text>
-<rect x="18" y="42" width="158" height="20" rx="3" fill="#E6E2E6"/>
-<text x="81.809" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Pause</text>
-<rect x="184" y="42" width="158" height="20" rx="3" fill="#E6E2E6"/>
-<text x="236.9685" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Full motion</text>
+<rect x="18" y="42" width="104" height="20" rx="3" fill="#E6E2E6"/>
+<text x="54.809" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Pause</text>
+<rect x="128" y="42" width="104" height="20" rx="3" fill="#E6E2E6"/>
+<text x="153.9685" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Full motion</text>
+<rect x="238" y="42" width="104" height="20" rx="3" fill="#E6E2E6"/>
+<text x="255.3995" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Serial log OFF</text>
 <text x="68.361" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Render 8.2 | Present 8.2 FPS | Skips/window 0</text>
 <text x="65.35" y="92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="10" fill="#626562" font-weight="600">P99 bound 34.000 | Max 41.000 ms | &gt;50: 0</text>
 <rect x="130.0" y="100.0" width="12.5" height="12.5" rx="0" fill="#7B1C6A"/>
@@ -1450,10 +1452,12 @@
 <g id="screen-video-benchmark-dark-reference" data-screen="video-benchmark" data-profile="reference" data-theme="dark" data-screen-box="1174 5440 360 250" data-background="#001429"><title>Video benchmark · dark · reference</title><rect x="1174" y="5440" width="360" height="250" fill="#001429" stroke="#9EB0BF"/><g transform="translate(1174 5440)">
 
 <text x="101.512" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Video benchmark 5/17</text>
-<rect x="18" y="42" width="158" height="20" rx="3" fill="#202020"/>
-<text x="81.809" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Pause</text>
-<rect x="184" y="42" width="158" height="20" rx="3" fill="#202020"/>
-<text x="228.372" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Sparse motion</text>
+<rect x="18" y="42" width="104" height="20" rx="3" fill="#202020"/>
+<text x="54.809" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Pause</text>
+<rect x="128" y="42" width="104" height="20" rx="3" fill="#202020"/>
+<text x="145.372" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Sparse motion</text>
+<rect x="238" y="42" width="104" height="20" rx="3" fill="#202020"/>
+<text x="257.9735" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Serial log ON</text>
 <text x="68.361" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Render 8.2 | Present 8.2 FPS | Skips/window 0</text>
 <text x="65.35" y="92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="10" fill="#737573" font-weight="600">P99 bound 34.000 | Max 41.000 ms | &gt;50: 0</text>
 <rect x="130.0" y="100.0" width="12.5" height="12.5" rx="0" fill="#29955A"/>

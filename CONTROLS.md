@@ -103,8 +103,10 @@ Profiler action (or Enter) cycles overview, frame, loop, renderer, present and
 workload, present cadence and rates breakdowns, then the continuous Benchmark, and returns to
 overview. In the profiler, tap the source button or press Up/Down to select
 Live, Last app or Launcher samples. Benchmark starts in Live and running;
-its two top buttons (or Up and Down) toggle motion/pause and full/sparse
-patterns. Left/Right and
+the first two top buttons (or Up and Down) toggle motion/pause and full/sparse
+patterns. The third button toggles serial diagnostics ON/OFF without requiring
+a serial console command. On native TAB5 diagnostics boot OFF; enabling logs
+does not reset the benchmark cadence. Left/Right and
 the outer footer buttons still change System pages. SILK's configurable
 horizontal actions still take precedence, as do the common HOME/PULSE gestures.
 Old diagnostic IDs remain individually callable by console, but the launcher

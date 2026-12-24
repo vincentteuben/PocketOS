@@ -53,6 +53,7 @@
 #endif
 #if CONFIG_POCKETOS_TAB5_PPA
 #include "driver/ppa.h"
+#include "esp_cache.h"
 #endif
 #include "driver/usb_serial_jtag.h"
 #include "esp_heap_caps.h"
@@ -144,7 +145,7 @@ struct Board {
     const PocketOSDamageTiles* damage_tiles=nullptr;
     uint64_t rotated_pixels=0,compared_pixels=0,shadow_pixels=0;
     uint64_t cpu_rotate_us=0,ppa_rotate_us=0;uint32_t cpu_rotates=0,ppa_rotates=0, crop_rotates=0;
-    uint8_t crop_verified=0;size_t last_damage_pixels=0,last_repair_pixels=0;
+    uint8_t crop_verified=0;CropEncoding crop_encoding[4]{};size_t last_damage_pixels=0,last_repair_pixels=0;
     uint32_t flip_count=0;uint64_t fence_us=0;
     int rotation=0;
     uint32_t last_sensor=0,last_slow=0,last_power=0,last_heap=0,wifi_join_started=0;
@@ -313,44 +314,86 @@ bool shared_init(){
 #endif
 }
 #if CONFIG_POCKETOS_TAB5_PPA
-bool ppa_crop(uint16_t* dst,const uint16_t* src,int r,Rect a){
-    if(!logical_valid(r,a))return false;
-    const Rect out=physical_rect(r,a);
+esp_err_t ppa_crop_op(uint16_t* dst,const uint16_t* src,int r,Rect a,CropEncoding encoding){
+    if(!logical_valid(r,a))return ESP_ERR_INVALID_ARG;
+    const auto g=crop_geometry(r,a,encoding);
     ppa_srm_oper_config_t cfg{};
-    cfg.in.buffer=src;cfg.in.pic_w=width(r);cfg.in.pic_h=height(r);
-    cfg.in.block_w=a.w;cfg.in.block_h=a.h;cfg.in.block_offset_x=a.x;cfg.in.block_offset_y=a.y;cfg.in.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
-    cfg.out.buffer=dst;cfg.out.buffer_size=Pixels*2;cfg.out.pic_w=PW;cfg.out.pic_h=PH;cfg.out.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
-    cfg.out.block_offset_x=out.x;cfg.out.block_offset_y=out.y;
-    // PPA counterclockwise angles; our physical transform is clockwise.
-    cfg.rotation_angle=r==90?PPA_SRM_ROTATION_ANGLE_270:r==180?PPA_SRM_ROTATION_ANGLE_180:PPA_SRM_ROTATION_ANGLE_90;
+    cfg.in.buffer=src+size_t(g.source_rows)*width(r);cfg.in.pic_w=width(r);cfg.in.pic_h=height(r)-g.source_rows;
+    cfg.in.block_w=g.in.w;cfg.in.block_h=g.in.h;cfg.in.block_offset_x=g.in.x;cfg.in.block_offset_y=g.in.y;cfg.in.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
+    cfg.out.buffer=dst+size_t(g.dest_rows)*PW;cfg.out.buffer_size=size_t(PH-g.dest_rows)*PW*2;
+    cfg.out.pic_w=PW;cfg.out.pic_h=PH-g.dest_rows;cfg.out.srm_cm=PPA_SRM_COLOR_MODE_RGB565;
+    cfg.out.block_offset_x=g.out.x;cfg.out.block_offset_y=g.out.y;
+    cfg.rotation_angle=g.ccw==0?PPA_SRM_ROTATION_ANGLE_0:g.ccw==90?PPA_SRM_ROTATION_ANGLE_90:
+        g.ccw==180?PPA_SRM_ROTATION_ANGLE_180:PPA_SRM_ROTATION_ANGLE_270;
+    cfg.mirror_x=g.mirror;cfg.mirror_y=g.mirror;
     cfg.scale_x=1.f;cfg.scale_y=1.f;cfg.mode=PPA_TRANS_MODE_BLOCKING;
-    return ppa_do_scale_rotate_mirror(b.ppa,&cfg)==ESP_OK;
+    return ppa_do_scale_rotate_mirror(b.ppa,&cfg);
+}
+bool ppa_crop(uint16_t* dst,const uint16_t* src,int r,Rect a){
+    return ppa_crop_op(dst,src,r,a,b.crop_encoding[r/90])==ESP_OK;
 }
 bool ppa_rotate(void*,uint16_t* dst,const uint16_t* src,int r){
-    return ppa_crop(dst,src,r,{0,0,width(r),height(r)});
+    // Full-frame transforms were already qualified on real hardware. Keep
+    // their original encoding independently of the ROI experiment.
+    return ppa_crop_op(dst,src,r,{0,0,width(r),height(r)},CropEncoding::Native)==ESP_OK;
 }
-// Qualify non-origin and clipped-edge ROI independently against every
-// expected RGB565 word, including untouched surroundings; boot only.
-bool verify_crop(uint16_t* dst,const uint16_t* src,int r){
+// CPU-written sentinels must reach PSRAM before DMA invalidates any cache
+// lines. Invalidate again before comparing DMA output. Boot-only full sync;
+// the runtime uses the existing fenced, previously presented clean pages.
+bool crop_sync(uint16_t* p,unsigned flags){
+    const esp_err_t err=esp_cache_msync(p,Pixels*2,flags|ESP_CACHE_MSYNC_FLAG_TYPE_DATA);
+    if(err!=ESP_OK)ESP_LOGW(TAG,"ROTATE_ROI_CACHE flags=%u err=%d",flags,int(err));
+    return err==ESP_OK;
+}
+bool verify_crop(uint16_t* dst,uint16_t* src,int r,CropEncoding encoding,bool active){
     constexpr uint16_t Guard=0x9a53;
-    const Rect areas[]={{64,96,128,64},{width(r)-32,height(r)-16,32,16}};
+    const Rect areas[]={{64,96,128,64},{width(r)-32,height(r)-16,32,16},
+        {0,0,32,32},{width(r)-16,32,16,96},
+        {32,384,width(r)>720?1152:640,224}};
+    if(!crop_sync(src,ESP_CACHE_MSYNC_FLAG_DIR_C2M))return false;
     for(const auto a:areas){
         for(size_t i=0;i<Pixels;++i)dst[i]=Guard;
-        if(!ppa_crop(dst,src,r,a))return false;
+        if(!crop_sync(dst,ESP_CACHE_MSYNC_FLAG_DIR_C2M|ESP_CACHE_MSYNC_FLAG_INVALIDATE))return false;
+        const uint32_t t=us(nullptr);
+        const esp_err_t err=ppa_crop_op(dst,src,r,a,encoding);
+        const uint32_t elapsed=us(nullptr)-t;
+        if(err!=ESP_OK||!crop_sync(dst,ESP_CACHE_MSYNC_FLAG_DIR_M2C)){
+            ESP_LOGW(TAG,"ROTATE_ROI_FAIL r=%d mode=%u active=%u a=%d,%d,%d,%d err=%d",
+                r,unsigned(encoding),unsigned(active),a.x,a.y,a.w,a.h,int(err));return false;
+        }
         const Rect out=physical_rect(r,a);
         for(int y=0;y<PH;++y)for(int x=0;x<PW;++x){
             uint16_t expected=Guard;
-            if(x>=out.x&&x<out.x+out.w&&y>=out.y&&y<out.y+out.h){
+            const bool inside=x>=out.x&&x<out.x+out.w&&y>=out.y&&y<out.y+out.h;
+            if(inside){
                 int lx=0,ly=0;
                 if(r==90){lx=y;ly=PW-1-x;}
                 else if(r==180){lx=PW-1-x;ly=PH-1-y;}
                 else {lx=PH-1-y;ly=x;}
                 expected=src[size_t(ly)*width(r)+lx];
             }
-            if(dst[size_t(y)*PW+x]!=expected)return false;
+            const uint16_t actual=dst[size_t(y)*PW+x];
+            if(actual!=expected){
+                ESP_LOGW(TAG,"ROTATE_ROI_FAIL r=%d mode=%u active=%u a=%d,%d,%d,%d xy=%d,%d inside=%u exp=%04x got=%04x",
+                    r,unsigned(encoding),unsigned(active),a.x,a.y,a.w,a.h,x,y,unsigned(inside),unsigned(expected),unsigned(actual));return false;
+            }
         }
+        if(active&&a.y==384)ESP_LOGI(TAG,"ROTATE_ROI_ACTIVE r=%d pixels=%lu us=%lu ok=1",r,
+            (unsigned long)(size_t(a.w)*a.h),(unsigned long)elapsed);
+        vTaskDelay(1); // boot-only check; allow the installing core to yield
     }
     return true;
+}
+bool qualify_crop(uint16_t* dst,uint16_t* src,int r,bool active){
+    // Re-check the selected encoding first under real LCD DMA contention.
+    const CropEncoding modes[]={b.crop_encoding[r/90],CropEncoding::Native,CropEncoding::Rebased,
+        CropEncoding::Mirrored,CropEncoding::RebasedMirrored};
+    unsigned tried=0;
+    for(auto mode:modes){
+        const unsigned bit=1u<<unsigned(mode);if(tried&bit)continue;tried|=bit;
+        if(verify_crop(dst,src,r,mode,active)){b.crop_encoding[r/90]=mode;return true;}
+    }
+    return false;
 }
 // Dedicated small buffers, never the active framebuffer. An opaque blend
 // exercises a hardware blit; arbitrary-alpha compositing is not advertised.
@@ -509,9 +552,9 @@ bool init(void*,PocketOSPlatformState* s){
             Rect out{};
             const auto result=present(b.accelerator,b.stage,Pixels,r,{0,0,width(r),height(r)},b.frame,Pixels,width(r),out);
             if(result!=PresentPath::Accelerated){ESP_LOGW(TAG,"PPA self-check failed: CPU fallback");break;}
-            const bool crop_ok=verify_crop(b.stage,b.frame,r);
+            const bool crop_ok=qualify_crop(b.stage,b.frame,r,false);
             if(crop_ok)b.crop_verified|=uint8_t(1u<<(r/90));
-            ESP_LOGI(TAG,"ROTATE_ROI r=%d verified=%u",r,unsigned(crop_ok));
+            ESP_LOGI(TAG,"ROTATE_ROI r=%d verified=%u mode=%u",r,unsigned(crop_ok),unsigned(b.crop_encoding[r/90]));
             const Rect full{0,0,width(r),height(r)};
             uint32_t start=us(nullptr);
             copy_damage(b.stage,Pixels,r,full,b.frame,Pixels,width(r),out);
@@ -559,17 +602,16 @@ bool init(void*,PocketOSPlatformState* s){
                 b.rotation_costs[r/90].cpu_us=cpu;b.rotation_costs[r/90].ppa_us=ppa;
                 diag("ROTATE_ACTIVE r=%d cpu_us=%lu ppa_us=%lu",r,(unsigned long)cpu,(unsigned long)ppa);
                 ESP_LOGI(TAG,"ROTATE_ACTIVE r=%d cpu_us=%lu ppa_us=%lu",r,(unsigned long)cpu,(unsigned long)ppa);
-                if(b.crop_verified&(1u<<(r/90))){
-                    const Rect roi{32,384,width(r)>720?1152:640,224};
-                    t=us(nullptr);const bool crop_ok=ppa_crop(dst,b.scratch,r,roi);
-                    const uint32_t crop_us=us(nullptr)-t;
-                    if(!crop_ok){
-                        b.crop_verified&=uint8_t(~(1u<<(r/90)));
-                        copy_damage(dst,Pixels,r,all,b.scratch,Pixels,width(r),out);
-                    }
-                    ESP_LOGI(TAG,"ROTATE_ROI_ACTIVE r=%d pixels=%lu us=%lu ok=%u",r,
-                      (unsigned long)(size_t(roi.w)*roi.h),(unsigned long)crop_us,unsigned(crop_ok));
-                }
+                // Repeat the independent pixel oracle on the actual inactive
+                // scanout page while the panel reads the other page.
+                for(size_t i=0;i<Pixels;++i)b.scratch[i]=uint16_t((i*1237u)^(i>>3));
+                const bool crop_ok=qualify_crop(dst,b.scratch,r,true);
+                if(crop_ok)b.crop_verified|=uint8_t(1u<<(r/90));
+                else b.crop_verified&=uint8_t(~(1u<<(r/90)));
+                ESP_LOGI(TAG,"ROTATE_ROI_SCANOUT r=%d verified=%u mode=%u",r,unsigned(crop_ok),unsigned(b.crop_encoding[r/90]));
+                memset(b.scratch,0,Pixels*2);
+                memset(dst,0,Pixels*2);
+                crop_sync(dst,ESP_CACHE_MSYNC_FLAG_DIR_C2M);
             }
         }
     }

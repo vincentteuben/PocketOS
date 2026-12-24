@@ -346,3 +346,33 @@ TEST(Tab5DiagnosticProviderBootsQuietAndFollowsLogSerialCommand){
     EXPECT_TRUE(pocket_os_console_execute(os,"log serial off"));
     EXPECT_FALSE(os.state_->log_serial);EXPECT_EQ(st.restarts,0);
 }
+
+TEST(Tab5CropEncodingsKeepExactRgb565CoordinatesAndAlignedBases){
+    using namespace tab5;
+    for(int r:{90,180,270}){
+        const Rect areas[]={{64,96,128,64},{width(r)-32,height(r)-16,32,16},
+            {0,0,32,32},{width(r)-16,32,16,96},{32,384,width(r)>720?1152:640,224}};
+        for(auto mode:{CropEncoding::Native,CropEncoding::Rebased,CropEncoding::Mirrored,CropEncoding::RebasedMirrored}){
+            for(auto a:areas){
+                const auto g=crop_geometry(r,a,mode);
+                EXPECT_EQ((size_t(g.source_rows)*width(r)*2)%128,0u);
+                EXPECT_EQ((size_t(g.dest_rows)*PW*2)%128,0u);
+                EXPECT_EQ((size_t(PH-g.dest_rows)*PW*2)%128,0u);
+                EXPECT_EQ(g.in.y+g.source_rows,a.y);EXPECT_EQ(g.in.x,a.x);
+                EXPECT_TRUE(g.in.y>=0&&g.in.y+a.h<=height(r)-g.source_rows);
+                const int ow=g.ccw%180?a.h:a.w,oh=g.ccw%180?a.w:a.h;
+                EXPECT_TRUE(g.out.x>=0&&g.out.x+ow<=PW&&g.out.y>=0&&g.out.y+oh<=PH-g.dest_rows);
+                for(int y=0;y<a.h;++y)for(int x=0;x<a.w;++x){
+                    int X=x,Y=y;
+                    switch(g.ccw){case 90:X=y;Y=a.w-1-x;break;
+                        case 180:X=a.w-1-x;Y=a.h-1-y;break;
+                        case 270:X=a.h-1-y;Y=x;break;}
+                    if(g.mirror){X=ow-1-X;Y=oh-1-Y;}
+                    const auto expected=physical(r,{a.x+x,a.y+y});
+                    EXPECT_EQ(g.out.x+X,expected.x);
+                    EXPECT_EQ(g.dest_rows+g.out.y+Y,expected.y);
+                }
+            }
+        }
+    }
+}

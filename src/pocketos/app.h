@@ -383,6 +383,8 @@ public:
 
     // Shared kernel CONSOLE state. The hosted auxiliary window and CONSOLE app use
     // this same bounded history; applications do not parse commands locally.
+    bool serial_logging_available() const;
+    bool serial_logging_enabled() const;
     bool console_execute(const char* line);
     bool console_execute_script(const char* script);
     bool run_package(const char* package, size_t size);

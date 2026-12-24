@@ -243,7 +243,22 @@ TEST(System_VideoBenchmarkRunsAndPausesWithExactFullAndSparseMotion){
         EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyUp})); // pause
         paint();EXPECT_TRUE(pattern()==phase_three);const auto paused=logical();
         paint();EXPECT_FALSE(g.damage().valid);EXPECT_TRUE(logical()==paused);
-        g.attach(b.data()+1,N,W,H);paint();EXPECT_TRUE(logical()==paused);
+        // The touch toggle works while paused, changes only its own pixels,
+        // stays in sync with the console, and does not change benchmark phase.
+        const auto button=benchmark_log_control(dims);
+        const PocketOSEvent tap{PocketOSEventType::Tap,int16_t(button.x+button.w/2),int16_t(button.y+button.h/2)};
+        os->platform_.diagnostic_enable=[](void* u,bool on){fixture(u).restarts=on?1:0;};
+        EXPECT_TRUE(c.console_execute("log serial off"));paint();const auto off=logical();
+        EXPECT_TRUE(app.event(c,tap));EXPECT_TRUE(c.serial_logging_enabled());EXPECT_EQ(platform.restarts,1);
+        paint();const auto on=logical();EXPECT_TRUE(off!=on);
+        for(int y=0;y<H;++y)for(int x=0;x<W;++x)
+            if(!button.contains(x,y))EXPECT_EQ(off[size_t(y)*W+x],on[size_t(y)*W+x]);
+        EXPECT_TRUE(pattern()==phase_three);EXPECT_TRUE(app.event(c,tap));EXPECT_FALSE(c.serial_logging_enabled());
+        EXPECT_EQ(platform.restarts,0);paint();EXPECT_TRUE(logical()==off);
+        EXPECT_TRUE(c.console_execute("log serial on"));paint();EXPECT_TRUE(logical()==on);
+        EXPECT_TRUE(c.console_execute("log serial off"));paint();EXPECT_TRUE(logical()==off);
+        const auto paused_with_log=logical();
+        g.attach(b.data()+1,N,W,H);paint();EXPECT_TRUE(logical()==paused_with_log);
         EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyDown})); // select sparse
         paint();const auto sparse=pattern();
         EXPECT_TRUE(sparse!=phase_three);

@@ -390,8 +390,7 @@ void update_video(PocketOSAppContext& c,const Layout& l,const VideoScene& old,co
 struct BenchmarkScene {
     VideoChrome chrome;
     uint32_t phase;
-    bool running,sparse;
-    uint8_t reserved[2];
+    bool running,sparse,log_available,log_enabled;
     VideoRates rates;
     int32_t app,present,rotate;
     int32_t p99,maximum,over50;
@@ -403,6 +402,7 @@ BenchmarkScene benchmark_scene(PocketOSAppContext& c,const State& s,int index,in
     b.chrome=video_chrome(c,index,count,0x5359424e); // SYBN
     b.phase=s.benchmark_phase;b.running=s.benchmark_running;b.sparse=s.benchmark_sparse;
     b.rates=video_rates(c);
+    b.log_available=c.serial_logging_available();b.log_enabled=c.serial_logging_enabled();
     b.app=s.benchmark_app;b.present=s.benchmark_present;b.rotate=s.benchmark_rotate;
     b.p99=c.service_int("VIDEO","profile_interval_p99_us",-1);
     b.maximum=c.service_int("VIDEO","profile_interval_max_us",-1);
@@ -410,8 +410,10 @@ BenchmarkScene benchmark_scene(PocketOSAppContext& c,const State& s,int index,in
     return b;
 }
 void benchmark_control(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& b,int which){
-    const Rect box=which?benchmark_pattern_control(l):benchmark_toggle(l);
-    flat(c,box,bg(c));button(c,box,which?(b.sparse?"Sparse motion":"Full motion"):(b.running?"Pause":"Resume"),l.font(11),true);
+    const Rect box=which==2?benchmark_log_control(l):which?benchmark_pattern_control(l):benchmark_toggle(l);
+    const char* text=which==2?(!b.log_available?"Log unavailable":b.log_enabled?"Serial log ON":"Serial log OFF"):
+        which?(b.sparse?"Sparse motion":"Full motion"):(b.running?"Pause":"Resume");
+    flat(c,box,bg(c));button(c,box,text,l.font(11),which!=2||b.log_available);
 }
 void benchmark_rates(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& b){
     const Rect box=l.ref(18,64,324,17);
@@ -443,12 +445,13 @@ void benchmark_pattern(PocketOSAppContext& c,const Layout& l,const BenchmarkScen
     for(int i=0;i<64;++i)benchmark_tile(c,area,b,i);
 }
 void video_benchmark(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& b){
-    benchmark_control(c,l,b,0);benchmark_control(c,l,b,1);
+    benchmark_control(c,l,b,0);benchmark_control(c,l,b,1);benchmark_control(c,l,b,2);
     benchmark_rates(c,l,b);benchmark_timings(c,l,b);benchmark_pattern(c,l,b);
 }
 void update_benchmark(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& old,const BenchmarkScene& b){
     if(old.running!=b.running)benchmark_control(c,l,b,0);
     if(old.sparse!=b.sparse)benchmark_control(c,l,b,1);
+    if(old.log_available!=b.log_available||old.log_enabled!=b.log_enabled)benchmark_control(c,l,b,2);
     if(old.rates.render!=b.rates.render||old.rates.present!=b.rates.present||skips_changed(old.rates,b.rates))
         benchmark_rates(c,l,b);
     if(old.p99!=b.p99||old.maximum!=b.maximum||old.over50!=b.over50)benchmark_timings(c,l,b);
@@ -995,6 +998,10 @@ bool event(PocketOSAppContext& c,const PocketOSEvent& e){
         if(l.next.contains(e.x,e.y)){move(c,s.value,pages,1);return true;}
         if(l.details.contains(e.x,e.y)){const bool handled=activate(c,s.value,l);if(handled)c.invalidate();return handled;}
         if(s.value.page==Page::Video&&s.value.video_view==VideoView::Benchmark){
+            if(benchmark_log_control(l).contains(e.x,e.y)){
+                if(c.serial_logging_available()){c.console_execute("log serial toggle");c.invalidate();}
+                return true;
+            }
             if(benchmark_toggle(l).contains(e.x,e.y)){s.value.benchmark_running=!s.value.benchmark_running;c.profile_reset_present_cadence();c.invalidate();return true;}
             if(benchmark_pattern_control(l).contains(e.x,e.y)){s.value.benchmark_sparse=!s.value.benchmark_sparse;c.profile_reset_present_cadence();c.invalidate();return true;}
         }
