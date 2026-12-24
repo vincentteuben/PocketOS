@@ -2,14 +2,21 @@
 #include "tab5_logic.h"
 
 namespace tab5 {
-// Exact RGB565 comparison against the last *fenced* logical image. A tile
-// is work granularity, not a hash or an approximation of pixel equality.
+// Tile coverage is conservative; the exact comparison path additionally
+// verifies RGB565 equality against the last fenced logical shadow.
 struct RotationTiles {
     static constexpr int Side=32, Rows=(PH+Side-1)/Side;
     uint64_t row[Rows]={};
     void mark(int x,int y){row[y/Side]|=uint64_t(1)<<(x/Side);}
     bool has(int x,int y)const{return (row[y]&(uint64_t(1)<<x))!=0;}
     void merge(const RotationTiles& b){for(int y=0;y<Rows;++y)row[y]|=b.row[y];}
+    // Bounds are already validated in logical coordinates. A rectangle can
+    // be marked in O(tile rows), without touching the actual framebuffer.
+    void mark_rect(Rect a){
+        const int first=a.x/Side,last=(a.x+a.w-1)/Side;
+        const uint64_t bits=((uint64_t(1)<<(last-first+1))-1)<<first;
+        for(int y=a.y/Side;y<=(a.y+a.h-1)/Side;++y)row[y]|=bits;
+    }
     template<class Visit> void runs(int w,int h,Visit visit)const {
         const int nx=(w+Side-1)/Side,ny=(h+Side-1)/Side;
         for(int ty=0;ty<ny;++ty)for(int tx=0;tx<nx;){
@@ -59,6 +66,14 @@ struct RotationCosts {
         // switching to CPU over a small/noisy difference in elapsed time.
         return available&&(!cpu_us||!ppa_us||uint64_t(cpu_us)*9>=uint64_t(ppa_us)*8);
     }
+    size_t direct_budget(bool ppa_available)const{
+        const uint32_t full_us=prefer_ppa(ppa_available)?ppa_us:cpu_us;
+        constexpr size_t Cap=Pixels/4;
+        if(!full_us)return Cap/2;
+        const uint32_t cpu=partial_cpu_us?partial_cpu_us:cpu_us?cpu_us+cpu_us/4:full_us*2u;
+        const uint64_t allowed=uint64_t(full_us)*7*Pixels/(uint64_t(cpu)*8);
+        return allowed<Cap?size_t(allowed):Cap;
+    }
     size_t budget(size_t compare_pixels,bool ppa_available)const{
         const uint32_t full_us=prefer_ppa(ppa_available)?ppa_us:cpu_us;
         constexpr size_t Cap=Pixels/4;
@@ -85,7 +100,8 @@ struct RotationPlan {
     RotationTiles changed{},repair{};
     int32_t changed_pixels=-1; // exact only after a complete comparison
     size_t rotated_pixels=Pixels, compared_pixels=0, shadow_pixels=0;
-    bool rebase=false, dense=false;
+    Rect declared{};
+    bool rebase=false, dense=false, direct=false;
 };
 
 // Both scanout pages can be a generation apart. The current back page needs
@@ -93,27 +109,48 @@ struct RotationPlan {
 // at the previous fence. Never write the current front page.
 class RotatedScanout {
     RotationTiles stale_{};
-    bool valid_=false,back_unknown_=true;
+    bool valid_=false,front_known_=false,back_unknown_=true;
     unsigned cooldown_=0;
 public:
     static constexpr size_t PartialBudget=Pixels/4;
     static constexpr unsigned DenseCooldown=8;
     void reset(){*this={};}
-    POCKETOS_TAB5_ROTATION_HOT RotationPlan plan(int r,Rect damage,const uint16_t* frame,const uint16_t* shadow,bool force,size_t budget=PartialBudget)const{
+    POCKETOS_TAB5_ROTATION_HOT RotationPlan plan(int r,Rect damage,const uint16_t* frame,const uint16_t* shadow,bool force,size_t budget=PartialBudget,size_t direct_budget=0)const{
         RotationPlan p{};
         if(!rotation_ok(r)||!r||!frame||!shadow||!logical_valid(r,damage))return p;
+        p.declared=force?Rect{0,0,width(r),height(r)}:damage;
         if(force){p.rebase=budget>0;p.dense=!budget;p.shadow_pixels=p.rebase?Pixels:0;return p;}
+        const int w=width(r),h=height(r),end=damage.x+damage.w;
+        // Core damage is a conservative write bound, not a statement that
+        // every pixel changed. Trust that bound for inexpensive repairs:
+        // no PSRAM comparison, no shadow copy, no speculative equality.
+        // On the first sparse frame after a dense frame, a full transform
+        // may repair the older page; the next sparse frame can be partial.
+        if(direct_budget){
+            p.changed.mark_rect(damage);
+            if(p.changed.area(w,h)<=direct_budget){
+                p.direct=true;p.repair=p.changed;
+                if(!back_unknown_){
+                    p.repair.merge(stale_);
+                    const size_t repair_area=p.repair.area(w,h);
+                    if(repair_area<=direct_budget){
+                        p.work=RotationWork::Partial;p.rotated_pixels=repair_area;
+                    }
+                }
+                return p;
+            }
+            p.changed={};
+        }
         if(cooldown_)return p;
         // No cost headroom for a comparison of this damage rectangle. Do
         // not sweep or refresh the shadow only to transform the full frame.
         if(!budget){p.dense=true;return p;}
         if(!valid_){p.rebase=true;p.shadow_pixels=Pixels;return p;}
-        const int w=width(r),h=height(r),end=damage.x+damage.w;
         int32_t changed=0;size_t area=0;
         // The next page may be one generation stale. Check its true repair
         // cost immediately when a changed tile is discovered rather than
         // wait until the end of a potentially expensive whole-frame scan.
-        p.repair=stale_;
+        if(!back_unknown_)p.repair=stale_;
         size_t repair_area=p.repair.area(w,h);
         // First compare contiguous rows; only inspect differing tile spans.
         // Bail out on dense animation before spending a whole frame comparing.
@@ -163,16 +200,26 @@ public:
     // dense animation avoid repeated full-shadow copies; probe again later.
     POCKETOS_TAB5_ROTATION_HOT void commit(const RotationPlan& p,int r,const uint16_t* frame,uint16_t* shadow){
         if(p.work==RotationWork::Skip)return;
-        if(p.dense){valid_=false;back_unknown_=true;cooldown_=DenseCooldown;return;}
+        if(!logical_valid(r,p.declared)){reset();return;}
+        // Page history is independent of the optional exact logical shadow.
+        // The old front is now the back; it missed this frame's conservative
+        // damage (or exactly compared tiles). This remains true during cooldown.
+        back_unknown_=!front_known_;
+        front_known_=true;
+        stale_={};
+        if(p.direct||p.changed_pixels>=0)stale_=p.changed;
+        else stale_.mark_rect(p.declared);
+        if(p.direct){valid_=false;cooldown_=0;return;}
+        if(p.dense){valid_=false;cooldown_=DenseCooldown;return;}
         if(cooldown_&&!p.rebase){--cooldown_;return;}
         const int w=width(r),h=height(r);
-        if(p.rebase){memcpy(shadow,frame,Pixels*2);valid_=true;back_unknown_=true;cooldown_=0;stale_={};return;}
-        if(p.changed_pixels<0){reset();return;}
+        if(p.rebase){memcpy(shadow,frame,Pixels*2);valid_=true;cooldown_=0;return;}
+        if(p.changed_pixels<0){valid_=false;return;}
         p.changed.runs(w,h,[&](Rect a){
             for(int y=a.y;y<a.y+a.h;++y)
                 memcpy(shadow+size_t(y)*w+a.x,frame+size_t(y)*w+a.x,size_t(a.w)*2);
         });
-        stale_=p.changed;back_unknown_=false;valid_=true;
+        valid_=true;
     }
 };
 }
