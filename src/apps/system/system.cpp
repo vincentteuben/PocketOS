@@ -453,11 +453,11 @@ void video_profile(PocketOSAppContext& c,const Layout& l,const ProfileScene& sce
     for(int i=0;i<table.count;++i)profile_row(c,l,scene,i);
 }
 void update_profile_rows(PocketOSAppContext& c,const Layout& l,const ProfileScene& old,const ProfileScene& scene){
-    if(old.samples!=scene.samples||old.orientation!=scene.orientation||memcmp(old.app,scene.app,sizeof(scene.app)))
+    if(old.samples!=scene.samples||old.orientation!=scene.orientation||strcmp(old.app,scene.app))
         profile_caption(c,l,scene);
     const auto table=timing_table(static_cast<VideoView>(scene.view));
     for(int i=0;i<table.count;++i)
-        if(memcmp(old.values[i],scene.values[i],sizeof(scene.values[i]))||
+        if((old.values[i][0]!=scene.values[i][0]||old.values[i][1]!=scene.values[i][1]||old.values[i][2]!=scene.values[i][2])||
             (i==0&&scene.view==static_cast<uint8_t>(VideoView::Present)&&((old.samples>0)!=(scene.samples>0))))
             profile_row(c,l,scene,i);
 }
