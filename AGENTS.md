@@ -1,5 +1,79 @@
 # PocketOS agent instructions
 
+## Vincent coding style — mandatory (zZz)
+
+The canonical C/C++ coding style is the current
+[PocketOS-Contracts](https://github.com/vincentteuben/PocketOS-Contracts)
+style, particularly [Console.h](https://github.com/vincentteuben/PocketOS-Contracts/blob/main/Console.h)
+and [Display.h](https://github.com/vincentteuben/PocketOS-Contracts/blob/main/Display.h).
+Read the relevant contracts before writing code. Apply the same style to all
+new and modified first-party C/C++ code, including apps, core, VM, platform
+ports, examples and tests. The entire PocketOS team is responsible for it.
+
+- Give new source files a compact `//` ASCII-art component banner, followed
+  by `//  PocketOS - <component>` and, when needed, a short purpose statement.
+  Use ASCII diagrams when they clarify architecture, data flow or a contract.
+- Group includes under `// Includes`. Keep headers self-contained and
+  dependencies minimal. Preserve required include guards and licenses.
+- Use four spaces for indentation, no tabs, one statement per line and
+  opening braces on the same line as the declaration or control statement.
+- Put a space just inside non-empty function and control parentheses:
+  `write( data, size )`, `if ( ready )`, `int main( void )`. Keep empty
+  parentheses as `available()`. Use spaces after commas and around binary
+  operators. Follow the established contract style for pointer declarations
+  (`const void* data`), identifiers and existing interfaces.
+- Use short, useful `//` comments above functions and logical steps. Explain
+  purpose, ownership, assumptions and non-obvious behavior. Keep the friendly
+  PocketOS tone; avoid boilerplate, redundant commentary and noise.
+- Keep algorithms, public interfaces and examples small, straightforward
+  and readable. Do not introduce layers or dependencies just to demonstrate
+  a simple operation. Use plain C when C is requested.
+- Respect the contracts: a style-only edit must not change semantics, ABI,
+  public names, behavior or performance. Leave generated and third-party
+  code alone. Bring touched first-party code into style without mass
+  reformatting unrelated files or mixing sweeping cleanup with functional work.
+
+### Canonical C example (Vincent-approved)
+
+```c
+//
+//  #   # ##### #     #      ###
+//  #   # #     #     #     #   #
+//  ##### ####  #     #     #   #
+//  #   # #     #     #     #   #
+//  #   # ##### ##### #####  ###
+//
+//  PocketOS - Hello World
+//
+
+// Includes
+#include <stdio.h>
+
+// Application entry point.
+int main( void ) {
+    // Say hello to the world.
+    printf( "Hello World!\n" );
+
+    // All done! ;-)
+    return 0;
+}
+```
+
+This is a hosted C coding-style example, not a PocketOS hardware contract
+or a claim that every target supplies stdio.
+
+### Style review
+
+zZz (Night Shift) is the coding-style guardian. All team members, including
+CP, must follow this standard when authoring code and reviewing changes.
+Before submitting a PR, review its diff against the contracts and this
+example: banner, indentation, spacing, comments, naming, simplicity and
+unchanged contract semantics. Correct violations in the touched code and
+report any necessary exception. zZz's style review is part of the team's
+definition of done; it never substitutes for Bob's FAST tests, Frank's
+contract review, Kevin's security checks or the protected merge procedure.
+Report style review and test evidence honestly.
+
 ## Controls and target consistency
 
 CONTROLS.md is the authoritative user-facing control map. Every change to
