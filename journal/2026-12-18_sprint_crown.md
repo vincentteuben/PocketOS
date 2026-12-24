@@ -28,8 +28,8 @@ Grouped by the Dutch calendar date of the GitHub merge (Europe/Amsterdam).
 
 The following pull-request head revisions and associated GitHub Actions runs were checked on 2026-12-22. These are representative candidates, not an assertion that every workflow on every listed PR passed.
 
-- [#14 head `3e822fa`](https://github.com/vincentteuben/PocketOS/commit/3e822fa8a2ad01c18be6365084fd66eee3c764d2): 11/11 triggered PR workflow runs succeeded (e.g. [acceptance run](undefined)). Merge commit: [`03775e9`](https://github.com/vincentteuben/PocketOS/commit/03775e95c5792f1543b5fabfe644d4d45f3bd933).
-- [#21 head `ca28808`](https://github.com/vincentteuben/PocketOS/commit/ca28808561ea793def04610f9334c819ea67b407): 10/11 triggered PR workflow runs succeeded (e.g. [acceptance run](undefined)); [LLM-Acceptance](undefined): failure. Merge commit: [`283d5f3`](https://github.com/vincentteuben/PocketOS/commit/283d5f339a17c9f809f2cd55fef19cbf9dae1421).
+- [#14 head `3e822fa`](https://github.com/vincentteuben/PocketOS/commit/3e822fa8a2ad01c18be6365084fd66eee3c764d2): 11/11 triggered PR workflow runs succeeded (e.g. [acceptance run](https://github.com/vincentteuben/PocketOS/actions/runs/50306677347)). Merge commit: [`03775e9`](https://github.com/vincentteuben/PocketOS/commit/03775e95c5792f1543b5fabfe644d4d45f3bd933).
+- [#21 head `ca28808`](https://github.com/vincentteuben/PocketOS/commit/ca28808561ea793def04610f9334c819ea67b407): 10/11 triggered PR workflow runs succeeded (e.g. [acceptance run](https://github.com/vincentteuben/PocketOS/actions/runs/50372863095)); [LLM-Acceptance](https://github.com/vincentteuben/PocketOS/actions/runs/50372863187): failure. Merge commit: [`283d5f3`](https://github.com/vincentteuben/PocketOS/commit/283d5f339a17c9f809f2cd55fef19cbf9dae1421).
 
 No new physical hardware, performance, or LLM-provider acceptance is claimed. A merged PR or successful CI workflow alone does not establish hardware acceptance.
 
