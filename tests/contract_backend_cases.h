@@ -83,6 +83,7 @@ struct TestBackends final : Accelerometer, Audio, Camera, Clock, Console, Filesy
     return cap; }
     bool get( Mouse::State& s ) const override {s = {-8, 20, Mouse::Right};
     return true; }
+    using Filesystem::open;
     Socket::Handle open( Socket::Protocol p ) override {EXPECT_EQ( p, Socket::Protocol::TCP );
     ++opens;
     return 0x1234; }
