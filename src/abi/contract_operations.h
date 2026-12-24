@@ -1,6 +1,17 @@
+//
+//   ###  ####  #####
+//  #   # #   #   #
+//  ##### ####    #
+//  #   # #   #   #
+//  #   # ####  #####
+//
+//  PocketOS - abi - contract operations
+//
+
 #ifndef POCKETOS_ABI_CONTRACT_OPERATIONS_H
 #define POCKETOS_ABI_CONTRACT_OPERATIONS_H
 
+// Includes
 #include <stdint.h>
 
 /* Stable PVM1 operation IDs for the frozen hardware Contracts.
@@ -99,14 +110,14 @@ typedef enum PocketOSContractOperation {
     POCKETOS_CONTRACT_OPERATION_COUNT = 87
 } PocketOSContractOperation;
 
-static inline int pocketos_contract_operation_known(uint16_t operation) {
+static inline int pocketos_contract_operation_known( uint16_t operation ) {
     return operation > 0 && operation <= POCKETOS_CONTRACT_OPERATION_COUNT;
 }
 
 /* These operations are reserved to the trusted boot/system owner.
  * A package cannot elevate itself even through a permissive host policy. */
-static inline int pocketos_contract_operation_privileged(uint16_t operation) {
-    switch (operation) {
+static inline int pocketos_contract_operation_privileged( uint16_t operation ) {
+    switch ( operation ) {
     case POCKETOS_CONTRACT_BOOTLOADER_TX:
     case POCKETOS_CONTRACT_BOOTLOADER_RX:
     case POCKETOS_CONTRACT_BOOTLOADER_CAPACITY:

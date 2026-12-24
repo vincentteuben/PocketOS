@@ -1,3 +1,13 @@
+//
+//  ##### #####  #### #####
+//    #   #     #       #
+//    #   ####   ###    #
+//    #   #         #   #
+//    #   ##### ####    #
+//
+//  PocketOS - test - pvm contract example data
+//
+
 #pragma once
 
 // Shared generated package data. Used by the low-level transport fixture and
@@ -14,5 +24,6 @@ struct Example {
     bool privileged;
     bool native_bridge;
 };
+// Includes
 #include "pvm_contract_examples.inc"
 }

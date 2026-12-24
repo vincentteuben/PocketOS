@@ -1,6 +1,17 @@
+//
+//   ###  ##### #   # #   #
+//  #   #   #   #   # ## ##
+//  #####   #   #   # # # #
+//  #   #   #   #   # #   #
+//  #   #   #    ###  #   #
+//
+//  PocketOS - atum - burner - pocket os settings
+//
+
 #pragma once
 
 // BURNER: the original desktop catalogue, with network disabled.
+// Includes
 #include "../../linux_sdl/pocket_os_settings.h"
 #undef POCKET_OS_TARGET_NAME
 #define POCKET_OS_TARGET_NAME "atum_burner"

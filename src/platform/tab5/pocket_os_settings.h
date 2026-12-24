@@ -1,3 +1,13 @@
+//
+//  #####  ###  ####  #####
+//    #   #   # #   # #
+//    #   ##### ####  ####
+//    #   #   # #   #     #
+//    #   #   # ####  ####
+//
+//  PocketOS - tab5 - pocket os settings
+//
+
 #pragma once
 #define POCKET_OS_TARGET_NAME "tab5"
 #define POCKETOS_DEFAULT_ORIENTATION 90

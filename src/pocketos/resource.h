@@ -1,5 +1,16 @@
+//
+//  ####   ###   #### #   # ##### #####  ###   ####
+//  #   # #   # #     #  #  #       #   #   # #
+//  ####  #   # #     ###   ####    #   #   #  ###
+//  #     #   # #     #  #  #       #   #   #     #
+//  #      ###   #### #   # #####   #    ###  ####
+//
+//  PocketOS - pocketos - resource
+//
+
 #pragma once
 
+// Includes
 #include <stddef.h>
 #include <stdint.h>
 #include "pocketos/contracts/Resource.h"
@@ -89,17 +100,16 @@ enum class PocketOSIcon : uint8_t {
     Count
 };
 
-PocketOSTextStyle pocket_os_text_style(PocketOSTextSize size);
-const PocketOSFont& pocket_os_system_font(
-    PocketOSTextSize size = PocketOSTextSize::Normal);
-uint8_t pocket_os_system_font_scale(PocketOSTextSize size);
+PocketOSTextStyle pocket_os_text_style( PocketOSTextSize size );
+const PocketOSFont& pocket_os_system_font( PocketOSTextSize size = PocketOSTextSize::Normal );
+uint8_t pocket_os_system_font_scale( PocketOSTextSize size );
 
-const PocketOSImage& pocket_os_icon(PocketOSIcon icon);
-const PocketOSImage& pocket_os_driver_icon(const char* id);
-const PocketOSImage& pocket_os_service_icon(const char* id);
-const PocketOSImage& pocket_os_app_icon(const char* id);
+const PocketOSImage& pocket_os_icon( PocketOSIcon icon );
+const PocketOSImage& pocket_os_driver_icon( const char* id );
+const PocketOSImage& pocket_os_service_icon( const char* id );
+const PocketOSImage& pocket_os_app_icon( const char* id );
 const PocketOSImage& pocket_os_crown_image();
 const PocketOSAudioClip& pocket_os_boot_sound();
 
 // Immutable embedded system assets, shared by every target. No heap allocation.
-const Resource* pocket_os_builtin_resource(uint32_t id);
+const Resource* pocket_os_builtin_resource( uint32_t id );

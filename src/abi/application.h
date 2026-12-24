@@ -1,6 +1,17 @@
+//
+//   ###  ####  #####
+//  #   # #   #   #
+//  ##### ####    #
+//  #   # #   #   #
+//  #   # ####  #####
+//
+//  PocketOS - abi - application
+//
+
 #ifndef POCKETOS_ABI_APPLICATION_H
 #define POCKETOS_ABI_APPLICATION_H
 
+// Includes
 #include <stddef.h>
 #include <stdint.h>
 
@@ -57,72 +68,58 @@ typedef struct PocketOSAbiMessage {
 typedef struct PocketOSAbiSystemApi {
     uint32_t struct_size;
     uint32_t version;
-    uint32_t (*capabilities)(PocketOSAbiAppHandle*);
-    uint32_t (*millis)(PocketOSAbiAppHandle*);
-    uint32_t (*micros)(PocketOSAbiAppHandle*);
-    uint16_t (*width)(PocketOSAbiAppHandle*);
-    uint16_t (*height)(PocketOSAbiAppHandle*);
-    PocketOSAbiStatus (*invalidate)(PocketOSAbiAppHandle*);
-    PocketOSAbiStatus (*launch)(PocketOSAbiAppHandle*, const char* app_id,
-                                size_t app_id_length);
+    uint32_t ( *capabilities )( PocketOSAbiAppHandle* );
+    uint32_t ( *millis )( PocketOSAbiAppHandle* );
+    uint32_t ( *micros )( PocketOSAbiAppHandle* );
+    uint16_t ( *width )( PocketOSAbiAppHandle* );
+    uint16_t ( *height )( PocketOSAbiAppHandle* );
+    PocketOSAbiStatus ( *invalidate )( PocketOSAbiAppHandle* );
+    PocketOSAbiStatus ( *launch )( PocketOSAbiAppHandle*, const char* app_id, size_t app_id_length );
     /* Append-only optional Timer extension. Version 1.0 prefix is unchanged.
        Check struct_size before accessing either callback; absent providers
        return CAPABILITY_MISSING, never a widened wrapping 32-bit counter. */
-    PocketOSAbiStatus (*millis64)(PocketOSAbiAppHandle*, uint64_t* value);
-    PocketOSAbiStatus (*micros64)(PocketOSAbiAppHandle*, uint64_t* value);
+    PocketOSAbiStatus ( *millis64 )( PocketOSAbiAppHandle*, uint64_t* value );
+    PocketOSAbiStatus ( *micros64 )( PocketOSAbiAppHandle*, uint64_t* value );
 } PocketOSAbiSystemApi;
 #define POCKETOS_ABI_SYSTEM_V1_SIZE offsetof(PocketOSAbiSystemApi, millis64)
 
 typedef struct PocketOSAbiServiceApi {
     uint32_t struct_size;
     uint32_t version;
-    PocketOSAbiStatus (*get)(PocketOSAbiAppHandle*, const char* service,
-                             size_t service_length, const char* key,
-                             size_t key_length, PocketOSAbiValue* output);
-    PocketOSAbiStatus (*set)(PocketOSAbiAppHandle*, const char* service,
-                             size_t service_length, const char* key,
-                             size_t key_length, const PocketOSAbiValue* value);
+    PocketOSAbiStatus ( *get )( PocketOSAbiAppHandle*, const char* service, size_t service_length,
+        const char* key, size_t key_length, PocketOSAbiValue* output );
+    PocketOSAbiStatus ( *set )( PocketOSAbiAppHandle*, const char* service, size_t service_length,
+        const char* key, size_t key_length, const PocketOSAbiValue* value );
 } PocketOSAbiServiceApi;
 
 typedef struct PocketOSAbiGraphicsApi {
     uint32_t struct_size;
     uint32_t version;
-    PocketOSAbiStatus (*clear)(PocketOSAbiAppHandle*, uint16_t color);
-    PocketOSAbiStatus (*pixel)(PocketOSAbiAppHandle*, int32_t x, int32_t y,
-                               uint16_t color);
-    PocketOSAbiStatus (*line)(PocketOSAbiAppHandle*, int32_t x0, int32_t y0,
-                              int32_t x1, int32_t y1, uint16_t color);
-    PocketOSAbiStatus (*rect)(PocketOSAbiAppHandle*, int32_t x, int32_t y,
-                              int32_t width, int32_t height, uint16_t color,
-                              uint32_t filled, int32_t radius);
-    PocketOSAbiStatus (*circle)(PocketOSAbiAppHandle*, int32_t x, int32_t y,
-                                int32_t radius, uint16_t color, uint32_t filled);
-    PocketOSAbiStatus (*text)(PocketOSAbiAppHandle*, int32_t x, int32_t y,
-                              uint32_t size, uint16_t color, const char* text,
-                              size_t text_length);
+    PocketOSAbiStatus ( *clear )( PocketOSAbiAppHandle*, uint16_t color );
+    PocketOSAbiStatus ( *pixel )( PocketOSAbiAppHandle*, int32_t x, int32_t y, uint16_t color );
+    PocketOSAbiStatus ( *line )(
+        PocketOSAbiAppHandle*, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t color );
+    PocketOSAbiStatus ( *rect )( PocketOSAbiAppHandle*, int32_t x, int32_t y, int32_t width, int32_t height,
+        uint16_t color, uint32_t filled, int32_t radius );
+    PocketOSAbiStatus ( *circle )(
+        PocketOSAbiAppHandle*, int32_t x, int32_t y, int32_t radius, uint16_t color, uint32_t filled );
+    PocketOSAbiStatus ( *text )( PocketOSAbiAppHandle*, int32_t x, int32_t y, uint32_t size, uint16_t color,
+        const char* text, size_t text_length );
 } PocketOSAbiGraphicsApi;
 
 typedef struct PocketOSAbiIoApi {
     uint32_t struct_size;
     uint32_t version;
-    PocketOSAbiStatus (*http)(PocketOSAbiAppHandle*, const char* method,
-                              size_t method_length, const char* url,
-                              size_t url_length, const void* body,
-                              size_t body_length, void* output,
-                              size_t output_capacity, size_t* output_size,
-                              int32_t* http_status);
-    PocketOSAbiStatus (*storage_read)(PocketOSAbiAppHandle*, const char* path,
-                                      size_t path_length, void* output,
-                                      size_t capacity, size_t* output_size);
-    PocketOSAbiStatus (*storage_write)(PocketOSAbiAppHandle*, const char* path,
-                                       size_t path_length, const void* data,
-                                       size_t data_size);
-    PocketOSAbiStatus (*publish)(PocketOSAbiAppHandle*, const char* target,
-                                 size_t target_length, const char* topic,
-                                 size_t topic_length, const void* payload,
-                                 size_t payload_size);
-    PocketOSAbiStatus (*read_message)(PocketOSAbiAppHandle*, uint32_t after,
-                                      PocketOSAbiMessage* output);
+    PocketOSAbiStatus ( *http )( PocketOSAbiAppHandle*, const char* method, size_t method_length,
+        const char* url, size_t url_length, const void* body, size_t body_length, void* output,
+        size_t output_capacity, size_t* output_size, int32_t* http_status );
+    PocketOSAbiStatus ( *storage_read )( PocketOSAbiAppHandle*, const char* path, size_t path_length,
+        void* output, size_t capacity, size_t* output_size );
+    PocketOSAbiStatus ( *storage_write )(
+        PocketOSAbiAppHandle*, const char* path, size_t path_length, const void* data, size_t data_size );
+    PocketOSAbiStatus ( *publish )( PocketOSAbiAppHandle*, const char* target, size_t target_length,
+        const char* topic, size_t topic_length, const void* payload, size_t payload_size );
+    PocketOSAbiStatus ( *read_message )( PocketOSAbiAppHandle*, uint32_t after, PocketOSAbiMessage* output );
 } PocketOSAbiIoApi;
 
 /* Optional contract bridge, byte-oriented and independently versioned.
@@ -132,10 +129,8 @@ typedef struct PocketOSAbiIoApi {
 typedef struct PocketOSAbiContractApi {
     uint32_t struct_size;
     uint32_t version;
-    PocketOSAbiStatus (*call)(PocketOSAbiAppHandle*, uint16_t operation,
-                              const uint8_t* input, size_t input_size,
-                              uint8_t* output, size_t output_capacity,
-                              size_t* output_size);
+    PocketOSAbiStatus ( *call )( PocketOSAbiAppHandle*, uint16_t operation, const uint8_t* input,
+        size_t input_size, uint8_t* output, size_t output_capacity, size_t* output_size );
 } PocketOSAbiContractApi;
 
 typedef struct PocketOSApplicationAbi {
@@ -152,19 +147,16 @@ typedef struct PocketOSApplicationAbi {
 #define POCKETOS_APP_ABI_V1_SIZE offsetof(PocketOSApplicationAbi, contracts)
 
 static inline const PocketOSAbiContractApi* pocketos_application_abi_contracts(
-        const PocketOSApplicationAbi* abi) {
-    return abi && abi->struct_size >= POCKETOS_APP_ABI_V1_SIZE + sizeof(abi->contracts)
-        ? abi->contracts : NULL;
+    const PocketOSApplicationAbi* abi ) {
+    return abi && abi->struct_size >= POCKETOS_APP_ABI_V1_SIZE + sizeof( abi->contracts ) ? abi->contracts
+                                                                                          : NULL;
 }
 
-static inline PocketOSAbiStatus pocketos_application_abi_validate(
-        const PocketOSApplicationAbi* abi) {
-    if (!abi || abi->struct_size < POCKETOS_APP_ABI_V1_SIZE)
-        return POCKETOS_ABI_INVALID_ARGUMENT;
-    if (abi->version < POCKETOS_APP_ABI_MIN_VERSION ||
-        abi->version > POCKETOS_APP_ABI_VERSION)
+static inline PocketOSAbiStatus pocketos_application_abi_validate( const PocketOSApplicationAbi* abi ) {
+    if ( !abi || abi->struct_size < POCKETOS_APP_ABI_V1_SIZE ) return POCKETOS_ABI_INVALID_ARGUMENT;
+    if ( abi->version < POCKETOS_APP_ABI_MIN_VERSION || abi->version > POCKETOS_APP_ABI_VERSION )
         return POCKETOS_ABI_UNSUPPORTED_VERSION;
-    if (!abi->handle || !abi->system || !abi->services || !abi->graphics || !abi->io)
+    if ( !abi->handle || !abi->system || !abi->services || !abi->graphics || !abi->io )
         return POCKETOS_ABI_INVALID_ARGUMENT;
     return POCKETOS_ABI_OK;
 }

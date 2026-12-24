@@ -1,6 +1,17 @@
+//
+//  ####   ###  ##### ##### #   # #   # #   # #     #
+//  #   # #   #   #     #   #   # ##  # #   # #     #
+//  ####  #####   #     #   ##### # # # #   # #     #
+//  #  #  #   #   #     #   #   # #  ## #   # #     #
+//  #   # #   # #####   #   #   # #   #  ###  ##### #####
+//
+//  PocketOS - raith null - pocket os settings
+//
+
 #pragma once
 
 // Same built-in catalogue as the original desktop target.
+// Includes
 #include "../linux_sdl/pocket_os_settings.h"
 #undef POCKET_OS_TARGET_NAME
 #define POCKET_OS_TARGET_NAME "raith_null"
