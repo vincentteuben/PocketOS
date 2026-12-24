@@ -972,6 +972,10 @@ bool should_quit(void*){ return PLATFORM.quit||STOP_REQUESTED!=0; }
 
 uint32_t milliseconds(void*){return PLATFORM.ms();}
 uint32_t microseconds(void*){return PLATFORM.us();}
+uint64_t microseconds64(void*){
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+        LinuxSDLState::Clock::now()-PLATFORM.start).count());
+}
 void delay_ms(void*,uint32_t ms){if(PLATFORM.sdl.Delay)PLATFORM.sdl.Delay(ms);}
 
 } // namespace
@@ -985,6 +989,7 @@ PocketOSPlatform pocket_os_platform_default(){
     p.update=platform_update;
     p.millis=milliseconds;
     p.micros=microseconds;
+    p.monotonic_micros=microseconds64;
     p.delay_ms=delay_ms;
     p.video_framebuffer=video_framebuffer;
     p.video_blit_rgb565=video_blit_rgb565;

@@ -80,17 +80,29 @@ const float workload=clamp_float(s->loop_us*100.0f/budget_us,0.0f,100.0f);s->hw.
 s->service_registry.set("/SYSINFO/workload_pct",PocketOSValue::real(workload),now);
 s->service_registry.set("/SYSINFO/current_app",PocketOSValue::string(s->app_count?s->apps[s->current_app].id:"HEADLESS"),now);
 publish_registry_metadata(os);
-#if POCKET_OS_APP_HARDWARE
+#if POCKET_OS_APP_HARDWARE || POCKET_OS_SERVICE_NETWORK
 if(s->peripherals.invoke&&(!s->last_hardware_registry_ms||now-s->last_hardware_registry_ms>=250)){
     s->last_hardware_registry_ms=now;
     namespace hw=pocketos_peripheral;
     hw::Snapshot snapshot{};
     const auto result=hw::dispatch(s->peripherals,hw::read(hw::Op::Snapshot,snapshot),true);
     const bool ready=result.status==hw::Status::Ok;
+#if POCKET_OS_APP_HARDWARE
     s->service_registry.set("/HARDWARE/ready",PocketOSValue::boolean(ready),now);
     s->service_registry.set("/HARDWARE/available_mask",PocketOSValue::integer(ready?static_cast<int>(snapshot.available):0),now);
     s->service_registry.set("/HARDWARE/ready_mask",PocketOSValue::integer(ready?static_cast<int>(snapshot.ready):0),now);
     s->service_registry.set("/HARDWARE/busy_mask",PocketOSValue::integer(ready?static_cast<int>(snapshot.busy):0),now);
+#endif
+#if POCKET_OS_SERVICE_NETWORK
+    // Reuse the existing bounded native snapshot (no new transport request).
+    // An unsupported/failed provider is unknown, not a confirmed disconnect.
+    const bool known=ready&&(snapshot.available&hw::Wifi)&&(snapshot.ready&hw::Wifi)&&
+        (snapshot.wifi_online==0||snapshot.wifi_online==1);
+    const bool connected=known&&snapshot.wifi_online==1;
+    s->service_registry.set("/NETWORK/connection_known",PocketOSValue::boolean(known),now);
+    s->service_registry.set("/NETWORK/connected",PocketOSValue::boolean(connected),now);
+    s->service_registry.set("/NETWORK/ip_address",PocketOSValue::string(connected?snapshot.ip:""),now);
+#endif
 }
 #endif
 }

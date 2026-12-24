@@ -66,7 +66,7 @@ if not git:
     raise RuntimeError("Git for Windows is required on PATH")
 for name, repo, revision in [
     ("raith", "raith", "bd600ba610f2ec8f05d25912bbdf9dca6ff0e8cb"),
-    ("contracts", "PocketOS-Contracts", "dfc745064b8c35850cfd7b109e4a51248aeea5d0"),
+    ("contracts", "PocketOS-Contracts", "4fc27a97f209f231f355785defb20fee5df6c1d3"),
     ("atum", "atum", "235cc76ee0e51faa3487a875a4f2c26d9e31c93a"),
     ("demo", "Demo", "459c9fabc9bf0221f3f61367e2a2a23c059c7b6b"),
 ]:

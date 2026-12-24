@@ -56,6 +56,16 @@ bool PocketOSAppContext::registry_write(const PocketOSRegistryRow& row,const Poc
 }
 uint32_t PocketOSAppContext::millis()const{auto a=abi_for(os_,app_id_);return a.system->millis(a.handle);}
 uint32_t PocketOSAppContext::micros()const{auto a=abi_for(os_,app_id_);return a.system->micros(a.handle);}
+bool PocketOSAppContext::millis64(uint64_t& value)const{
+    const auto a=abi_for(os_,app_id_);value=0;
+    return a.system&&a.system->struct_size>=offsetof(PocketOSAbiSystemApi,millis64)+sizeof(a.system->millis64)&&
+        a.system->millis64&&a.system->millis64(a.handle,&value)==POCKETOS_ABI_OK;
+}
+bool PocketOSAppContext::micros64(uint64_t& value)const{
+    const auto a=abi_for(os_,app_id_);value=0;
+    return a.system&&a.system->struct_size>=offsetof(PocketOSAbiSystemApi,micros64)+sizeof(a.system->micros64)&&
+        a.system->micros64&&a.system->micros64(a.handle,&value)==POCKETOS_ABI_OK;
+}
 void PocketOSAppContext::profile_render(PocketOSRenderStage stage,uint32_t elapsed_us){
     if(os_->platform_.micros)os_->state_->render_profiler.note(stage,elapsed_us);
 }

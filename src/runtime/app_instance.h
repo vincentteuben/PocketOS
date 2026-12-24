@@ -4,8 +4,9 @@
 #include <stdint.h>
 
 #include "abi/application.h"
+#include "vm/vm.h"
 
-enum class PocketOSAppBackend : uint8_t { Native, PosPackage };
+enum class PocketOSAppBackend : uint8_t { Native, PosPackage, PvmPackage };
 
 struct PocketOSAppInstance;
 using PocketOSRuntimeInit = bool (*)(PocketOSAppInstance&, PocketOSApplicationAbi&);
@@ -27,8 +28,17 @@ struct PocketOSAppInstance {
 };
 
 inline bool pocket_os_runtime_valid(const PocketOSAppInstance& instance) {
-    return instance.struct_size >= sizeof(PocketOSAppInstance) &&
-           instance.definition != nullptr && instance.tick != nullptr &&
-           (instance.backend != PocketOSAppBackend::PosPackage ||
-            (instance.definition_size > 0 && instance.definition_size <= 768));
+    if (instance.struct_size < sizeof(PocketOSAppInstance) ||
+        !instance.definition || !instance.tick) return false;
+    switch (instance.backend) {
+        case PocketOSAppBackend::Native: return true;
+        case PocketOSAppBackend::PosPackage:
+            return instance.definition_size > 0 && instance.definition_size <= 768;
+        case PocketOSAppBackend::PvmPackage:
+            // Validated PVM1 code body: the 16-byte header was already parsed
+            // by the VM and is not borrowed as part of this definition.
+            return instance.definition_size > 0 && instance.definition_size <= POCKETOS_VM_BODY_BYTES &&
+                   instance.state && instance.init && instance.event && instance.exit;
+        default: return false;
+    }
 }

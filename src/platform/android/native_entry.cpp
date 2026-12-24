@@ -44,6 +44,9 @@ struct Host {
 };
 Host& host(void* p){return *static_cast<Host*>(p);}
 void log_line(void*,const char* s){if(s)__android_log_write(ANDROID_LOG_INFO,TAG,s);}
+uint64_t micros64(void* p){
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-host(p).epoch).count());
+}
 uint32_t micros(void* p){
     return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-host(p).epoch).count());
 }
@@ -201,7 +204,7 @@ void audio_tone(void* p,int hz,int ms){
 PocketOSPlatform platform(Host& h){
     PocketOSPlatform p{};
     p.user=&h;p.video_width=h.W;p.video_height=h.H;p.video_format=PocketOSPixelFormat::RGB565;
-    p.button_count=0;p.init=init;p.update=update;p.millis=millis;p.micros=micros;
+    p.button_count=0;p.init=init;p.update=update;p.millis=millis;p.micros=micros;p.monotonic_micros=micros64;
     p.video_framebuffer=framebuffer;p.video_blit_rgb565=blit;p.video_orientation=orientation;
     p.console_write=log_line;p.serial_write=log_line;
     p.storage_read=read_file;p.storage_write=write_file;p.storage_read_checked=read_file_checked;

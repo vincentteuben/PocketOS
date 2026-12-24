@@ -1,6 +1,6 @@
 # Filesystem
 
-**Status:** Partial / hosted backend · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/dfc745064b8c35850cfd7b109e4a51248aeea5d0/Filesystem.h) · [Index](CONTRACTS.md)
+**Status:** Partial / hosted backend · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/4fc27a97f209f231f355785defb20fee5df6c1d3/Filesystem.h) · [Index](CONTRACTS.md) · [Current operation coverage](CONTRACT_COVERAGE.md#filesystem)
 
 ## Contract
 
@@ -8,10 +8,11 @@
 
 ## PocketOS support
 
-RAITH hosted guest filesystem is bounded, persistent whole-image storage, separate from ATUM. PocketOS app API `read_file(path, output, capacity, size)`, `write_file(path, data, size)` plus scoped stream helper; full CRUD/list/rename are not exposed as universal application APIs. Android app-private atomic whole-file replacement; WASM guest storage; Tab5 SD mounted read-only candidate, no formatting/write/list. Legacy whole-file paths are not the scoped-stream security boundary. See [File](File.md), [storage guide](FILESYSTEM_RESOURCES.md).
+RAITH hosted guest filesystem is bounded, persistent whole-image storage, separate from ATUM. PocketOS app API `read_file(path, output, capacity, size)`, `write_file(path, data, size)` plus scoped stream helper; full CRUD/list/rename are not exposed as universal application APIs. Android app-private atomic whole-file replacement; WASM guest storage; Native Tab5 provides whole-file reads/writes within dedicated mounted SD/USB folders; legacy Tab5 SD read-only candidate, no universal formatting/list/rename/remove app API. Legacy whole-file paths are not the scoped-stream security boundary. See [File](File.md), [storage guide](FILESYSTEM_RESOURCES.md).
 
 ## Source
 
+- [src/platform/tab5_native/main/platform.cpp](../src/platform/tab5_native/main/platform.cpp)
 - [src/pocketos/app.h](../src/pocketos/app.h)
 - [src/pocketos/app_file.h](../src/pocketos/app_file.h)
 - [Filesystem and resource reference](FILESYSTEM_RESOURCES.md)

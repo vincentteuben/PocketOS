@@ -1,41 +1,49 @@
 # PocketOS programmer reference — Contracts
 
-One quick reference per top-level contract class/struct. Contract source: [PocketOS-Contracts dfc7450](https://github.com/vincentteuben/PocketOS-Contracts/tree/dfc745064b8c35850cfd7b109e4a51248aeea5d0). PocketOS source audited at [c729c6b](https://github.com/vincentteuben/PocketOS/commit/c729c6b4016191d46d21a3babdfa9b1ccd4fdda0).
+Source of truth: [PocketOS-Contracts 4fc27a9](https://github.com/vincentteuben/PocketOS-Contracts/tree/4fc27a97f209f231f355785defb20fee5df6c1d3). This sprint preserves all upstream declarations. The three vendored headers and their [lock](../tests/fast/contracts.lock) match the exact pinned blobs.
 
-**Implemented** = an OS path exists, not a claim that every target implements the entire contract. **Partial** = OS adapter or subset; **Contract only / not verified** = no verified public OS bridge. Optional hooks, target settings and readiness determine actual availability. Test fixtures are not physical evidence. The PocketOS platform ABI and application API differ from the upstream C++ interfaces; use [public API](foundation/PUBLIC_API.md), [platform ABI](../src/pocketos/platform.h) and [controls](../CONTROLS.md) to implement apps. Do not call hardware classes directly from portable apps unless an explicit adapter is supplied.
+**The complete per-operation mapping is [CONTRACT_COVERAGE.md](CONTRACT_COVERAGE.md)** — 29 top-level hardware/resource contracts, 87 public callable operations (excluding C++ class lifetime), plus separate Store manifest contracts. Each operation records current native coverage, actual Registry keys with type/access/units, readiness, Application ABI and PVM1 route, remaining gaps, and example/source fixtures. Its authoritative machine-readable inventory is [CONTRACT_COVERAGE.json](CONTRACT_COVERAGE.json).
+
+The four runtime registries remain distinct. The PVM1 VM accesses copied Services values through the existing Application ABI only under explicit host policy; it cannot access private Core/Driver registry values, raw pointers, boot controls, unrestricted native peripherals or IO simply because an operation is present in the C++ contract. Use [VM instructions](VM_INSTRUCTIONS.md), [Registry schema](REGISTRY_KEYS.md), [public API](foundation/PUBLIC_API.md), [platform ABI](../src/pocketos/platform.h) and [controls](../CONTROLS.md) to implement apps. Do not equate transport availability with complete contract semantics, nor source support with hardware acceptance.
+
+## Quick reference
 
 | Contract | PocketOS support |
 | --- | --- |
-| [Accelerometer](Accelerometer.md) | Partial |
-| [Audio](Audio.md) | Implemented, target-dependent |
-| [Bootloader](Bootloader.md) | Implemented on ATUM targets |
-| [Camera](Camera.md) | Contract only / not verified |
-| [Clock](Clock.md) | Partial |
-| [Console](Console.md) | Implemented, adapted |
-| [Display](Display.md) | Implemented, format/profile dependent |
-| [File](File.md) | Implemented on hosted; limited SD |
-| [Filesystem](Filesystem.md) | Partial / hosted backend |
-| [GPIO](GPIO.md) | Contract only / not verified |
-| [Gamepad](Gamepad.md) | Partial |
-| [Gyroscope](Gyroscope.md) | Partial |
-| [Http](Http.md) | Partial / target-dependent |
-| [Keyboard](Keyboard.md) | Partial / semantic adapter |
-| [LightSensor](LightSensor.md) | Contract only / not verified |
-| [Memory](Memory.md) | Partial / telemetry |
-| [Microphone](Microphone.md) | Partial / level only |
-| [Mouse](Mouse.md) | Partial / touch translation |
-| [Network](Network.md) | Partial / target-dependent |
-| [Orientation](Orientation.md) | Implemented, sensor support partial |
-| [Power](Power.md) | Partial / target-dependent |
-| [Random](Random.md) | Contract only / OS bridge not verified |
-| [Resource](Resource.md) | Implemented |
-| [ResourceManager](ResourceManager.md) | Implemented, bounded |
-| [Socket](Socket.md) | Contract only / not verified |
-| [System](System.md) | Partial |
-| [Timer](Timer.md) | Implemented, width adaptation |
-| [Touch](Touch.md) | Implemented, single contact at OS boundary |
-| [Vibration](Vibration.md) | Contract only / not verified |
+| [Accelerometer](Accelerometer.md) | Adapted; SI-unit Registry aliases and legacy g preserved |
+| [Audio](Audio.md) | Volume control; adapted PCM providers, no universal queue contract |
+| [Bootloader](Bootloader.md) | Privileged ATUM/host boot; intentionally not a VM service |
+| [Camera](Camera.md) | Native Tab5 preview/still provider, not canonical RGB888 capture |
+| [Clock](Clock.md) | Calendar/time readiness and native Tab5 ClockRead/Set; no portable UTC epoch API |
+| [Console](Console.md) | Adapted shell/serial text, not raw byte stream |
+| [Display](Display.md) | App dimensions/rendering; format conversion and readback gap |
+| [File](File.md) | Native scoped provider on hosted; no VM handles |
+| [Filesystem](Filesystem.md) | Scoped native streams / whole-file backends; incomplete CRUD |
+| [GPIO](GPIO.md) | Restricted native Tab5 expansion pins; no generic mode or ADC bridge |
+| [Gamepad](Gamepad.md) | Semantic axes/actions, not full raw state |
+| [Gyroscope](Gyroscope.md) | Adapted motion snapshot; readiness/axes target-dependent |
+| [Http](Http.md) | Native text transport; no portable binary/timeout semantics |
+| [Keyboard](Keyboard.md) | Semantic navigation/text; no universal raw HID queue |
+| [LightSensor](LightSensor.md) | No verified public provider |
+| [Memory](Memory.md) | Adapted 32-bit telemetry; no full 64-bit RAM domain |
+| [Microphone](Microphone.md) | Level plus native capture routes, no canonical PCM read/availability |
+| [Mouse](Mouse.md) | Semantic pointer/touch, no raw three-button state |
+| [Network](Network.md) | Explicit connection knowledge/IP snapshot on native providers; no VM join/leave |
+| [Orientation](Orientation.md) | Adapted sensor/display orientation; lock is OS extension |
+| [Power](Power.md) | Adapted provider telemetry; availability/readiness required |
+| [Random](Random.md) | No verified seedable provider |
+| [Resource](Resource.md) | Borrowed native descriptor, not a wire format |
+| [ResourceManager](ResourceManager.md) | Native bounded retrieval, no VM resource handles |
+| [Socket](Socket.md) | No verified portable socket provider |
+| [System](System.md) | Version metadata; reset/shutdown privileged |
+| [Timer](Timer.md) | Optional exact 64-bit monotonic provider, compatibility 32-bit API |
+| [Touch](Touch.md) | Single contact and semantic event adapter, no portable multitouch IDs |
+| [Store metadata](CONTRACT_COVERAGE.md#store-separate-metadata-contracts) | Independent manifest contracts, not hardware API or PVM1 format |
 
-## Qualification
+## Verification
 
-Source inventory only. Current cleanup regressions (Foundation, display matrix, Tab5 lifecycle, WASM and desktop XL at the original pre-cleanup revision) are not waived by this reference. See [Actions](https://github.com/vincentteuben/PocketOS/actions), [target matrix](TARGET_MATRIX.md) and individual target notes. Update the relevant page with any contract or platform capability change. Keep API signatures, units, ownership, failure semantics and implementation evidence distinct.
+- `python3 tools/check_contract_coverage.py --check` checks the inventory and generated document against existing Registry metadata and vendored headers, offline.
+- `python3 tools/check_contract_coverage.py --check --upstream /path/to/PocketOS-Contracts` also verifies the exact pinned upstream checkout, blobs and every operation signature. No network involved.
+- `sh build.sh fast` runs native/ABI/VM and Registry tests as part of normal FAST qualification. See [examples and test entry points](CONTRACT_EXAMPLES.md).
+
+This is source and runtime-fixture evidence, not a change to the canonical contract or hardware release qualification. See [Actions](https://github.com/vincentteuben/PocketOS/actions), [target matrix](TARGET_MATRIX.md) and individual target notes. Update the machine-readable inventory when provider/Registry/ABI/VM coverage changes, regenerate its Markdown and run the offline check.

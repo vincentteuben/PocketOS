@@ -4381,6 +4381,115 @@ TEST(Registry_SchemaProjectionAndEditorSafety) {
         PocketOSValue v{};EXPECT_TRUE(c.service_read(spec.service,spec.key,v));EXPECT_EQ(v.type,spec.type);
     }
 }
+TEST(ContractRegistry_SensorReadinessAndSIUnits) {
+    TestPlatformState st;auto os=make_os(st);
+    auto& hw=os->state_->hw;
+    hw.imu_ready=true;hw.rtc_ready=true;hw.power_ready=true;
+    hw.accel_x=0.5f;hw.accel_y=-0.25f;hw.accel_z=1.0f;
+    hw.rtc_year=2024;hw.rtc_month=2;hw.rtc_day=29;
+    pocketos::DriverContext driver(os.get(),"SENSORS");
+    pocketos::ServiceContext orient(os.get(),"ORIENT"),date(os.get(),"DATETIME");
+    pocketos::driver_sensors_update(driver);
+    pocketos::service_orientation_update(orient);
+    pocketos::service_datetime_update(date);
+    PocketOSAppContext c(os.get(),"HELLO");
+    EXPECT_TRUE(c.service_bool("ORIENT","ready"));
+    EXPECT_TRUE(c.service_bool("DATETIME","calendar_ready"));
+    EXPECT_TRUE(fabsf(c.service_float("ORIENT","ax_mps2")-
+                       c.service_float("ORIENT","ax")*9.80665f)<0.0001f);
+    EXPECT_TRUE(fabsf(c.service_float("ORIENT","ay_mps2")-
+                       c.service_float("ORIENT","ay")*9.80665f)<0.0001f);
+    EXPECT_TRUE(fabsf(c.service_float("ORIENT","az_mps2")-9.80665f)<0.0001f);
+    EXPECT_FALSE(os->app_service_set_checked("ORIENT","az_mps2",PocketOSValue::real(12.0f)));
+    hw.rtc_ready=false;hw.power_ready=false;hw.imu_ready=false;
+    pocketos::driver_sensors_update(driver);
+    pocketos::service_orientation_update(orient);
+    pocketos::service_datetime_update(date);
+    EXPECT_FALSE(os->state_->driver_registry.get_bool("/SENSORS/rtc_ready",true));
+    EXPECT_FALSE(os->state_->driver_registry.get_bool("/SENSORS/power_ready",true));
+    EXPECT_FALSE(c.service_bool("ORIENT","ready",true));
+    EXPECT_FALSE(c.service_bool("DATETIME","calendar_ready",true));
+    // Legacy values may retain a sample when readiness is false; no new
+    // SI sample is invented on a disconnected sensor.
+    EXPECT_TRUE(fabsf(c.service_float("ORIENT","az_mps2")-9.80665f)<0.0001f);
+}
+#if POCKET_OS_SERVICE_NETWORK
+TEST(ContractRegistry_ConnectionStateIsNotDriverReadiness) {
+    namespace hw=pocketos_peripheral;
+    struct ProviderFixture { hw::Snapshot snapshot{}; bool fail=false; } provider;
+    TestPlatformState st;
+    auto os=make_os(st);
+    PocketOSAppContext c(os.get(),"HELLO");
+    EXPECT_TRUE(c.service_bool("NETWORK","ready"));
+    EXPECT_FALSE(c.service_bool("NETWORK","connection_known",true));
+    EXPECT_FALSE(c.service_bool("NETWORK","connected",true));
+    EXPECT_STREQ(c.service_string("NETWORK","ip_address","missing"),"");
+    os->state_->peripherals={hw::Version,&provider,[](void* user,const hw::Request& r){
+        const auto& d=*static_cast<ProviderFixture*>(user);
+        if(d.fail||r.op!=hw::Op::Snapshot)return hw::Result{hw::Status::NotReady,0};
+        return hw::output(r,d.snapshot);
+    },nullptr};
+    const auto refresh=[&](){st.ms+=250;pocketos::publish_core_bridge(*os);};
+    provider.snapshot.available=hw::Wifi;provider.snapshot.ready=hw::Wifi;
+    provider.snapshot.wifi_online=1;snprintf(provider.snapshot.ip,sizeof(provider.snapshot.ip),"192.0.2.1");
+    refresh();
+    EXPECT_TRUE(c.service_bool("NETWORK","connection_known"));
+    EXPECT_TRUE(c.service_bool("NETWORK","connected"));
+    EXPECT_STREQ(c.service_string("NETWORK","ip_address"),"192.0.2.1");
+    EXPECT_FALSE(os->app_service_set_checked("NETWORK","connected",PocketOSValue::boolean(false)));
+    provider.snapshot.wifi_online=0;refresh();
+    EXPECT_TRUE(c.service_bool("NETWORK","connection_known"));
+    EXPECT_FALSE(c.service_bool("NETWORK","connected"));
+    EXPECT_STREQ(c.service_string("NETWORK","ip_address"),"");
+    provider.fail=true;refresh();
+    EXPECT_FALSE(c.service_bool("NETWORK","connection_known",true));
+    EXPECT_FALSE(c.service_bool("NETWORK","connected",true));
+    EXPECT_STREQ(c.service_string("NETWORK","ip_address"),"");
+    os->state_->peripherals={};
+}
+#endif
+TEST(ContractTimer_Exact64BitProviderOrExplicitCapabilityMissing) {
+    TestPlatformState st;
+    auto os=make_os(st);
+    PocketOSAppContext c(os.get(),"HELLO");
+    uint64_t value=123;
+    EXPECT_FALSE(c.micros64(value));EXPECT_EQ(value,0u);
+    EXPECT_FALSE(c.millis64(value));EXPECT_EQ(value,0u);
+    const auto a=pocket_os_application_abi(*os,"HELLO");
+    EXPECT_EQ(a.system->micros64(a.handle,&value),POCKETOS_ABI_CAPABILITY_MISSING);
+    EXPECT_EQ(a.system->millis64(a.handle,&value),POCKETOS_ABI_CAPABILITY_MISSING);
+    os->platform_.monotonic_micros=[](void*)->uint64_t{return 0x100000005123ull;};
+    EXPECT_TRUE(c.micros64(value));EXPECT_EQ(value,0x100000005123ull);
+    EXPECT_TRUE(c.millis64(value));EXPECT_EQ(value,0x100000005123ull/1000u);
+    EXPECT_TRUE(value>UINT32_MAX);
+    EXPECT_EQ(a.system->micros64(nullptr,&value),POCKETOS_ABI_INVALID_ARGUMENT);
+    EXPECT_EQ(value,0u);
+    EXPECT_EQ(a.system->millis64(a.handle,nullptr),POCKETOS_ABI_INVALID_ARGUMENT);
+    // The existing 32-bit callbacks and public timing semantics are unchanged.
+    EXPECT_EQ(c.micros(),st.us);EXPECT_EQ(c.millis(),st.ms);
+}
+TEST(ApplicationABI_CanonicalRegistryValueAndNames) {
+    TestPlatformState st;auto os=make_os(st);
+    auto a=pocket_os_application_abi(*os,"HELLO");
+    PocketOSAbiValue value{};value.struct_size=sizeof(value);
+    value.type=POCKETOS_ABI_VALUE_BOOL;value.int_value=2;
+    EXPECT_EQ(a.services->set(a.handle,"SYSINFO",7,"animations",10,&value),POCKETOS_ABI_INVALID_ARGUMENT);
+    value.int_value=0;
+    EXPECT_EQ(a.services->set(a.handle,"SYSINFO",7,"animations",10,&value),POCKETOS_ABI_OK);
+    EXPECT_FALSE(os->animations_enabled());
+    const char key_with_nul[]={'a','n','i','m','a','t','i','o','n','s',0,'x'};
+    EXPECT_EQ(a.services->set(a.handle,"SYSINFO",7,key_with_nul,sizeof(key_with_nul),&value),POCKETOS_ABI_INVALID_ARGUMENT);
+    EXPECT_EQ(a.services->get(a.handle,"SYSINFO",7,key_with_nul,sizeof(key_with_nul),&value),POCKETOS_ABI_INVALID_ARGUMENT);
+    value.type=POCKETOS_ABI_VALUE_STRING;value.int_value=12345;value.float_value=1.0f;
+    memset(value.string_value,'x',sizeof(value.string_value));
+    EXPECT_EQ(a.services->get(a.handle,"SYSINFO",7,"animations",10,&value),POCKETOS_ABI_OK);
+    EXPECT_EQ(value.type,POCKETOS_ABI_VALUE_BOOL);
+    EXPECT_EQ(value.int_value,0);
+    EXPECT_EQ(value.float_value,0.0f);
+    EXPECT_EQ(value.string_value[0],0);
+    EXPECT_EQ(a.services->get(a.handle,"SYSINFO",7,"missing",7,&value),POCKETOS_ABI_NOT_FOUND);
+    EXPECT_EQ(value.type,POCKETOS_ABI_VALUE_EMPTY);
+}
 TEST(Registry_EditorDraftCancelApplyAndReadOnly) {
     using namespace pocketos_registry_ui;
     TestPlatformState st;auto os=make_os(st);
@@ -5699,6 +5808,10 @@ TEST(PerformanceApp_RunsOnTargetAndPrintsCompletedReport) {
     EXPECT_TRUE(performance_output_has(*os, "draw_pixel"));
     EXPECT_TRUE(performance_output_has(*os, "Benchmarks: 31 / 31"));
 }
+
+#define POCKETOS_VM_INSTANCE_EMBEDDED_TESTS
+#include "../vm_instance.cpp"
+#undef POCKETOS_VM_INSTANCE_EMBEDDED_TESTS
 
 int main(){return run_tests();}
 

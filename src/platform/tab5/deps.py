@@ -12,7 +12,7 @@ root.mkdir(parents=True, exist_ok=True)
 for name, repo, revision in (
     ("raith-ports", "vincentteuben/raith-ports", "d73862f0a63bd5ac64a924190bd5676aa2806eff"),
     ("raith", "vincentteuben/raith", "0fb60831df176d2e57f39c3e7c7279b5a497ba0c"),
-    ("contracts", "vincentteuben/PocketOS-Contracts", "dfc745064b8c35850cfd7b109e4a51248aeea5d0"),
+    ("contracts", "vincentteuben/PocketOS-Contracts", "4fc27a97f209f231f355785defb20fee5df6c1d3"),
     ("demo", "vincentteuben/Demo", "53b94e46a6ead9dd92e0c5e413f7dce9ba1b6c9d"),
     ("rasta", "vincentteuben/rasta", "624cc32cc7e5521e9ffc41d77cff378053fa0297"),
     ("kehmra", "vincentteuben/kehmra", "1930c98814d23299bdccf5d8e73a69babee9b294"),

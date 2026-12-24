@@ -1,6 +1,6 @@
 # Accelerometer
 
-**Status:** Partial · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/dfc745064b8c35850cfd7b109e4a51248aeea5d0/Accelerometer.h) · [Index](CONTRACTS.md)
+**Status:** Partial · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/4fc27a97f209f231f355785defb20fee5df6c1d3/Accelerometer.h) · [Index](CONTRACTS.md) · [Current operation coverage](CONTRACT_COVERAGE.md#accelerometer)
 
 ## Contract
 
@@ -8,10 +8,11 @@
 
 ## PocketOS support
 
-PocketOS platform snapshot: `imu_ready`, `accel_x/y/z` in **g**, not m/s². SENSORS publishes `ax/ay/az`; ORIENT derives roll/pitch; LEVEL and GYROACCEL consume motion. Convert g to m/s² (×9.80665) and normalize axes when bridging the contract. Legacy SDL2 simulates IMU with IJKL; interactive WASM accepts browser motion when available. RAITH desktop physical sensors offline; native Tab5/Android sensor qualification not established.
+PocketOS platform snapshot uses `imu_ready` and `accel_x/y/z` in **g**; the legacy driver and service `ax/ay/az` remain unchanged. `ORIENT/ax_mps2`, `ay_mps2`, `az_mps2` publish m/s² by converting g (×9.80665). Check `ORIENT/ready` and normalize provider axes; individual Registry values are not an atomic triple. Native Tab5 BMI270 populates motion data, legacy SDL2 simulates it and interactive WASM accepts browser motion when available. Physical sensor qualification remains target-specific.
 
 ## Source
 
+- [src/platform/tab5_native/main/platform.cpp](../src/platform/tab5_native/main/platform.cpp)
 - [src/drivers/sensors.cpp](../src/drivers/sensors.cpp)
 - [src/services/orientation.cpp](../src/services/orientation.cpp)
 - [src/platform/linux_sdl/platform_sdl.cpp](../src/platform/linux_sdl/platform_sdl.cpp)

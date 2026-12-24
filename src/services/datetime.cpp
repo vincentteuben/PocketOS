@@ -15,6 +15,7 @@ bool service_datetime_init(ServiceContext& c) {
     pocket_os_alarm_reset();
 #endif
     c.push("calendar_day",PocketOSValue::integer(-1));
+    c.push("calendar_ready",PocketOSValue::boolean(false));
 #if POCKET_OS_APP_TODO
     pocket_os_todo_reset();
 #endif
@@ -30,6 +31,7 @@ void service_datetime_update(ServiceContext& c) {
     const auto& calendar=c.hw();
     const int day=calendar.rtc_ready?pocketos_calendar::day_number(calendar.rtc_year,calendar.rtc_month,calendar.rtc_day):-1;
     c.push("calendar_day",PocketOSValue::integer(day));
+    c.push("calendar_ready",PocketOSValue::boolean(day>=0));
     c.push("year",PocketOSValue::integer(day<0?0:calendar.rtc_year));
     c.push("month",PocketOSValue::integer(day<0?0:calendar.rtc_month));
     c.push("day",PocketOSValue::integer(day<0?0:calendar.rtc_day));

@@ -4,10 +4,31 @@
 
 namespace {
 size_t bounded_length(const char* value,size_t capacity){size_t n=0;while(n<capacity&&value[n])++n;return n;}
+// ABI strings are counted, not NUL-terminated. Reject embedded NUL or a path
+// separator so the counted name and the registry path name cannot diverge.
+bool registry_name(const char* value,size_t length,size_t capacity){
+    if(!value||!length||length>=capacity)return false;
+    for(size_t i=0;i<length;++i)if(value[i]=='\0'||value[i]=='/')return false;
+    return true;
+}
 
 uint32_t capabilities(PocketOSAbiAppHandle*) { return pocket_os_target_capabilities(); }
 uint32_t millis(PocketOSAbiAppHandle* h) { return h && h->os ? h->os->clock_millis() : 0; }
 uint32_t micros(PocketOSAbiAppHandle* h) { return h && h->os ? h->os->clock_micros() : 0; }
+PocketOSAbiStatus micros64(PocketOSAbiAppHandle* h,uint64_t* value) {
+    if(!value)return POCKETOS_ABI_INVALID_ARGUMENT;
+    *value=0;
+    if(!h||!h->os)return POCKETOS_ABI_INVALID_ARGUMENT;
+    const auto& p=h->os->platform_;
+    if(!p.monotonic_micros)return POCKETOS_ABI_CAPABILITY_MISSING;
+    *value=p.monotonic_micros(p.user);
+    return POCKETOS_ABI_OK;
+}
+PocketOSAbiStatus millis64(PocketOSAbiAppHandle* h,uint64_t* value) {
+    const auto result=micros64(h,value);
+    if(result==POCKETOS_ABI_OK)*value/=1000u;
+    return result;
+}
 uint16_t width(PocketOSAbiAppHandle* h) { return h && h->os ? h->os->platform_.video_width : 0; }
 uint16_t height(PocketOSAbiAppHandle* h) { return h && h->os ? h->os->platform_.video_height : 0; }
 PocketOSAbiStatus invalidate(PocketOSAbiAppHandle* h) {
@@ -22,11 +43,14 @@ PocketOSAbiStatus launch(PocketOSAbiAppHandle* h,const char* id,size_t n) {
 
 PocketOSAbiStatus service_get(PocketOSAbiAppHandle*h,const char*s,size_t sn,
  const char*k,size_t kn,PocketOSAbiValue*out) {
-    if(!h||!h->os||!s||!k||!out||sn==0||kn==0||sn>=9||kn>=40||
+    if(!h||!h->os||!registry_name(s,sn,9)||!registry_name(k,kn,40)||!out||
        out->struct_size<sizeof(*out)) return POCKETOS_ABI_INVALID_ARGUMENT;
     char service[9]={},key[40]={}; for(size_t i=0;i<sn;++i)service[i]=s[i];
     for(size_t i=0;i<kn;++i)key[i]=k[i];
     PocketOSValue value;
+    // Clear the full value payload, including stale non-selected fields.
+    const uint32_t advertised_size=out->struct_size;
+    *out={};out->struct_size=advertised_size;
     if(!h->os->app_service_get(service,key,value)) return POCKETOS_ABI_NOT_FOUND;
     out->type=static_cast<uint32_t>(value.type);
     if(value.type==PocketOSValueType::Bool)out->int_value=value.b?1:0;
@@ -37,23 +61,28 @@ PocketOSAbiStatus service_get(PocketOSAbiAppHandle*h,const char*s,size_t sn,
 }
 PocketOSAbiStatus service_set(PocketOSAbiAppHandle*h,const char*s,size_t sn,
  const char*k,size_t kn,const PocketOSAbiValue*in) {
-    if(!h||!h->os||!s||!k||!in||sn==0||kn==0||sn>=9||kn>=40||
-       in->struct_size<sizeof(*in)||in->type>POCKETOS_ABI_VALUE_STRING) return POCKETOS_ABI_INVALID_ARGUMENT;
+    if(!h||!h->os||!registry_name(s,sn,9)||!registry_name(k,kn,40)||!in||
+       in->struct_size<sizeof(*in)||in->type==POCKETOS_ABI_VALUE_EMPTY||
+       in->type>POCKETOS_ABI_VALUE_STRING) return POCKETOS_ABI_INVALID_ARGUMENT;
     char service[9]={},key[40]={}; for(size_t i=0;i<sn;++i)service[i]=s[i];
     for(size_t i=0;i<kn;++i)key[i]=k[i];
     PocketOSValue value{};
-    value.type=static_cast<PocketOSValueType>(in->type); value.i=in->int_value;
-    if(value.type==PocketOSValueType::Float)value.f=in->float_value;
-    if(value.type==PocketOSValueType::String){
-        const size_t n=bounded_length(in->string_value,sizeof(in->string_value));
-        const size_t count=n<sizeof(value.s)-1?n:sizeof(value.s)-1;
-        for(size_t i=0;i<count;++i)value.s[i]=in->string_value[i];
-        value.s[count]=0;
+    switch(in->type){
+    case POCKETOS_ABI_VALUE_BOOL:
+        if(in->int_value!=0&&in->int_value!=1)return POCKETOS_ABI_INVALID_ARGUMENT;
+        value=PocketOSValue::boolean(in->int_value!=0);break;
+    case POCKETOS_ABI_VALUE_INT:value=PocketOSValue::integer(in->int_value);break;
+    case POCKETOS_ABI_VALUE_FLOAT:value=PocketOSValue::real(in->float_value);break;
+    case POCKETOS_ABI_VALUE_STRING:
+        if(bounded_length(in->string_value,sizeof(in->string_value))==sizeof(in->string_value))
+            return POCKETOS_ABI_INVALID_ARGUMENT;
+        value=PocketOSValue::string(in->string_value);break;
+    default:return POCKETOS_ABI_INVALID_ARGUMENT;
     }
     return h->os->app_service_set_checked(service,key,value)?POCKETOS_ABI_OK:POCKETOS_ABI_BACKEND_FAILURE;
 }
 
-#define GRAPHICS_HANDLE() if(!h||!h->os||!h->os)return POCKETOS_ABI_INVALID_ARGUMENT; auto&g=h->os->state_->graphics
+#define GRAPHICS_HANDLE() if(!h||!h->os||!h->os->state_)return POCKETOS_ABI_INVALID_ARGUMENT; auto&g=h->os->state_->graphics
 PocketOSAbiStatus clear(PocketOSAbiAppHandle*h,uint16_t c){GRAPHICS_HANDLE();g.clear(c);return POCKETOS_ABI_OK;}
 PocketOSAbiStatus pixel(PocketOSAbiAppHandle*h,int32_t x,int32_t y,uint16_t c){GRAPHICS_HANDLE();g.pixel(x,y,c);return POCKETOS_ABI_OK;}
 PocketOSAbiStatus line(PocketOSAbiAppHandle*h,int32_t x0,int32_t y0,int32_t x1,int32_t y1,uint16_t c){GRAPHICS_HANDLE();g.line(x0,y0,x1,y1,c);return POCKETOS_ABI_OK;}
@@ -111,7 +140,7 @@ PocketOSAbiStatus read_message(PocketOSAbiAppHandle*h,uint32_t after,PocketOSAbi
     pocketos::str_copy(out->sender,sizeof(out->sender),m.sender);pocketos::str_copy(out->target,sizeof(out->target),m.target);pocketos::str_copy(out->topic,sizeof(out->topic),m.topic);pocketos::str_copy(out->payload,sizeof(out->payload),m.payload);return POCKETOS_ABI_OK;
 }
 
-const PocketOSAbiSystemApi system_api={sizeof(PocketOSAbiSystemApi),POCKETOS_APP_ABI_VERSION,capabilities,millis,micros,width,height,invalidate,launch};
+const PocketOSAbiSystemApi system_api={sizeof(PocketOSAbiSystemApi),POCKETOS_APP_ABI_VERSION,capabilities,millis,micros,width,height,invalidate,launch,millis64,micros64};
 const PocketOSAbiServiceApi service_api={sizeof(PocketOSAbiServiceApi),POCKETOS_APP_ABI_VERSION,service_get,service_set};
 const PocketOSAbiGraphicsApi graphics_api={sizeof(PocketOSAbiGraphicsApi),POCKETOS_APP_ABI_VERSION,clear,pixel,line,rect,circle,text};
 const PocketOSAbiIoApi io_api={sizeof(PocketOSAbiIoApi),POCKETOS_APP_ABI_VERSION,http,storage_read,storage_write,publish,read_message};
