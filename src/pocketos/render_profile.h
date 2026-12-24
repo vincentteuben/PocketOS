@@ -112,6 +112,34 @@ struct FrameHistory {
         p95=sorted[(count*95+99)/100-1];p99=sorted[(count*99+99)/100-1];
     }
 };
+// Consecutive successful presents, not render attempts. A bounded 1 ms
+// histogram reports conservative nearest-rank upper bounds through 50 ms;
+// the overflow bucket uses the actual session maximum. No frame allocations.
+struct PresentCadence {
+    uint32_t bins[51]={}, count=0, maximum=0, over50=0, previous=0,last=0;
+    uint64_t elapsed=0,variation=0;
+    bool started=false;
+    void add(uint32_t now){
+        if(!started){started=true;previous=now;return;}
+        const uint32_t interval=now-previous;previous=now;
+        if(count==UINT32_MAX)return;
+        if(count)variation+=interval>last?interval-last:last-interval;
+        ++count;elapsed+=interval;last=interval;
+        if(interval>maximum)maximum=interval;
+        if(interval>50000u){++over50;++bins[50];}
+        else ++bins[interval?(interval-1)/1000:0];
+    }
+    int32_t percentile(unsigned percent)const{
+        if(!count)return -1;
+        const uint64_t rank=(uint64_t(count)*percent+99)/100;
+        uint64_t seen=0;
+        for(unsigned i=0;i<51;++i){
+            seen+=bins[i];if(seen>=rank)return profile_us(i==50?maximum:(i+1)*1000);
+        }
+        return -1;
+    }
+    int32_t jitter()const{return count>1?profile_us(uint32_t(variation/(count-1))):-1;}
+};
 struct ProfileWindow {
     static constexpr uint32_t WindowMs=1000;
     const char* app=nullptr; // stable built-in descriptor ID, never allocated
@@ -119,13 +147,21 @@ struct ProfileWindow {
     uint32_t started_ms=0,samples=0,valid_mask=0,revision=0;
     ProfileStat stages[profile_stage_count]{};
     FrameHistory history{};
+#if POCKET_OS_SERVICE_VIDEO
+    PresentCadence cadence{};
+#endif
     int32_t changed_permille=-1,rotated_permille=-1;
     bool skipped=false;
     void add(const char* app_id,int rotation,uint32_t now,const ProfileSample& sample,bool reset,uint32_t sequence){
         uint32_t mask=0;
         for(unsigned i=0;i<profile_stage_count;++i)if(sample.us[i]>=0)mask|=uint32_t(1)<<i;
         const bool identity_changed=reset||app!=app_id||orientation!=rotation;
-        if(identity_changed)history={};
+        if(identity_changed){
+            history={};
+#if POCKET_OS_SERVICE_VIDEO
+            cadence={};
+#endif
+        }
         if(identity_changed||rotate_path!=sample.rotate_path||valid_mask!=mask||now-started_ms>=WindowMs){
             for(auto& stage:stages)stage={};
             samples=0;app=app_id;orientation=rotation;started_ms=now;valid_mask=mask;
@@ -144,7 +180,8 @@ struct RenderProfiler {
     ProfileWindow windows[Slots]{};
     unsigned active=SystemOrBoot;
     bool started=false,recording_app=false;
-    uint32_t interval_start=0;
+    uint32_t interval_start=0,present_end_us=0;
+    bool reset_cadence=false;
     ProfileSample pending{},app_notes{};
     PocketOSPresentProfile present{};
     PresentOutcome outcome=PresentOutcome::Failed;
@@ -182,6 +219,11 @@ struct RenderProfiler {
         pending.outcome=outcome;
         pending.skipped=outcome==PresentOutcome::NoDamage||outcome==PresentOutcome::SamePixels;
         windows[slot].add(app,orientation,now_ms,pending,active!=slot,++sequence);
+#if POCKET_OS_SERVICE_VIDEO
+        auto& cadence=windows[slot].cadence;
+        if(reset_cadence){cadence={};reset_cadence=false;}
+        if(outcome==PresentOutcome::Presented)cadence.add(present_end_us);
+#endif
         active=slot;interval_start=end_us;pending={};
     }
     const ProfileWindow& selected(int mode)const{

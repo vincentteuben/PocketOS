@@ -36,6 +36,8 @@ if grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]+["<][^">]*\.cpp[">]' s
     exit 1
 fi
 CXX=${CXX:-c++}
+# Catch fixed-state budget regressions on the no-video target early.
+"$CXX" -std=c++17 -Isrc -Iacceptance/serial_only -fsyntax-only src/core/registry.cpp
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
 # Cap default parallelism on unusually large or memory-constrained CI hosts.
 if [ "$JOBS" -gt 12 ]; then JOBS=12; fi

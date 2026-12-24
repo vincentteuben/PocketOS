@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="5710" viewBox="0 0 1560 5710" data-pocketos-app="system">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="6020" viewBox="0 0 1560 6020" data-pocketos-app="system">
 <title>System — PocketOS app design sheet</title>
 <desc>Editable reference wireframes, all values illustrative. Source: src/apps/system/ and CONTROLS.md; not a screenshot or pixel oracle. The profile studies are framing sketches, not new target support claims.</desc>
-<rect x="0" y="0" width="1560" height="5710" rx="0" fill="#EFF3F7"/>
+<rect x="0" y="0" width="1560" height="6020" rx="0" fill="#EFF3F7"/>
 <g id="identity">
 <rect x="32" y="26" width="78" height="78" rx="16" fill="#2995EE"/>
 <g transform="translate(47 41) scale(2.00000)"><path d="M3 4 L21 4 L21 17 L3 17 Z M9 17 L9 21 M15 17 L15 21 M6 21 L18 21 M6 13 L9 10 L12 12 L17 7 L19 7" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></g>
@@ -1265,7 +1265,7 @@
 <rect x="10" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
 <text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&lt;</text>
 <rect x="88" y="213" width="184" height="27" rx="4" fill="#E6E2E6"/>
-<text x="161.344" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Rates &gt;</text>
+<text x="161.344" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Cadence &gt;</text>
 <rect x="282" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
 <text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&gt;</text>
 </g></g>
@@ -1297,7 +1297,7 @@
 <rect x="10" y="213" width="68" height="27" rx="4" fill="#202020"/>
 <text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&lt;</text>
 <rect x="88" y="213" width="184" height="27" rx="4" fill="#202020"/>
-<text x="161.344" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Rates &gt;</text>
+<text x="161.344" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Cadence &gt;</text>
 <rect x="282" y="213" width="68" height="27" rx="4" fill="#202020"/>
 <text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&gt;</text>
 </g></g>
@@ -1375,7 +1375,7 @@
 <rect x="184" y="42" width="158" height="20" rx="3" fill="#E6E2E6"/>
 <text x="236.9685" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Full motion</text>
 <text x="68.361" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Render 8.2 | Present 8.2 FPS | Skips/window 0</text>
-<text x="65.35" y="92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="10" fill="#626562" font-weight="600">Live ms | App 2.100 | Present 51.600 | Rotate 31.300</text>
+<text x="65.35" y="92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="10" fill="#626562" font-weight="600">P99 34.000 | Max 41.000 ms | &gt;50: 0</text>
 <rect x="130.0" y="100.0" width="12.5" height="12.5" rx="0" fill="#7B1C6A"/>
 <rect x="142.5" y="100.0" width="12.5" height="12.5" rx="0" fill="#39CEB4"/>
 <rect x="155.0" y="100.0" width="12.5" height="12.5" rx="0" fill="#DE8539"/>
@@ -1455,7 +1455,7 @@
 <rect x="184" y="42" width="158" height="20" rx="3" fill="#202020"/>
 <text x="228.372" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Sparse motion</text>
 <text x="68.361" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Render 8.2 | Present 8.2 FPS | Skips/window 0</text>
-<text x="65.35" y="92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="10" fill="#737573" font-weight="600">Live ms | App 2.100 | Present 51.600 | Rotate 31.300</text>
+<text x="65.35" y="92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="10" fill="#737573" font-weight="600">P99 34.000 | Max 41.000 ms | &gt;50: 0</text>
 <rect x="130.0" y="100.0" width="12.5" height="12.5" rx="0" fill="#29955A"/>
 <rect x="142.5" y="100.0" width="12.5" height="12.5" rx="0" fill="#FFFFFF"/>
 <rect x="155.0" y="100.0" width="12.5" height="12.5" rx="0" fill="#39CEB4"/>
@@ -1524,6 +1524,71 @@
 <text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&lt;</text>
 <rect x="88" y="213" width="184" height="27" rx="4" fill="#202020"/>
 <text x="157.351" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Overview</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&gt;</text>
+</g></g>
+<text x="32" y="5730" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="15" fill="#17334B">Present cadence — session measurements (illustrative)</text>
+<g id="screen-video-cadence-light-reference" data-screen="video-cadence" data-profile="reference" data-theme="light" data-screen-box="32 5750 360 250" data-background="#FFFFFF"><title>Present cadence · light · reference</title><rect x="32" y="5750" width="360" height="250" fill="#FFFFFF" stroke="#9EB0BF"/><g transform="translate(32 5750)">
+
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Video 5/17</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#E6E2E6"/>
+<text x="82.287" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Live | SYSTEM | 270 DEG | 128 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Cadence</text>
+<text x="231.404" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Value</text>
+<rect x="19" y="83.0" width="322" height="18.17" rx="0" fill="#E6E2E6"/>
+<text x="21" y="96.0" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">P95 present (ms)</text>
+<text x="237.509" y="96.0" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">34.000</text>
+<rect x="19" y="103.17" width="322" height="18.17" rx="0" fill="#E6E2E6"/>
+<text x="21" y="116.17" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">P99 present (ms)</text>
+<text x="237.509" y="116.17" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">35.000</text>
+<rect x="19" y="123.33" width="322" height="18.17" rx="0" fill="#E6E2E6"/>
+<text x="21" y="136.33" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Max present (ms)</text>
+<text x="225.431" y="136.33" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">41.000</text>
+<rect x="19" y="143.5" width="322" height="18.17" rx="0" fill="#E6E2E6"/>
+<text x="21" y="156.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Jitter (ms)</text>
+<text x="238.884" y="156.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.800</text>
+<rect x="19" y="163.67" width="322" height="18.17" rx="0" fill="#E6E2E6"/>
+<text x="21" y="176.67" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Intervals &gt; 50 ms</text>
+<text x="241.942" y="176.67" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0</text>
+<rect x="19" y="183.83" width="322" height="18.17" rx="0" fill="#E6E2E6"/>
+<text x="21" y="196.83" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Intervals / seconds</text>
+<text x="241.942" y="196.83" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#E6E2E6"/>
+<text x="148.0395" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Rates &gt;</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&gt;</text>
+</g></g>
+<g id="screen-video-cadence-dark-reference" data-screen="video-cadence" data-profile="reference" data-theme="dark" data-screen-box="412 5750 360 250" data-background="#001429"><title>Present cadence · dark · reference</title><rect x="412" y="5750" width="360" height="250" fill="#001429" stroke="#9EB0BF"/><g transform="translate(412 5750)">
+
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Video 5/17</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#202020"/>
+<text x="82.287" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Live | SYSTEM | 270 DEG | 128 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Cadence</text>
+<text x="231.404" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Value</text>
+<rect x="19" y="83.0" width="322" height="18.17" rx="0" fill="#202020"/>
+<text x="21" y="96.0" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">P95 present (ms)</text>
+<text x="237.509" y="96.0" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">34.000</text>
+<rect x="19" y="103.17" width="322" height="18.17" rx="0" fill="#202020"/>
+<text x="21" y="116.17" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">P99 present (ms)</text>
+<text x="237.509" y="116.17" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">35.000</text>
+<rect x="19" y="123.33" width="322" height="18.17" rx="0" fill="#202020"/>
+<text x="21" y="136.33" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Max present (ms)</text>
+<text x="225.431" y="136.33" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">41.000</text>
+<rect x="19" y="143.5" width="322" height="18.17" rx="0" fill="#202020"/>
+<text x="21" y="156.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Jitter (ms)</text>
+<text x="238.884" y="156.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.800</text>
+<rect x="19" y="163.67" width="322" height="18.17" rx="0" fill="#202020"/>
+<text x="21" y="176.67" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Intervals &gt; 50 ms</text>
+<text x="241.942" y="176.67" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0</text>
+<rect x="19" y="183.83" width="322" height="18.17" rx="0" fill="#202020"/>
+<text x="21" y="196.83" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Intervals / seconds</text>
+<text x="241.942" y="196.83" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#202020"/>
+<text x="148.0395" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Rates &gt;</text>
 <rect x="282" y="213" width="68" height="27" rx="4" fill="#202020"/>
 <text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&gt;</text>
 </g></g>

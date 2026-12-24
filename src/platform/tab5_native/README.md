@@ -178,3 +178,30 @@ taps, swipes, holds and releases with normal and rotated displays.
 quick settings and toast overlays, swipe launcher pages and test themes
 and rotation; check for stale pixels. Native hardware acceptance is separate
 from host parity tests.
+
+### Smooth as Silk — scheduling and long-run diagnostics
+
+Native TAB5 defaults to 30 FPS with fractional absolute microsecond frame
+deadlines (other targets keep their existing default). User-selected FPS is
+honored. A late whole period is rebased rather than issuing catch-up bursts.
+Core waits only for remaining deadline slack after bridge/profiler work.
+The outer loop yields when neither Core sleep nor successful scanout supplied
+a yield (plus periodic fairness). A 1 kHz FreeRTOS tick limits scheduler
+quantization; existing PlatformIO configurations should use the existing sh build.sh tab5 pio-build wrapper
+to migrate the generated sdkconfig once (or reconfigure in VS Code). The
+resolved profile checker rejects a stale tick rate.
+
+The scanout fence, PPA and page ownership remain unchanged. Output diagnostics
+(POLL, PRESENT, ROTATE_COST, HEAP, core serial log mailbox) use best-effort
+zero-timeout USB-JTAG writes; saturation is counted, not allowed to stall the
+render loop. Explicit interactive console output remains synchronous.
+POLL adds sensor/extended peak durations. HEAP reports free and largest
+internal/PSRAM blocks and minimum PSRAM free. RTC and power reads are
+staggered; heap sampling is reduced to 5 s. Touch IRQ/polling is unchanged.
+
+Audit limits: BMI270 and BSP expander reads remain synchronous I2C; SD
+free-space query can be slow even when the lock is available. Audio workers,
+interrupts, service batch ordering and DMA fence waits can still cause
+latency. Do not remove fence safety to meet timing. Use the actual serial
+trace and the System Video Cadence benchmark to establish remaining causes.
+No physical FPS improvement is claimed until acceptance.

@@ -59,6 +59,7 @@ class Profiles(unittest.TestCase):
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_BSP_SD_FORMAT_ON_MOUNT_FAIL="y")))
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_BSP_LCD_USE_DMA2D="y")))
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_BSP_LCD_DPI_BUFFER_NUMS="1")))
+                self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_FREERTOS_HZ="100")))
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_IDF_TARGET='"esp32s3"')))
                 self.assertTrue(profile.mismatches(name,dict(actual,CONFIG_ESP32P4_SELECTS_REV_LESS_V3="n")))
 
@@ -85,9 +86,9 @@ class Profiles(unittest.TestCase):
             root=Path(d)
             tab5.migrate_scanout_config(root)
             path=root/"sdkconfig.tab5"
-            path.write_bytes(b"CONFIG_BSP_LCD_DPI_BUFFER_NUMS=1\r\nCONFIG_OTHER=y\n")
+            path.write_bytes(b"CONFIG_BSP_LCD_DPI_BUFFER_NUMS=1\r\nCONFIG_FREERTOS_HZ=100\nCONFIG_OTHER=y\n")
             tab5.migrate_scanout_config(root)
-            expected=b"CONFIG_BSP_LCD_DPI_BUFFER_NUMS=2\r\nCONFIG_OTHER=y\n"
+            expected=b"CONFIG_BSP_LCD_DPI_BUFFER_NUMS=2\r\nCONFIG_FREERTOS_HZ=1000\nCONFIG_OTHER=y\n"
             self.assertEqual(path.read_bytes(),expected)
             tab5.migrate_scanout_config(root)
             self.assertEqual(path.read_bytes(),expected)

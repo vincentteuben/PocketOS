@@ -65,6 +65,7 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include <atomic>
+#include <stdarg.h>
 #include <new>
 #include <initializer_list>
 #include <sys/stat.h>
@@ -88,7 +89,7 @@ namespace hw=pocketos_peripheral;
 struct AudioCommand { int hz,ms; };
 // One-second aggregate instead of logging on each poll.
 struct PollProfile {
-    uint32_t since=0,loops=0,reads=0,irqs=0,touch_max=0;
+    uint32_t since=0,loops=0,reads=0,irqs=0,touch_max=0,sensor_max=0,extended_max=0;
     uint64_t touch_us=0,sensor_us=0,radio_serial_us=0,extended_us=0;
 };
 struct Board {
@@ -138,7 +139,8 @@ struct Board {
     SemaphoreHandle_t refresh_done=nullptr;
     uint32_t flip_count=0;uint64_t fence_us=0;
     int rotation=0;
-    uint32_t last_sensor=0,last_slow=0,wifi_join_started=0;
+    uint32_t last_sensor=0,last_slow=0,last_power=0,last_heap=0,wifi_join_started=0;
+    uint32_t yield_count=0,diag_dropped=0;
     bool serial=false, force_full=true, video_fault=false;
     SharedPort shared=SharedPort::Idle;
     FrameAccelerator accelerator{};
@@ -155,7 +157,16 @@ Board b;
 uint32_t us(void*){return uint32_t(esp_timer_get_time());}
 uint64_t us64(void*){return static_cast<uint64_t>(esp_timer_get_time());}
 uint32_t ms(void*){return uint32_t(esp_timer_get_time()/1000);}
-void delay_ms(void*,uint32_t n){vTaskDelay(pdMS_TO_TICKS(n)?pdMS_TO_TICKS(n):1);}
+void delay_ms(void*,uint32_t n){++b.yield_count;vTaskDelay(pdMS_TO_TICKS(n)?pdMS_TO_TICKS(n):1);}
+// Periodic telemetry is best-effort; USB backpressure must not stall video.
+void diag(const char* fmt,...){
+    if(!b.serial)return;
+    char line[480];
+    va_list ap;va_start(ap,fmt);const int n=vsnprintf(line,sizeof(line)-1,fmt,ap);va_end(ap);
+    if(n<0||n>=int(sizeof(line)-1)){++b.diag_dropped;return;}
+    line[n]='\n';
+    if(usb_serial_jtag_write_bytes(line,n+1,0)!=n+1)++b.diag_dropped;
+}
 void log_status(const char* item,bool ok){ESP_LOGI(TAG,"%s: %s",item,ok?"initialized":"unavailable");}
 bool add_i2c(i2c_master_dev_handle_t& dev,int address){
     i2c_device_config_t cfg{};
@@ -468,7 +479,7 @@ bool init(void*,PocketOSPlatformState* s){
 #if !CONFIG_POCKETOS_TAB5_WIFI
     ESP_LOGI(TAG,"C6 radio intentionally disabled in this profile");
 #endif
-    usb_serial_jtag_driver_config_t serial_cfg{};serial_cfg.rx_buffer_size=256;serial_cfg.tx_buffer_size=256;
+    usb_serial_jtag_driver_config_t serial_cfg{};serial_cfg.rx_buffer_size=256;serial_cfg.tx_buffer_size=1024;
     b.serial=usb_serial_jtag_driver_install(&serial_cfg)==ESP_OK;
     shared_init();
     extended_init();
@@ -515,15 +526,27 @@ void update(void*,PocketOSPlatformState* s){
             if(s->imu_ready){s->accel_x=ax;s->accel_y=ay;s->accel_z=az;s->gyro_x=gx;s->gyro_y=gy;s->gyro_z=gz;}
         }
     }
-    if(now-b.last_slow>=1000||b.last_slow==0){
-        b.last_slow=now;
+    if(now-b.last_heap>=5000||b.last_heap==0){
+        b.last_heap=now;
         const size_t total=heap_caps_get_total_size(MALLOC_CAP_8BIT);
         const size_t free=heap_caps_get_free_size(MALLOC_CAP_8BIT);
         s->heap_total_bytes=total<=INT32_MAX?static_cast<int32_t>(total):-1;
         s->heap_free_bytes=free<=INT32_MAX?static_cast<int32_t>(free):-1;
+        diag("HEAP internal_free=%u internal_largest=%u psram_free=%u psram_largest=%u psram_min=%u dropped=%lu",
+            unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
+            unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),
+            unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
+            unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)),
+            unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM)),(unsigned long)b.diag_dropped);
+    }
+    // Stagger the RTC and power reads rather than bunch both with the IMU.
+    if(now-b.last_slow>=1000||b.last_slow==0){
+        b.last_slow=now;
         hw::Clock c{};s->rtc_ready=read_calendar(c);b.rtc_valid=s->rtc_ready;
         if(s->rtc_ready){s->rtc_hour=c.hour;s->rtc_minute=c.minute;s->rtc_second=c.second;
             s->rtc_year=c.year;s->rtc_month=c.month;s->rtc_day=c.day;}
+    }else if((!b.last_power&&now-b.last_slow>=250)||(b.last_power&&now-b.last_power>=1000)){
+        b.last_power=now;
         int mv,uv;
         s->power_ready=power_read(mv,uv);b.battery_mv=s->power_ready?mv:-1;b.shunt_uv=s->power_ready?uv:0;
         s->battery_mv=s->power_ready?mv:-1;
@@ -534,6 +557,7 @@ void update(void*,PocketOSPlatformState* s){
     }
     const uint32_t after_sensors=us(nullptr);
     profile.sensor_us+=after_sensors-after_touch;
+    if(after_sensors-after_touch>profile.sensor_max)profile.sensor_max=after_sensors-after_touch;
     s->audio_ready=b.speaker_healthy.load();
     s->microphone_level=b.mic_healthy.load()?float(b.mic_level.load())/32768.f:0;
     s->network_ready=radio_ready();
@@ -573,14 +597,16 @@ void update(void*,PocketOSPlatformState* s){
     const uint32_t after_io=us(nullptr);
     profile.radio_serial_us+=after_io-after_sensors;
     extended_update(s);
-    profile.extended_us+=us(nullptr)-after_io;
+    const uint32_t extended_us=us(nullptr)-after_io;
+    profile.extended_us+=extended_us;
+    if(extended_us>profile.extended_max)profile.extended_max=extended_us;
     if(now-profile.since>=1000u){
         const uint32_t n=profile.loops;
-        ESP_LOGI(TAG,"POLL loops=%lu touch_reads=%lu irq_events=%lu irq_verified=%d touch_fast=%d touch_avg_us=%llu touch_max_us=%lu sensor_avg_us=%llu radio_serial_avg_us=%llu extended_avg_us=%llu",
+        diag("POLL loops=%lu touch_reads=%lu irq_events=%lu irq_verified=%d touch_fast=%d touch_avg_us=%llu touch_max_us=%lu sensor_avg_us=%llu sensor_max_us=%lu radio_serial_avg_us=%llu extended_avg_us=%llu extended_max_us=%lu",
             (unsigned long)n,(unsigned long)profile.reads,(unsigned long)profile.irqs,int(b.touch_poll.irq_verified),int(b.touch_fast_active),
             (unsigned long long)(profile.touch_us/n),(unsigned long)profile.touch_max,
-            (unsigned long long)(profile.sensor_us/n),(unsigned long long)(profile.radio_serial_us/n),
-            (unsigned long long)(profile.extended_us/n));
+            (unsigned long long)(profile.sensor_us/n),(unsigned long)profile.sensor_max,(unsigned long long)(profile.radio_serial_us/n),
+            (unsigned long long)(profile.extended_us/n),(unsigned long)profile.extended_max);
         profile={};
     }
 }
@@ -666,14 +692,14 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
         if(route==PresentPath::Accelerated)++b.ppa_count;
         if(full){++b.full_count;b.full_us+=end-start;}else{++b.partial_count;b.partial_us+=end-start;}
         if((b.full_count+b.partial_count)%120==0){
-            ESP_LOGI(TAG,"PRESENT count full=%lu partial=%lu ppa=%lu avg_full_us=%llu avg_partial_us=%llu direct=%lu avg_prepare_us=%llu avg_submit_us=%llu flips=%lu avg_fence_us=%llu skipped=%lu",
+            diag("PRESENT count full=%lu partial=%lu ppa=%lu avg_full_us=%llu avg_partial_us=%llu direct=%lu avg_prepare_us=%llu avg_submit_us=%llu flips=%lu avg_fence_us=%llu skipped=%lu",
               (unsigned long)b.full_count,(unsigned long)b.partial_count,(unsigned long)b.ppa_count,
               (unsigned long long)(b.full_count?b.full_us/b.full_count:0),
               (unsigned long long)(b.partial_count?b.partial_us/b.partial_count:0),
               (unsigned long)b.direct_count,(unsigned long long)(b.prepare_us/b.flip_count),
               (unsigned long long)(b.submit_us/b.flip_count),(unsigned long)b.flip_count,
               (unsigned long long)(b.fence_us/b.flip_count),(unsigned long)b.skipped_present);
-            if(b.rotation!=0)ESP_LOGI(TAG,"ROTATE_COST r=%d cpu_full_us=%lu ppa_full_us=%lu cpu_partial_equiv_us=%lu diff_equiv_us=%lu shadow_equiv_us=%lu budget_pixels=%lu direct_budget_pixels=%lu direct_damage=%lu",
+            if(b.rotation!=0)diag("ROTATE_COST r=%d cpu_full_us=%lu ppa_full_us=%lu cpu_partial_equiv_us=%lu diff_equiv_us=%lu shadow_equiv_us=%lu budget_pixels=%lu direct_budget_pixels=%lu direct_damage=%lu",
               b.rotation,(unsigned long)costs.cpu_us,(unsigned long)costs.ppa_us,(unsigned long)costs.partial_cpu_us,
               (unsigned long)costs.diff_us,(unsigned long)costs.shadow_us,(unsigned long)partial_budget,
               (unsigned long)direct_budget,(unsigned long)b.damage_direct_count);
@@ -713,7 +739,7 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
     if(full){++b.full_count;b.full_us+=elapsed;}
     else{++b.partial_count;b.partial_us+=elapsed;}
     if((b.full_count+b.partial_count)%120==0){
-        ESP_LOGI(TAG,"PRESENT count full=%lu partial=%lu ppa=%lu avg_full_us=%llu avg_partial_us=%llu direct=%lu avg_prepare_us=%llu avg_submit_us=%llu",
+        diag("PRESENT count full=%lu partial=%lu ppa=%lu avg_full_us=%llu avg_partial_us=%llu direct=%lu avg_prepare_us=%llu avg_submit_us=%llu",
           (unsigned long)b.full_count,(unsigned long)b.partial_count,(unsigned long)b.ppa_count,
           (unsigned long long)(b.full_count?b.full_us/b.full_count:0),
           (unsigned long long)(b.partial_count?b.partial_us/b.partial_count:0),
@@ -779,7 +805,8 @@ bool storage_write(void*,const char* path,const void* data,size_t n){
     const bool flushed=fflush(f)==0;
     const bool closed=fclose(f)==0;return written&&flushed&&closed;
 }
-void serial_write(void*,const char* text){if(text){fputs(text,stdout);fflush(stdout);}}
+void serial_write(void*,const char* text){if(text)diag("%s",text);}
+void console_write(void*,const char* text){if(text){fputs(text,stdout);fflush(stdout);}}
 void restart(void*){esp_restart();}
 #include "extended.hpp"
 }
@@ -789,7 +816,7 @@ PocketOSPlatform pocket_os_platform_default(){
     p.video_blit_rgb565=blit;p.video_orientation=orientation;p.video_brightness=brightness;
     p.video_present_profile=present_profile;
     p.storage_read=storage_read;p.storage_write=storage_write;p.audio_tone=tone;p.audio_volume=volume;
-    p.network_scan=scan;p.network_http=network_http;p.serial_write=serial_write;p.console_write=serial_write;p.restart=restart;return p;
+    p.network_scan=scan;p.network_http=network_http;p.serial_write=serial_write;p.console_write=console_write;p.restart=restart;return p;
 }
 extern "C" void app_main(){
     auto platform=pocket_os_platform_default();
@@ -803,9 +830,9 @@ extern "C" void app_main(){
     // second RTOS tick on top of it. Keep yielding on non-scanout loops and
     // periodically even during sustained rendering for lower-priority tasks.
     for(;;){
-        const uint32_t before=b.flip_count;
+        const uint32_t before=b.flip_count,yields=b.yield_count;
         os->loop();
-        if(b.flip_count==before||(b.flip_count%16u)==0){
+        if(b.yield_count==yields&&(b.flip_count==before||(b.flip_count%16u)==0)){
             const uint32_t idle_start=us(nullptr);
             platform.delay_ms(platform.user,1);
             os->note_idle_us(us(nullptr)-idle_start);

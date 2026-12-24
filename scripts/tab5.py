@@ -79,7 +79,8 @@ def pio_commands(action, port=None):
 
 def migrate_scanout_config(root):
     # PlatformIO retains a generated sdkconfig between builds; IDF defaults
-    # don't replace existing values. Change only the retired one-page value.
+    # don't replace existing values. Change the retired one-page value and
+    # the old coarse tick rate, preserving all other settings.
     path = root / "sdkconfig.tab5"
     if not path.is_file():
         return
@@ -87,13 +88,19 @@ def migrate_scanout_config(root):
     old = b"CONFIG_BSP_LCD_DPI_BUFFER_NUMS=1"
     new = b"CONFIG_BSP_LCD_DPI_BUFFER_NUMS=2"
     lines = original.splitlines(keepends=True)
-    updated = b"".join(new + line[len(old):] if line.rstrip(b"\r\n") == old else line
-                       for line in lines)
+    def migrate(line):
+        value = line.rstrip(b"\r\n")
+        if value == old:
+            return new + line[len(old):]
+        if value.startswith(b"CONFIG_FREERTOS_HZ=") and value != b"CONFIG_FREERTOS_HZ=1000":
+            return b"CONFIG_FREERTOS_HZ=1000" + line[len(value):]
+        return line
+    updated = b"".join(migrate(line) for line in lines)
     if updated != original:
         temporary = path.with_suffix(".tab5.scanout-tmp")
         temporary.write_bytes(updated)
         temporary.replace(path)
-        print("Tab5 generated sdkconfig: migrate DPI buffers 1 -> 2 (retain cached toolchain)", flush=True)
+        print("Tab5 generated sdkconfig: migrate DPI buffers/tick rate (retain cached toolchain)", flush=True)
 
 
 def run(action, port=None, root=ROOT):

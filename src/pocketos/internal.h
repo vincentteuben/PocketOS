@@ -10,6 +10,7 @@
 #undef POCKETOS_INTERNAL_ABI
 #include "core/core.h"
 #include "pocketos/render_profile.h"
+#include "pocketos/frame_pacing.h"
 #include "drivers/drivers.h"
 #include "services/services.h"
 
@@ -346,6 +347,9 @@ struct PocketOS::State {
     pocketos::Animation animation_slots[POCKETOS_ANIMATION_CAPACITY]={};
     pocketos::Silk silk{POCKETOS_TITLE_BAR_ON!=0, POCKETOS_SILK_ENABLED!=0};
 
+#ifdef POCKETOS_DEADLINE_PACING
+    pocketos::FramePacing frame_pacing{};
+#endif
     bool dirty=true;uint32_t last_frame_ms=0,frame_count=0,fps_epoch_ms=0;float fps=0;uint32_t draw_us=0,loop_us=0,last_bridge_ms=0;
 #if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
     uint32_t last_profile_ms=0;
@@ -364,7 +368,12 @@ struct PocketOS::State {
     float host_cpu_percent=-1.0f;
     uint64_t host_rss_kib=0;
 #endif
-    int target_fps=50;bool animations=true;int audio_volume=70;bool audio_muted=false;int display_brightness=80;int display_orientation=POCKETOS_DEFAULT_ORIENTATION;int ui_beep_hz=760;
+#ifdef POCKETOS_DEADLINE_PACING
+    int target_fps=30;
+#else
+    int target_fps=50;
+#endif
+    bool animations=true;int audio_volume=70;bool audio_muted=false;int display_brightness=80;int display_orientation=POCKETOS_DEFAULT_ORIENTATION;int ui_beep_hz=760;
     bool theme_dark=false;
     pocketos::Theme light={{pocketos::rgb565(255,255,255),pocketos::rgb565(225,225,225),pocketos::rgb565(100,100,100),pocketos::rgb565(8,8,8),pocketos::rgb565(20,101,172),pocketos::rgb565(43,148,235)}};
     pocketos::Theme dark={{pocketos::rgb565(0,22,40),pocketos::rgb565(34,34,34),pocketos::rgb565(118,118,118),pocketos::rgb565(245,245,245),pocketos::rgb565(20,101,172),pocketos::rgb565(43,148,235)}};

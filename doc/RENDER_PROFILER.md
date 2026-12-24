@@ -273,3 +273,32 @@ decoding or the panel refresh rate.
   Verify no stale pixels; compare FPS against the original baseline.
 - Treat absent/unsupported timings as unavailable, not zero. Separate
   hardware measurements from synthetic clock, software raster and CI tests.
+
+## Present cadence (Smooth as Silk)
+
+The Cadence view and the benchmark summary measure the interval between
+successive successful present API completions, not the render-attempt
+interval. On TAB5 panel-owned pages this follows a successful DMA refresh
+fence; the synchronous fallback measures API completion only. No-damage,
+same-pixels and failure outcomes do not advance the successful-present
+baseline. Thus static screen gaps are intentional and are not FPS failures.
+
+The session resets on app/orientation/source-bucket changes or benchmark
+start, pause/resume and pattern changes. P95/P99 are conservative nearest-rank
+upper bounds in 1 ms buckets up to 50 ms; overflow uses the exact session
+maximum. Jitter is mean absolute difference of successive intervals, in
+integer microseconds; max and count over 50 ms are exact. No allocation,
+extra framebuffer or per-frame sorting. The elapsed time is accumulated
+between successful presents, not the time since boot. Registry keys:
+`profile_interval_p95_us`, `profile_interval_p99_us`,
+`profile_interval_max_us`, `profile_interval_jitter_us`,
+`profile_interval_count`, `profile_interval_over50`,
+`profile_interval_elapsed_ms`. Unknown values are -1. The previous
+128-attempt statistics remain independently available on Workload/Rates.
+
+Use Full motion for qualification, not idle Overview. Set target 30,
+let benchmark run uninterrupted for 15 minutes; capture FPS/P99/max/>50
+before leaving (navigation is excluded only by resetting on benchmark
+entry, so leaving the benchmark contaminates the session). Accept
+30 FPS sustained, P99 <=40 ms, max <=50 ms, zero failures, no stale pixels,
+portrait and both landscape orientations. CI cannot certify these values.

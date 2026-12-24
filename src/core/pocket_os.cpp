@@ -94,6 +94,11 @@ void PocketOS::loop(){
     const uint32_t loop_start=tick();
     if(profiling)profiler.begin(loop_start);
     const uint32_t now=clock_millis();
+#ifdef POCKETOS_DEADLINE_PACING
+    const bool deadline_pacing=platform_.micros&&state_->core_mode==PocketOSCoreMode::SleepyCore;
+    if(deadline_pacing)state_->frame_pacing.configure(loop_start,unsigned(pocketos::clamp_int(state_->target_fps,10,60)));
+    else state_->frame_pacing.reset();
+#endif
     if(platform_.update)platform_.update(platform_.user,&state_->hw);
     const uint32_t platform_end=phase_tick();
     if(profiling)profiler.accumulate(Stage::Platform,platform_end-loop_start);
@@ -115,7 +120,14 @@ void PocketOS::loop(){
         pocketos::update_boot(*this);
         state_->silk.update(*this);
         const uint32_t interval=1000u/(uint32_t)pocketos::clamp_int(state_->target_fps,10,60);
-        if(state_->core_mode==PocketOSCoreMode::NoBrakes||state_->dirty||now-state_->last_frame_ms>=interval){
+        bool frame_due=now-state_->last_frame_ms>=interval;
+#ifdef POCKETOS_DEADLINE_PACING
+        if(deadline_pacing)frame_due=state_->frame_pacing.due(loop_start);
+#endif
+        if(state_->core_mode==PocketOSCoreMode::NoBrakes||state_->dirty||frame_due){
+#ifdef POCKETOS_DEADLINE_PACING
+            if(deadline_pacing)state_->frame_pacing.consume(loop_start);
+#endif
             rendered_app=state_->boot_active?"BOOT":state_->apps[state_->current_app].id;
             rendered_orientation=state_->display_orientation;
             const uint32_t draw_start=tick();
@@ -157,6 +169,7 @@ void PocketOS::loop(){
             const bool presented=false;
 #endif
             const uint32_t present_end=phase_tick();
+            profiler.present_end_us=present_end;
             if(profiling){
                 profiler.accumulate(Stage::PreDraw,pre_draw_us);
                 profiler.accumulate(Stage::App,app_us);
@@ -237,9 +250,14 @@ void PocketOS::loop(){
 #endif
     if(state_->core_mode==PocketOSCoreMode::SleepyCore&&platform_.delay_ms){
         const uint32_t budget=1000000u/(uint32_t)pocketos::clamp_int(state_->target_fps,10,60);
-        if(state_->loop_us+1000u<budget){
+        uint32_t remaining=budget>state_->loop_us?budget-state_->loop_us:0;
+#ifdef POCKETOS_DEADLINE_PACING
+        // Include bridge, profiler and logging work; no second relative sleep.
+        if(deadline_pacing)remaining=state_->frame_pacing.remaining(tick());
+#endif
+        if(remaining>=1000u){
             const uint32_t idle_start=profiling?tick():0u;
-            platform_.delay_ms(platform_.user,(budget-state_->loop_us)/1000u);
+            platform_.delay_ms(platform_.user,remaining/1000u);
             if(profiling)profiler.accumulate(Stage::Idle,tick()-idle_start);
         }
     }
@@ -253,7 +271,11 @@ void PocketOS::note_idle_us(uint32_t elapsed_us){
 
 void PocketOS::set_target_fps(int fps){state_->target_fps=pocketos::clamp_int(fps,10,60);invalidate();}
 PocketOSCoreMode PocketOS::core_mode()const{return state_?state_->core_mode:PocketOSCoreMode::SleepyCore;}
-void PocketOS::set_core_mode(PocketOSCoreMode mode){if(!state_)return;state_->core_mode=mode;state_->one_tick_complete=false;invalidate();}
+void PocketOS::set_core_mode(PocketOSCoreMode mode){if(!state_)return;state_->core_mode=mode;state_->one_tick_complete=false;
+#ifdef POCKETOS_DEADLINE_PACING
+    state_->frame_pacing.reset();
+#endif
+    invalidate();}
 void PocketOS::set_animations_enabled(bool enabled){
     if(!state_)return;
     state_->animations=enabled;
