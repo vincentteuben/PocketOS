@@ -153,6 +153,7 @@ struct Board {
 };
 Board b;
 uint32_t us(void*){return uint32_t(esp_timer_get_time());}
+uint64_t us64(void*){return static_cast<uint64_t>(esp_timer_get_time());}
 uint32_t ms(void*){return uint32_t(esp_timer_get_time()/1000);}
 void delay_ms(void*,uint32_t n){vTaskDelay(pdMS_TO_TICKS(n)?pdMS_TO_TICKS(n):1);}
 void log_status(const char* item,bool ok){ESP_LOGI(TAG,"%s: %s",item,ok?"initialized":"unavailable");}
@@ -784,7 +785,7 @@ void restart(void*){esp_restart();}
 }
 PocketOSPlatform pocket_os_platform_default(){
     PocketOSPlatform p{};p.user=&b;p.video_width=tab5::PW;p.video_height=tab5::PH;p.button_count=0;
-    p.init=init;p.update=update;p.millis=ms;p.micros=us;p.delay_ms=delay_ms;p.video_framebuffer=fb;p.video_unpreserved_pages=true;
+    p.init=init;p.update=update;p.millis=ms;p.micros=us;p.monotonic_micros=us64;p.delay_ms=delay_ms;p.video_framebuffer=fb;p.video_unpreserved_pages=true;
     p.video_blit_rgb565=blit;p.video_orientation=orientation;p.video_brightness=brightness;
     p.video_present_profile=present_profile;
     p.storage_read=storage_read;p.storage_write=storage_write;p.audio_tone=tone;p.audio_volume=volume;

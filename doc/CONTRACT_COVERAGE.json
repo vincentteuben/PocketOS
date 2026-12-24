@@ -1,0 +1,3146 @@
+{
+  "schema_version": 1,
+  "contracts_revision": "4fc27a97f209f231f355785defb20fee5df6c1d3",
+  "os_audit_baseline": "7bd09cf87070c35a97ba21dfe84b6711b6fb2939",
+  "contracts": [
+    {
+      "name": "Accelerometer",
+      "blob": "4ff20876c7b68835bd0ac17297f6857f2bc5a3fb",
+      "types": "Acceleration including gravity, m/s², native axes +X right, +Y up, +Z out.",
+      "lifetime": [
+        "virtual ~Accelerometer()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool get(float& x, float& y, float& z) const"
+          ],
+          "status": "adapted",
+          "native": "Platform accel_x/y/z (native Tab5 BMI270 and host simulation); ORIENT publishes canonical-unit aliases, legacy fields stay in g.",
+          "abi": "services.get(ORIENT,...)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Drivers:/SENSORS/imu_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SENSORS/ax",
+              "type": "Float",
+              "access": "RO",
+              "unit": "g"
+            },
+            {
+              "key": "Drivers:/SENSORS/ay",
+              "type": "Float",
+              "access": "RO",
+              "unit": "g"
+            },
+            {
+              "key": "Drivers:/SENSORS/az",
+              "type": "Float",
+              "access": "RO",
+              "unit": "g"
+            },
+            {
+              "key": "Services:/ORIENT/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/ORIENT/ax",
+              "type": "Float",
+              "access": "RO",
+              "unit": "g"
+            },
+            {
+              "key": "Services:/ORIENT/ay",
+              "type": "Float",
+              "access": "RO",
+              "unit": "g"
+            },
+            {
+              "key": "Services:/ORIENT/az",
+              "type": "Float",
+              "access": "RO",
+              "unit": "g"
+            },
+            {
+              "key": "Services:/ORIENT/ax_mps2",
+              "type": "Float",
+              "access": "RO",
+              "unit": "m/s²"
+            },
+            {
+              "key": "Services:/ORIENT/ay_mps2",
+              "type": "Float",
+              "access": "RO",
+              "unit": "m/s²"
+            },
+            {
+              "key": "Services:/ORIENT/az_mps2",
+              "type": "Float",
+              "access": "RO",
+              "unit": "m/s²"
+            }
+          ],
+          "readiness": "Check ORIENT/ready; validate axes per provider.",
+          "gap": "Deliver one coherent triple and normalize axes on every target.",
+          "examples": [
+            "src/apps/level/level.cpp",
+            "src/apps/gyroaccel/gyroaccel.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/platform/tab5_native/main/platform.cpp",
+        "src/drivers/sensors.cpp",
+        "src/services/orientation.cpp"
+      ],
+      "declaration_sha256": "e520ff6b3d20951095b72d2ef412ee2be703c5c90dc95059a2c247caa24cf8d2"
+    },
+    {
+      "name": "Audio",
+      "blob": "95f6a98e9663ea810e70c3ff3234107b22fa62a8",
+      "types": "SAMPLE_RATE=44100; CHANNELS=2. Signed interleaved stereo PCM16; counts are frames, nonblocking partial writes.",
+      "lifetime": [
+        "virtual ~Audio()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual uint32_t available() const"
+          ],
+          "status": "missing",
+          "native": "No universal frame-capacity query; hosted PCM pull or native Tab5 PcmWrite queue returns Busy.",
+          "abi": "No PCM queue API",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/AUDIO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/AUDIO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "AUDIO/ready is speaker readiness, not free frame capacity.",
+          "gap": "Expose bounded frame-capacity query.",
+          "examples": []
+        },
+        {
+          "signatures": [
+            "virtual uint32_t write(const int16_t* samples, uint32_t frames)",
+            "virtual void clear()"
+          ],
+          "status": "adapted",
+          "native": "play_pcm/stream_pcm/loop_pcm, stop_pcm_loop/stream detach; native Tab5 PcmWrite and PcmStop blocks (256 frames, 16000 Hz; PcmStop clears both streams).",
+          "abi": "No PCM data call",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/AUDIO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/AUDIO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check provider capability, ready, format and operation result.",
+          "gap": "Adapt sample rate/channels and partial-count semantics; output-only clear; no VM buffer bridge.",
+          "examples": [
+            "src/apps/riddim/riddim.cpp",
+            "src/apps/hardware/hardware.cpp",
+            "src/platform/tab5_native/app-integration-test.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual void set_volume(uint8_t percent)"
+          ],
+          "status": "native",
+          "native": "AUDIO/volume validated 0..100; forwards to optional platform callback.",
+          "abi": "services.set/get(AUDIO,volume)",
+          "vm": "registry-control",
+          "registry": [
+            {
+              "key": "Drivers:/AUDIO/volume",
+              "type": "Int",
+              "access": "RO",
+              "unit": "%"
+            },
+            {
+              "key": "Drivers:/AUDIO/muted",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/AUDIO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/AUDIO/volume",
+              "type": "Int",
+              "access": "control",
+              "unit": "%"
+            },
+            {
+              "key": "Services:/AUDIO/muted",
+              "type": "Bool",
+              "access": "control",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/AUDIO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Enabled service; actual hardware volume needs callback and ready.",
+          "gap": "Not all targets have a hardware volume hook.",
+          "examples": [
+            "scripts/system_smoke.pos",
+            "src/apps/audio/audio.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/app.h",
+        "src/core/context.cpp",
+        "src/pocketos/platform.h",
+        "src/pocketos/peripheral.h",
+        "src/platform/tab5_native/main/extended.hpp",
+        "src/services/audio.cpp"
+      ],
+      "declaration_sha256": "b6772c7e426050cd0fad6eca411a0c432145ffff577233de8a070f9e839ffb36"
+    },
+    {
+      "name": "Bootloader",
+      "blob": "8aaac8230fb4447d7d58d291478106d39cd569a3",
+      "types": "Privileged persistent byte storage and execution path; capacity/addresses uint32_t; boot result int32_t.",
+      "lifetime": [
+        "virtual ~Bootloader()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool tx(uint8_t byte)",
+            "virtual bool rx(uint8_t* byte)",
+            "virtual uint32_t capacity() const",
+            "virtual bool write(uint32_t address, uint8_t byte)",
+            "virtual bool read(uint32_t address, uint8_t* byte)",
+            "virtual bool boot(uint32_t address, int32_t* result)"
+          ],
+          "status": "privileged",
+          "native": "ATUM SPARK/FLAME/BURNER and hosted RAITH boot paths, not app files.",
+          "abi": "Not app ABI",
+          "vm": "none",
+          "registry": [],
+          "readiness": "Boot mechanism/storage are platform-specific.",
+          "gap": "Do not expose flashing, raw boot storage or boot execution to untrusted apps; qualify on boot targets.",
+          "examples": []
+        }
+      ],
+      "evidence": [
+        "src/platform/atum/README.md",
+        "src/platform/raith_null/README.md",
+        "src/platform/tab5_native/README.md"
+      ],
+      "declaration_sha256": "b46e402103444c9e452880f7fbe51ed3e5ebd7e5aaa870de60c8d1585e8398bb"
+    },
+    {
+      "name": "Camera",
+      "blob": "bd3e25c43e7f6a5be0b4119cb843434ade03efd5",
+      "types": "Complete RGB888 frame, tightly packed 3 bytes/pixel; dimension queries uint32_t, bounded nonblocking capture.",
+      "lifetime": [
+        "virtual ~Camera()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual uint32_t get_resolution_x() const",
+            "virtual uint32_t get_resolution_y() const",
+            "virtual bool capture(uint8_t* pixels, uint32_t capacity)"
+          ],
+          "status": "adapted",
+          "native": "Native Tab5 CameraStart/Read/Stop/Capture profile-dependent; fixed 128x96 RGB565 preview, asynchronous SD-file still capture.",
+          "abi": "No camera ABI",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Provider Camera/CameraStill features and ready/Busy results; no camera width/height keys.",
+          "gap": "Bridge resolution and RGB888 output buffer semantics with explicit capacity, ownership and conversion.",
+          "examples": [
+            "src/apps/hardware/hardware.cpp",
+            "src/platform/tab5_native/app-integration-test.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/peripheral.h",
+        "src/platform/tab5_native/main/extended.hpp",
+        "src/apps/hardware/hardware.cpp"
+      ],
+      "declaration_sha256": "ef225627358bd1af0577b7f8387ae788a32042e4f20b2baca1e360040e2a7a86"
+    },
+    {
+      "name": "Clock",
+      "blob": "d58ca550aedeebb747224a0f7ef58a8cbc76e1e4",
+      "types": "Time {uint8_t hour,minute,second}; Date {uint16_t year; uint8_t month,day}; DateTime {Date date; Time time}; UTC Gregorian calendar; now() int64_t Unix seconds, -1 if unavailable.",
+      "lifetime": [
+        "virtual ~Clock()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool get_time(Time& value) const",
+            "virtual bool get_date(Date& value) const",
+            "virtual bool get(DateTime& value) const"
+          ],
+          "status": "adapted",
+          "native": "RTC/DATETIME snapshot; native Tab5 ClockRead provides validated full calendar, other providers may use local civil time.",
+          "abi": "services.get(DATETIME,...) for snapshot; no atomic Clock read",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Drivers:/SENSORS/rtc_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SENSORS/hour",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SENSORS/minute",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SENSORS/second",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/calendar_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/hour",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/minute",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/second",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/year",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/month",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/day",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/calendar_day",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/hhmm",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/hhmmss",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check DATETIME/ready for time and calendar_ready for date; native ClockRead status is authoritative.",
+          "gap": "Normalize UTC explicitly; atomic date/time and avoid mixed snapshots.",
+          "examples": [
+            "src/apps/time/time.cpp",
+            "src/apps/hardware/hardware.cpp",
+            "src/platform/tab5_native/app-integration-test.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual bool set_time(const Time& value)",
+            "virtual bool set_date(const Date& value)",
+            "virtual bool set(const DateTime& value)"
+          ],
+          "status": "adapted",
+          "native": "Native Tab5 ClockSet validates an entire 2000..2099 date/time and writes RTC.",
+          "abi": "No clock setter ABI",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Requires permitted native provider, valid calendar and Ok result.",
+          "gap": "Portable UTC writer; read/modify/write for partial setters with atomic semantics.",
+          "examples": [
+            "src/apps/hardware/hardware.cpp",
+            "src/platform/tab5_native/app-integration-test.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual int64_t now() const"
+          ],
+          "status": "missing",
+          "native": "No universal signed 64-bit UTC Unix-seconds API; DATETIME is not equivalent.",
+          "abi": "None",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Services:/DATETIME/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/calendar_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/year",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/month",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/day",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/hour",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/minute",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/second",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/DATETIME/calendar_day",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "No epoch validity indication.",
+          "gap": "Signed 64-bit UTC timestamp, -1 unavailable; do not infer UTC from local fields.",
+          "examples": []
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/peripheral.h",
+        "src/platform/tab5_native/main/platform.cpp",
+        "src/platform/tab5_native/main/extended.hpp",
+        "src/services/datetime.cpp"
+      ],
+      "declaration_sha256": "5545b05e5a81876d7bc2f97201dea851a257e55d0328c39d222e1a046733769d"
+    },
+    {
+      "name": "Console",
+      "blob": "573d7f45d02a4f131de8b0c8e084c66227efe92d",
+      "types": "Nonblocking byte counts; capacity/size uint32_t; UTF-8 convention.",
+      "lifetime": [
+        "virtual ~Console()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual uint32_t available() const",
+            "virtual uint32_t read(void* data, uint32_t capacity)"
+          ],
+          "status": "adapted",
+          "native": "Interactive console input and serial routing; no general raw byte queue.",
+          "abi": "No raw console read API",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/SERIAL/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Serial ready indicates port readiness, not pending byte count.",
+          "gap": "Add validated byte queue; no unrestricted shell command execution from VM.",
+          "examples": []
+        },
+        {
+          "signatures": [
+            "virtual uint32_t write(const void* data, uint32_t size)"
+          ],
+          "status": "adapted",
+          "native": "console_write sends NUL-terminated lines; serial driver TX and target callbacks.",
+          "abi": "No raw console write API",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/SERIAL/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SERIAL/tx",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SERIAL/tx_done",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SERIAL/tx_seq",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Depends on enabled target serial/console route.",
+          "gap": "Length-delimited raw writes and nonblocking partial byte counts.",
+          "examples": [
+            "scripts/serial_smoke.pos"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/app.h",
+        "src/core/context.cpp",
+        "src/pocketos/platform.h",
+        "src/drivers/serial.cpp",
+        "src/core/console.cpp"
+      ],
+      "declaration_sha256": "cde9a4bbc723e03c47bb2d54b92ab0f71bb704bf2228209131ae9b497b70fc15"
+    },
+    {
+      "name": "Display",
+      "blob": "602bc45feafdb15f92ca39d4c758a506934bffbf",
+      "types": "PixelFormat:uint8_t = BPP1(1), BPP2(2), BPP4(4), BPP8(8), RGB565(16), RGB888(24), RGBA8888(32). Packed MSB-first; big-endian multibyte format. Width/height are int.",
+      "lifetime": [
+        "Display(int res_x, int res_y, PixelFormat pf)",
+        "virtual ~Display()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "int get_resolution_x() const",
+            "int get_resolution_y() const"
+          ],
+          "status": "native",
+          "native": "Context width()/height() in logical px, uint16_t.",
+          "abi": "system.width/height; services.get(VIDEO,...)",
+          "vm": "system",
+          "registry": [
+            {
+              "key": "Drivers:/VIDEO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/VIDEO/width",
+              "type": "Int",
+              "access": "RO",
+              "unit": "px"
+            },
+            {
+              "key": "Drivers:/VIDEO/height",
+              "type": "Int",
+              "access": "RO",
+              "unit": "px"
+            },
+            {
+              "key": "Services:/VIDEO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/VIDEO/width",
+              "type": "Int",
+              "access": "RO",
+              "unit": "px"
+            },
+            {
+              "key": "Services:/VIDEO/height",
+              "type": "Int",
+              "access": "RO",
+              "unit": "px"
+            }
+          ],
+          "readiness": "VIDEO/ready and positive dimensions; headless can be zero.",
+          "gap": "Exact int width/height covered for supported logical sizes; host resize may not resize guest.",
+          "examples": [
+            "src/apps/video/video.cpp",
+            "scripts/video_smoke.pos"
+          ]
+        },
+        {
+          "signatures": [
+            "PixelFormat get_pixel_format() const"
+          ],
+          "status": "adapted",
+          "native": "VIDEO/format uses PocketOS platform enum, not canonical PixelFormat numeric values; core RGB565 buffer.",
+          "abi": "services.get(VIDEO,format)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Drivers:/VIDEO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/VIDEO/format",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/VIDEO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/VIDEO/format",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check VIDEO/ready; distinguish platform and logical format.",
+          "gap": "Explicit map all seven canonical formats, never cast OS enum to Contract enum.",
+          "examples": []
+        },
+        {
+          "signatures": [
+            "virtual void set_pixel(int x, int y, uint32_t color)",
+            "virtual void fill_span(int x, int y, int w, uint32_t color)",
+            "virtual void fill_rect(int x, int y, int w, int h, uint32_t color)",
+            "virtual void clear(uint32_t color)"
+          ],
+          "status": "adapted",
+          "native": "Context pixel/line/fill_rect/clear; only RGB565 app colors; fill_span can use horizontal line, rect radius zero.",
+          "abi": "graphics.pixel/line/rect/clear",
+          "vm": "graphics",
+          "registry": [
+            {
+              "key": "Drivers:/VIDEO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/VIDEO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Active rendering context and valid framebuffer; clip to dimensions.",
+          "gap": "Canonical uint32_t colors require format conversion; not every canonical scanout format works.",
+          "examples": [
+            "scripts/video_smoke.pos",
+            "scripts/validation.pos",
+            "tests/foundation/unit.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual uint32_t get_pixel(int x, int y) const",
+            "virtual const void* pixels() const"
+          ],
+          "status": "adapted",
+          "native": "Internal graphics readback; public copy_rgb565_frame copies caller-owned RGB565 data.",
+          "abi": "No readback or borrowed pointer ABI",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/VIDEO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/VIDEO/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Framebuffer ready and dimensions/capacity must match.",
+          "gap": "Use bounded copy or opaque handle, never lend raw pointer to VM.",
+          "examples": [
+            "tests/foundation/unit.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/app.h",
+        "src/core/context.cpp",
+        "src/runtime/application_abi.cpp",
+        "src/drivers/video.cpp",
+        "src/services/video.cpp"
+      ],
+      "declaration_sha256": "287c50b50642e80f4a56b22071178621281a6cea4da64f8493d90a1b995ac669"
+    },
+    {
+      "name": "File",
+      "blob": "c41e29e504df547465f33b5161df02b2d41c115f",
+      "types": "Result:uint8_t = Ok, NotFound, AlreadyExists, NoSpace, BufferTooSmall, InvalidArgument, AccessDenied, NotSupported, IoError. Mode:uint8_t = Read, ReadWrite, CreateNew, Truncate. Bytes/offsets uint32_t; caller owns returned File.",
+      "lifetime": [
+        "virtual ~File()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual Result read(void* data, uint32_t capacity, uint32_t& transferred)",
+            "virtual Result write(const void* data, uint32_t size, uint32_t& transferred)",
+            "virtual Result seek(uint32_t offset)",
+            "virtual Result tell(uint32_t& offset) const",
+            "virtual Result size(uint32_t& bytes) const",
+            "virtual Result flush()",
+            "virtual Result close()"
+          ],
+          "status": "native",
+          "native": "Scoped pocket_os_open_file returns File* for a provider (hosted guest disk); device support varies.",
+          "abi": "No File handle ABI (whole-file IO separate)",
+          "vm": "none",
+          "registry": [],
+          "readiness": "Check open and each operation result; close then delete; no handle when storage_open unavailable.",
+          "gap": "Bounded non-pointer file handles needed for VM; native Tab5 whole-file IO is not this stream API.",
+          "examples": [
+            "tests/foundation/unit.cpp",
+            "src/platform/raith_null/main.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/app_file.h",
+        "src/core/context.cpp",
+        "src/core/pocket_os.cpp",
+        "src/platform/raith_null/main.cpp",
+        "src/pocketos/platform.h"
+      ],
+      "declaration_sha256": "2c5f0a91c678578ab90e145d3e82fadcebe5e79f5172115bef4a0032c455ed49"
+    },
+    {
+      "name": "Filesystem",
+      "blob": "9c73df8cdf02b2e0117651226628408372f47257",
+      "types": "Uses File::Result and File::Mode; root-relative UTF-8 slash paths; ListCallback bool(const char* name, bool directory, void* context), borrowed callback names. open defaults to NotSupported.",
+      "lifetime": [
+        "virtual ~Filesystem()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual Result open(const char*, File::Mode, File*& file)"
+          ],
+          "status": "native",
+          "native": "Host scoped stream via pocket_os_open_file; not all targets supply storage_open.",
+          "abi": "No stream handle ABI",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/STORAGE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/STORAGE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check provider and result, scope appdata/APP-ID.",
+          "gap": "Portable stream ABI with bounded handles; native Tab5 currently whole-file only.",
+          "examples": [
+            "tests/foundation/unit.cpp",
+            "src/platform/raith_null/main.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual Result create(const char* path, const void* data, uint32_t size)",
+            "virtual Result update(const char* path, const void* data, uint32_t size)"
+          ],
+          "status": "adapted",
+          "native": "write_file whole-file backend; native Tab5 mounts dedicated SD/USB folder and reads/writes.",
+          "abi": "io.storage_write",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/STORAGE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/STORAGE/mb",
+              "type": "Int",
+              "access": "RO",
+              "unit": "legacy target-defined"
+            },
+            {
+              "key": "Drivers:/STORAGE/total_mb",
+              "type": "Int",
+              "access": "RO",
+              "unit": "MiB"
+            },
+            {
+              "key": "Drivers:/STORAGE/free_mb",
+              "type": "Int",
+              "access": "RO",
+              "unit": "MiB"
+            },
+            {
+              "key": "Services:/STORAGE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/STORAGE/mb",
+              "type": "Int",
+              "access": "RO",
+              "unit": "legacy target-defined"
+            },
+            {
+              "key": "Services:/STORAGE/total_mb",
+              "type": "Int",
+              "access": "RO",
+              "unit": "MiB"
+            },
+            {
+              "key": "Services:/STORAGE/free_mb",
+              "type": "Int",
+              "access": "RO",
+              "unit": "MiB"
+            }
+          ],
+          "readiness": "Permission + storage readiness and write result. mb is legacy; total/free explicitly MiB.",
+          "gap": "Distinct create vs replace behavior, status and namespacing; legacy whole-file is not scoped stream.",
+          "examples": [
+            "src/apps/storage/storage.cpp",
+            "src/platform/raith_null/main.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual Result read(const char* path, void* data, uint32_t capacity, uint32_t& size)"
+          ],
+          "status": "adapted",
+          "native": "read_file/read_file_checked; RAITH guest disk and native Tab5 whole-file.",
+          "abi": "io.storage_read",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/STORAGE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/STORAGE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check permission + storage ready and result; backend may not report required size.",
+          "gap": "Preserve BufferTooSmall and required size contract on every target.",
+          "examples": [
+            "src/apps/storage/storage.cpp",
+            "src/platform/raith_null/main.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual Result remove(const char* path)",
+            "virtual Result get_size(const char* path, uint32_t& size) const",
+            "virtual Result rename(const char* from, const char* to)",
+            "virtual Result list(const char* path, ListCallback callback, void* context) const"
+          ],
+          "status": "missing",
+          "native": "Some hosted backend capabilities, no universal native app CRUD/list interface.",
+          "abi": "None",
+          "vm": "none",
+          "registry": [],
+          "readiness": "Storage ready does not prove these operations.",
+          "gap": "Expose scoped remove/size/rename and bounded directory iteration; never marshal callback pointers.",
+          "examples": []
+        }
+      ],
+      "evidence": [
+        "src/pocketos/app_file.h",
+        "src/pocketos/app.h",
+        "src/core/context.cpp",
+        "src/pocketos/platform.h",
+        "src/platform/raith_null/main.cpp",
+        "src/platform/tab5_native/main/platform.cpp",
+        "src/runtime/application_abi.cpp"
+      ],
+      "declaration_sha256": "f494d4a20bccb7667acd3336cecce0158d86a605b22913e63c9b0438c18c1ce0"
+    },
+    {
+      "name": "GPIO",
+      "blob": "3bc5bf2cda22923f6c2ab9e5cc8458a7a77a48a7",
+      "types": "Mode:uint8_t = Input, Output, InputPullUp, InputPullDown; pin uint32_t; digital bool; analog millivolts uint32_t. Pin numbering is platform-defined.",
+      "lifetime": [
+        "virtual ~GPIO()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool set_mode(uint32_t pin, Mode mode)",
+            "virtual bool analog_read(uint32_t pin, uint32_t& millivolts) const"
+          ],
+          "status": "missing",
+          "native": "No portable GPIO mode/ADC operation. Tab5 internally applies configured expansion pin restrictions.",
+          "abi": "None",
+          "vm": "none",
+          "registry": [],
+          "readiness": "No generic provider readiness.",
+          "gap": "Explicit board pin namespace, permitted directions and analog mV reading; deny reserved pins.",
+          "examples": []
+        },
+        {
+          "signatures": [
+            "virtual bool digital_read(uint32_t pin, bool& value) const",
+            "virtual bool digital_write(uint32_t pin, bool value)"
+          ],
+          "status": "adapted",
+          "native": "Native Tab5 ExpansionPinRead/Write uses uint8_t pin and 0/1 level; only approved expansion connector pins.",
+          "abi": "No GPIO ABI",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "ExpansionGpio available/ready and actual result; Denied for restricted pins.",
+          "gap": "Map uint32_t contract pin to authorized board pin; avoid unrestricted SoC access.",
+          "examples": [
+            "src/apps/hardware/hardware.cpp",
+            "src/platform/tab5_native/app-integration-test.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/peripheral.h",
+        "src/platform/tab5_native/main/extended.hpp",
+        "src/apps/hardware/hardware.cpp"
+      ],
+      "declaration_sha256": "c653d5aec00f9980f9a0532aa9cec86c8b680efee7bd9aa5afb7d44974005742"
+    },
+    {
+      "name": "Gamepad",
+      "blob": "f2ae31300d8c454b0f73602e1786cf05b54adf90",
+      "types": "State {uint32_t buttons; int16_t left_x,left_y,right_x,right_y; uint16_t left_trigger,right_trigger}. Buttons A/B/X/Y, Up/Down/Left/Right, L1/R1, Start/Select, L3/R3 bits 0..13. Axes -32767..32767.",
+      "lifetime": [
+        "virtual ~Gamepad()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool get(State& state) const"
+          ],
+          "status": "adapted",
+          "native": "Semantic move/look axes and action counters from desktop gamepad/keyboard and other providers.",
+          "abi": "services.get(INPUT,...)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Drivers:/INPUT/button_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/buttons_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/jump_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/left_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_dx",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_dy",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_sequence",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/move_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/move_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/primary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/reset_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/right_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/secondary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/select_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/selected_slot",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/total_presses",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/button_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/buttons_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/jump_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/left_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_dx",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_dy",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_sequence",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/move_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/move_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/primary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/reset_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/right_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/secondary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/select_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/selected_slot",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/total_presses",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check input provider and buttons_ready; these keys are semantic, not gamepad-specific readiness.",
+          "gap": "Full raw button bitmask and triggers, device identity and coherent state; normalize axes.",
+          "examples": [
+            "src/apps/flappy/flappy.cpp",
+            "src/apps/input/input.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/services/input.cpp",
+        "src/platform/raith_null/main.cpp"
+      ],
+      "declaration_sha256": "70016a69f3e955b9236b5fbc88d3792c25a30a65ed316ad999ecb80ae122b8cb"
+    },
+    {
+      "name": "Gyroscope",
+      "blob": "3e48d3ae86993949b8b9ea0d18e180dca508074c",
+      "types": "Right-hand angular velocity, degrees/s in native device axes (+X right,+Y up,+Z out).",
+      "lifetime": [
+        "virtual ~Gyroscope()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool get(float& x, float& y, float& z) const"
+          ],
+          "status": "adapted",
+          "native": "Platform gyro_x/y/z and native Tab5 BMI270; registry degree/s.",
+          "abi": "services.get(ORIENT,...)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Drivers:/SENSORS/imu_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SENSORS/gx",
+              "type": "Float",
+              "access": "RO",
+              "unit": "deg/s"
+            },
+            {
+              "key": "Drivers:/SENSORS/gy",
+              "type": "Float",
+              "access": "RO",
+              "unit": "deg/s"
+            },
+            {
+              "key": "Drivers:/SENSORS/gz",
+              "type": "Float",
+              "access": "RO",
+              "unit": "deg/s"
+            },
+            {
+              "key": "Services:/ORIENT/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/ORIENT/gx",
+              "type": "Float",
+              "access": "RO",
+              "unit": "deg/s"
+            },
+            {
+              "key": "Services:/ORIENT/gy",
+              "type": "Float",
+              "access": "RO",
+              "unit": "deg/s"
+            },
+            {
+              "key": "Services:/ORIENT/gz",
+              "type": "Float",
+              "access": "RO",
+              "unit": "deg/s"
+            }
+          ],
+          "readiness": "Check ORIENT/ready; target may simulate or lack motion.",
+          "gap": "Deliver one coherent triple with axes normalized; no assurance of sensor hardware on every target.",
+          "examples": [
+            "src/apps/gyroaccel/gyroaccel.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/platform/tab5_native/main/platform.cpp",
+        "src/drivers/sensors.cpp",
+        "src/services/orientation.cpp"
+      ],
+      "declaration_sha256": "302abac0f2ac98bb7aeea28e992725928f249f50b2f1718a61c837fe0cb0bab2"
+    },
+    {
+      "name": "Http",
+      "blob": "dfcd60b3caa3c20a76f6b98821c96411099904aa",
+      "types": "GET URL plus bytes buffer, uint32_t capacity/size/timeout_ms and uint16_t HTTP status; transport success can include non-2xx response.",
+      "lifetime": [
+        "virtual ~Http()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool get(const char* url, void* data, uint32_t capacity, uint32_t& size, uint16_t& status, uint32_t timeout_ms)"
+          ],
+          "status": "adapted",
+          "native": "Native http_get/http_request, WASM/legacy bridge and Tab5 network_http; text NUL-terminated response.",
+          "abi": "io.http (method/body/text transport/status)",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Services:/NETWORK/browser_online",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/connection_known",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/connected",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/NETWORK/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Network permission/provider, successful transport, valid status; browser-online is only a hint.",
+          "gap": "Explicit timeout, binary lengths and exact uint16 HTTP status; no VM network buffer bridge.",
+          "examples": [
+            "src/apps/domotica/domotica.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/app.h",
+        "src/core/context.cpp",
+        "src/runtime/application_abi.cpp",
+        "src/platform/tab5_native/main/extended.hpp"
+      ],
+      "declaration_sha256": "95170701f6a83dc2fa578ba01ab335e1cfde6776d2720d291b839f9e22b29e54"
+    },
+    {
+      "name": "Keyboard",
+      "blob": "7fdc1b5a0da92ccb59cf8afae7332c45498931a8",
+      "types": "Event {uint16_t key; bool pressed}; USB HID usages; ordered press/release events.",
+      "lifetime": [
+        "virtual ~Keyboard()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool is_down(uint16_t key) const",
+            "virtual bool read(Event& event)"
+          ],
+          "status": "adapted",
+          "native": "Semantic key/action counters, focused text edit and platform keyboard events; no full raw HID state/queue on all targets.",
+          "abi": "services.get(INPUT,...) for semantic data only",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Services:/INPUT/hardware_keyboard",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/text_focus",
+              "type": "Bool",
+              "access": "control",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/button_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/buttons_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/jump_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/left_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_dx",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_dy",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_sequence",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/move_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/move_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/primary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/reset_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/right_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/secondary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/select_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/selected_slot",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/total_presses",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/button_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/buttons_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/jump_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/left_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_dx",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_dy",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_sequence",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/move_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/move_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/primary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/reset_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/right_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/secondary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/select_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/selected_slot",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/total_presses",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "hardware_keyboard indicates text keyboard capability; counters are not raw press state.",
+          "gap": "Raw HID-key bitset and ordered bounded event queue, loss/overflow reporting and app focus permissions.",
+          "examples": [
+            "src/apps/input/input.cpp",
+            "src/apps/hardware/hardware.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/services/input.cpp",
+        "src/silk/silk.cpp",
+        "src/pocketos/app.h"
+      ],
+      "declaration_sha256": "05abe9bd946b10b1ee310ffe1fd02a423451a1058d280d14b8a9af962f61e0d8"
+    },
+    {
+      "name": "LightSensor",
+      "blob": "8a785ff4360f320d98533646f0682b36a2000e2a",
+      "types": "Float illuminance in lux; get returns false when unavailable.",
+      "lifetime": [
+        "virtual ~LightSensor()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool get(float& lux) const"
+          ],
+          "status": "missing",
+          "native": "No generic light sensor state or callback.",
+          "abi": "None",
+          "vm": "none",
+          "registry": [],
+          "readiness": "No light sensor capability; brightness control is not lux.",
+          "gap": "Add optional provider with valid lux; keep sensor and display brightness separate.",
+          "examples": []
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/peripheral.h"
+      ],
+      "declaration_sha256": "2635d94d0151ecef14567d37b02268068229819b8ae8523c87cc7dd211610c02"
+    },
+    {
+      "name": "Memory",
+      "blob": "2fb9b6696dc9d8fbb7e8d2713b74690cfc1d46a4",
+      "types": "get_total/get_free return uint64_t RAM byte counts, not OS-state usage.",
+      "lifetime": [
+        "virtual ~Memory()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual uint64_t get_total() const",
+            "virtual uint64_t get_free() const"
+          ],
+          "status": "adapted",
+          "native": "SYSINFO heap telemetry on supported providers; Tab5 measures allocatable 8-bit heap; OS memory meter is reserved state.",
+          "abi": "services.get(SYSINFO,...) returns int32",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Services:/SYSINFO/heap_total_bytes",
+              "type": "Int",
+              "access": "RO",
+              "unit": "B"
+            },
+            {
+              "key": "Services:/SYSINFO/heap_free_bytes",
+              "type": "Int",
+              "access": "RO",
+              "unit": "B"
+            },
+            {
+              "key": "Services:/SYSINFO/state_bytes",
+              "type": "Int",
+              "access": "RO",
+              "unit": "B"
+            },
+            {
+              "key": "Services:/SYSINFO/state_capacity",
+              "type": "Int",
+              "access": "RO",
+              "unit": "B"
+            },
+            {
+              "key": "Services:/SYSINFO/framebuffer_bytes",
+              "type": "Int",
+              "access": "RO",
+              "unit": "B"
+            }
+          ],
+          "readiness": "Heap -1 = unknown; OS state/framebuffer counters are not physical RAM.",
+          "gap": "64-bit total/free with defined RAM domain, no silent clamp/signed overflow.",
+          "examples": [
+            "src/apps/ram/ram.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/core/bridge.cpp",
+        "src/platform/tab5_native/main/platform.cpp",
+        "src/apps/ram/ram.cpp"
+      ],
+      "declaration_sha256": "367d5b7ec5f7bd307431e8cec39e899b1f575012506e166a541eb97dc7455467"
+    },
+    {
+      "name": "Microphone",
+      "blob": "ae0b60bfce45945127568933e9479de1ff530b02",
+      "types": "SAMPLE_RATE=44100; signed mono PCM16; sample counts, nonblocking.",
+      "lifetime": [
+        "virtual ~Microphone()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual uint32_t available() const"
+          ],
+          "status": "missing",
+          "native": "Meter only via registry; native PCM block availability indicated by read result, not sample count.",
+          "abi": "No sample availability ABI",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/AUDIO/mic_level",
+              "type": "Float",
+              "access": "RO",
+              "unit": "0..1"
+            },
+            {
+              "key": "Services:/AUDIO/mic_level",
+              "type": "Float",
+              "access": "RO",
+              "unit": "0..1"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "mic_level is normalized level, not valid capture or queue count.",
+          "gap": "Bounded sample availability query; explicit capture lifecycle and permission.",
+          "examples": []
+        },
+        {
+          "signatures": [
+            "virtual uint32_t read(int16_t* samples, uint32_t capacity)"
+          ],
+          "status": "adapted",
+          "native": "Native capture_pcm callback on capable targets; Tab5 PcmStart/PcmRead/PcmStop blocks at 16 kHz, not canonical mono 44.1 kHz.",
+          "abi": "No PCM capture ABI",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/AUDIO/mic_level",
+              "type": "Float",
+              "access": "RO",
+              "unit": "0..1"
+            },
+            {
+              "key": "Services:/AUDIO/mic_level",
+              "type": "Float",
+              "access": "RO",
+              "unit": "0..1"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "PcmIn feature, ready and operation result; no sampling while not permitted.",
+          "gap": "Resample/convert channel layout to mono; caller buffer and exact partial sample-count semantics.",
+          "examples": [
+            "src/apps/hardware/hardware.cpp",
+            "src/platform/tab5_native/app-integration-test.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/peripheral.h",
+        "src/platform/tab5_native/main/extended.hpp",
+        "src/pocketos/app.h",
+        "src/core/context.cpp",
+        "src/services/audio.cpp"
+      ],
+      "declaration_sha256": "41e1e6c941b75a4bd30346d9054373dc578ef232ef804c7d255e23610c160c66"
+    },
+    {
+      "name": "Mouse",
+      "blob": "6b2901d62c83e75edc5c8e0381c2acadb45a0158",
+      "types": "State {int32_t x,y; uint8_t buttons}; Left=1, Right=2, Middle=4; absolute display pixels.",
+      "lifetime": [
+        "virtual ~Mouse()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool get(State& state) const"
+          ],
+          "status": "adapted",
+          "native": "Desktop/browser pointer mapped into touch and semantic look axes; no full raw mouse state.",
+          "abi": "services.get(INPUT,...)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Drivers:/INPUT/touch_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/touching",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/x",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/y",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_dx",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_dy",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_sequence",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/look_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/secondary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/touch_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/touching",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/x",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/y",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_dx",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_dy",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_sequence",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_x",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/look_y",
+              "type": "Float",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/secondary_count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Pointer may be synthetic touch; touch_ready not proof of mouse.",
+          "gap": "Expose complete coherent pointer and three-button bitmask; coordinate normalization.",
+          "examples": [
+            "src/apps/input/input.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/services/input.cpp",
+        "src/platform/raith_null/main.cpp"
+      ],
+      "declaration_sha256": "a81c821d6396b8b29ef5b488a1ea5cbd2aba511ae0456b34aabeb0cb94909fba"
+    },
+    {
+      "name": "Network",
+      "blob": "36d27d8a1d2a2b2482c96af786d13a428903e276",
+      "types": "Connection accepted is not online; IP copied into caller buffer; no implicit password persistence.",
+      "lifetime": [
+        "virtual ~Network()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool is_connected() const"
+          ],
+          "status": "adapted",
+          "native": "Native Tab5 Snapshot.wifi_online (-1 unknown); bounded native snapshot projects connection_known/connected; browser_online is only connectivity hint.",
+          "abi": "services.get(NETWORK,connection_known/connected)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Services:/NETWORK/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/connection_known",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/connected",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/browser_online",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/scanning",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/ssid",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/NETWORK/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check connection_known; network readiness is not association.",
+          "gap": "Additional providers must report verified association distinct from internet reachability.",
+          "examples": [
+            "src/apps/hardware/hardware.cpp",
+            "src/platform/tab5_native/app-integration-test.cpp",
+            "src/apps/air/air.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual bool get_ip_address(char* address, uint32_t capacity) const"
+          ],
+          "status": "adapted",
+          "native": "Native Tab5 Snapshot.ip[16] IPv4 when associated; bounded ip_address projection.",
+          "abi": "services.get(NETWORK,ip_address)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Services:/NETWORK/connection_known",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/connected",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/ip_address",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check connection_known/connected and nonempty IP; browser does not infer an address.",
+          "gap": "Generic bounded IP-string API including provider semantics and IPv6.",
+          "examples": [
+            "src/apps/hardware/hardware.cpp",
+            "src/platform/tab5_native/app-integration-test.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual bool connect(const char* ssid, const char* password)",
+            "virtual void disconnect()"
+          ],
+          "status": "adapted",
+          "native": "Native Tab5 WifiJoin/WifiLeave asynchronous bounded operations; Registry scan_request starts scans only.",
+          "abi": "No join/leave ABI",
+          "vm": "none",
+          "registry": [
+            {
+              "key": "Drivers:/NETWORK/scanning",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/NETWORK/count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/NETWORK/rssi",
+              "type": "Int",
+              "access": "RO",
+              "unit": "dBm"
+            },
+            {
+              "key": "Drivers:/NETWORK/ssid",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/scanning",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/count",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/rssi",
+              "type": "Int",
+              "access": "RO",
+              "unit": "dBm"
+            },
+            {
+              "key": "Services:/NETWORK/ssid",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/NETWORK/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/NETWORK/scan_request",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/NETWORK/scan_request",
+              "type": "Bool",
+              "access": "control",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Wifi feature ready, provider result; accepted does not equal associated.",
+          "gap": "Permissioned join/leave ABI; credentials never through registry or logs.",
+          "examples": [
+            "src/apps/hardware/hardware.cpp",
+            "src/platform/tab5_native/app-integration-test.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/peripheral.h",
+        "src/platform/tab5_native/main/extended.hpp",
+        "src/services/network.cpp",
+        "src/drivers/network.cpp",
+        "src/core/bridge.cpp"
+      ],
+      "declaration_sha256": "c3dd41567420e186416153bc055f918f7e0c603dcdcb7713bdfca70a3bf31b54"
+    },
+    {
+      "name": "Orientation",
+      "blob": "547a6ce6ae8f2e50f4b4e1422281a4aa2f31c967",
+      "types": "Rotation:uint16_t = Deg0(0), Deg90(90), Deg180(180), Deg270(270); clockwise relative to native orientation.",
+      "lifetime": [
+        "virtual ~Orientation()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool get(Rotation& value) const"
+          ],
+          "status": "adapted",
+          "native": "ORIENT rotation result derived from sensor, lock and platform profile; display orientation may be manually selected.",
+          "abi": "services.get(ORIENT,rotation)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Services:/ORIENT/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/ORIENT/rotation",
+              "type": "Int",
+              "access": "RO",
+              "unit": "degrees"
+            },
+            {
+              "key": "Services:/ORIENT/locked",
+              "type": "Bool",
+              "access": "control",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/ORIENT/landscape",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/ORIENT/portrait",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/ORIENT/roll",
+              "type": "Float",
+              "access": "RO",
+              "unit": "degrees"
+            },
+            {
+              "key": "Services:/ORIENT/pitch",
+              "type": "Float",
+              "access": "RO",
+              "unit": "degrees"
+            },
+            {
+              "key": "Services:/ORIENT/mode",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/ORIENT/detail",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/VIDEO/orientation",
+              "type": "Int",
+              "access": "RO",
+              "unit": "degrees"
+            },
+            {
+              "key": "Services:/VIDEO/orientation",
+              "type": "Int",
+              "access": "control",
+              "unit": "degrees"
+            }
+          ],
+          "readiness": "ORIENT/ready indicates IMU availability; lock/manual mode distinct from sensor output.",
+          "gap": "Map valid rotation to canonical enum with sensor-not-available status; lock is an OS extension.",
+          "examples": [
+            "src/apps/orientation/orientation.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/services/orientation.cpp",
+        "src/services/video.cpp"
+      ],
+      "declaration_sha256": "fb8981e15dd25a9d6c602fd70a072f61c2e403e41c50a8e96848d688f93d2229"
+    },
+    {
+      "name": "Power",
+      "blob": "2c17f654928d31377193a55d255a5a2f87936ed3",
+      "types": "Battery percent uint8_t 0..100; get_battery_percent returns false without battery estimate; boolean charging/external power.",
+      "lifetime": [
+        "virtual ~Power()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool get_battery_percent(uint8_t& percent) const"
+          ],
+          "status": "adapted",
+          "native": "POWER percent from platform snapshot; native Tab5 voltage/available data may not provide accurate state of charge.",
+          "abi": "services.get(POWER,percent)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Drivers:/SENSORS/power_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SENSORS/percent",
+              "type": "Int",
+              "access": "RO",
+              "unit": "%"
+            },
+            {
+              "key": "Drivers:/SENSORS/mv",
+              "type": "Int",
+              "access": "RO",
+              "unit": "mV"
+            },
+            {
+              "key": "Services:/POWER/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/POWER/percent",
+              "type": "Int",
+              "access": "RO",
+              "unit": "%"
+            },
+            {
+              "key": "Services:/POWER/mv",
+              "type": "Int",
+              "access": "RO",
+              "unit": "mV"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check POWER/ready and valid percent; uncalibrated estimate not a hardware guarantee.",
+          "gap": "Separate battery presence and valid state-of-charge; do not report unknown as 0%.",
+          "examples": [
+            "src/apps/power/power.cpp",
+            "src/apps/hardware/hardware.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual bool is_charging() const"
+          ],
+          "status": "adapted",
+          "native": "POWER charging flag from target; browser charging when available.",
+          "abi": "services.get(POWER,charging)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Drivers:/SENSORS/power_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/SENSORS/charging",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/POWER/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/POWER/charging",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/available_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/ready_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/HARDWARE/busy_mask",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "POWER/ready; charging flag may not represent USB.",
+          "gap": "Separate battery-charger state and power presence validity across targets.",
+          "examples": [
+            "src/apps/power/power.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual bool is_external_power() const"
+          ],
+          "status": "adapted",
+          "native": "POWER usb/source for native providers; web source UNKNOWN, no reliable external-power equivalent.",
+          "abi": "services.get(POWER,usb/source)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Services:/POWER/ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/POWER/usb",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/POWER/source",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/POWER/managed",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check provider; absent USB value not evidence of battery operation.",
+          "gap": "Canonical external source status independent of USB and charging.",
+          "examples": [
+            "src/apps/power/power.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/services/power.cpp",
+        "src/platform/tab5_native/main/platform.cpp",
+        "src/pocketos/peripheral.h"
+      ],
+      "declaration_sha256": "6505ac886f95ec48218b40486e6d48ec0ab56e609237eb1786183e31b6a3615f"
+    },
+    {
+      "name": "Random",
+      "blob": "057109269e99055117404771e3ff95427d4ff05e",
+      "types": "uint32_t deterministic seedable pseudo-random interface; not automatically a cryptographic entropy source.",
+      "lifetime": [
+        "virtual ~Random()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual uint32_t get()",
+            "virtual void seed(uint32_t seed)"
+          ],
+          "status": "missing",
+          "native": "Apps may have local RNG, but no public seedable Random provider.",
+          "abi": "None",
+          "vm": "none",
+          "registry": [],
+          "readiness": "No generic provider readiness.",
+          "gap": "Explicit deterministic per-app generator semantics, separation from cryptographic RNG.",
+          "examples": []
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/app.h",
+        "src/runtime/application_abi.cpp"
+      ],
+      "declaration_sha256": "49440c03e9d3c3730a9a9db9b66dd0411b88655d90a0003ff474a9d3d4e65d4e"
+    },
+    {
+      "name": "Resource",
+      "blob": "821bc1e073966956183e033287c64e24f45da4cc",
+      "types": "Descriptor {uint32_t id; Type type; uint32_t size; const void* data}. Type:uint8_t Binary(0), Image(1), Texture(2), Vector(3), Font(4), Audio(5), Text(6). Borrowed read-only payload; not wire format.",
+      "lifetime": [],
+      "routes": [
+        {
+          "signatures": [],
+          "status": "metadata",
+          "native": "Native static assets and bounded external texture/binary import expose borrowed descriptor.",
+          "abi": "No resource descriptor ABI",
+          "vm": "none",
+          "registry": [],
+          "readiness": "Provider lookup returned non-null; honor lifetime and type.",
+          "gap": "Provide copied descriptor metadata and bounded reads, never raw native pointers.",
+          "examples": [
+            "src/apps/fountain/fountain.cpp",
+            "src/apps/storage/storage.cpp",
+            "src/platform/raith_null/main.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/managed_resources.h",
+        "src/pocketos/contracts/Resource.h",
+        "src/core/context.cpp",
+        "src/platform/raith_null/main.cpp"
+      ],
+      "declaration_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "ResourceManager",
+      "blob": "60151b562b26da86afc75b1aa6c340c2f0712c9a",
+      "types": "Lookup by uint32_t ID, returns borrowed const Resource* or nullptr; manager owns the descriptor and payload.",
+      "lifetime": [
+        "virtual ~ResourceManager()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual const Resource* retrieve(uint32_t resource_id)"
+          ],
+          "status": "native",
+          "native": "Context retrieve_resource resolves built-in and managed external assets on capable targets.",
+          "abi": "No resource lookup API",
+          "vm": "none",
+          "registry": [],
+          "readiness": "Non-null lookup and appropriate Resource::Type; external providers optional.",
+          "gap": "Bounded resource handles and copy operation for VM; preserve read-only ownership.",
+          "examples": [
+            "src/apps/fountain/fountain.cpp",
+            "src/platform/raith_null/main.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/managed_resources.h",
+        "src/core/context.cpp",
+        "src/pocketos/app.h",
+        "src/platform/raith_null/main.cpp"
+      ],
+      "declaration_sha256": "b3f85f7e4c22f8501ddadac07dc36295f0bcacaf6ca104248be5017e3f968560"
+    },
+    {
+      "name": "Socket",
+      "blob": "b0d3ef4fbe25b6b7f39827d25766e4a4e54300f6",
+      "types": "Protocol:uint8_t TCP/UDP; Result:uint8_t Ok, WouldBlock, Closed, Error; Handle uint32_t; INVALID=0. Byte capacities/counts uint32_t, port uint16_t.",
+      "lifetime": [
+        "virtual ~Socket()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual Handle open(Protocol protocol)",
+            "virtual Result connect(Handle handle, const char* address, uint16_t port)",
+            "virtual Result write(Handle handle, const void* data, uint32_t size, uint32_t& transferred)",
+            "virtual Result read(Handle handle, void* data, uint32_t capacity, uint32_t& transferred)",
+            "virtual void close(Handle handle)"
+          ],
+          "status": "missing",
+          "native": "No universal socket provider or native app socket API; HTTP is not TCP/UDP socket access.",
+          "abi": "None",
+          "vm": "none",
+          "registry": [],
+          "readiness": "No socket readiness key.",
+          "gap": "Add permissioned, bounded per-app sockets, nonblocking partial transfers and cleanup on exit.",
+          "examples": []
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/app.h",
+        "src/runtime/application_abi.cpp"
+      ],
+      "declaration_sha256": "2071152994d7d866f1a547af1d454426145cada4476eb0c73f2385ac5b2d4706"
+    },
+    {
+      "name": "System",
+      "blob": "ca896b1116815254c5689e094072d8a0ca4e8eaa",
+      "types": "Version borrowed NUL-terminated string; reset/shutdown bool acceptance before possible restart/poweroff.",
+      "lifetime": [
+        "virtual ~System()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual const char* get_version() const"
+          ],
+          "status": "native",
+          "native": "Core/Services version metadata; native OS version API.",
+          "abi": "services.get(SYSINFO,version)",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Core:/version",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/SYSINFO/version",
+              "type": "String",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Registered system service; key missing means unavailable.",
+          "gap": "No borrowed C string in VM; copied value limited by ABI string size.",
+          "examples": [
+            "src/apps/core/core.cpp"
+          ]
+        },
+        {
+          "signatures": [
+            "virtual bool reset()",
+            "virtual bool shutdown()"
+          ],
+          "status": "privileged",
+          "native": "Platform restart/shutdown hooks and OS/host controls; Tab5 restart available but full poweroff target-dependent.",
+          "abi": "No reset/shutdown ABI",
+          "vm": "none",
+          "registry": [],
+          "readiness": "Only platform/host controls know whether operation supported.",
+          "gap": "Keep reset/shutdown privileged; do not expose unrestricted guest termination or host poweroff.",
+          "examples": []
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/core/pocket_os.cpp",
+        "src/core/bridge.cpp",
+        "src/platform/tab5_native/main/platform.cpp"
+      ],
+      "declaration_sha256": "ad2cf80a35b2942a3d01d017d4e6946e4cb2a2967258e60682125c0f096b6d60"
+    },
+    {
+      "name": "Timer",
+      "blob": "33259e773033726c5f400c18c6a5e4c5d48b7cc6",
+      "types": "uint64_t millis/micros monotonic since startup, not civil time.",
+      "lifetime": [
+        "virtual ~Timer()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual uint64_t millis() const",
+            "virtual uint64_t micros() const"
+          ],
+          "status": "native",
+          "native": "New optional context millis64/micros64 on native Tab5, SDL2, RAITH desktop/null, Android through platform monotonic_micros; existing 32-bit callbacks preserved.",
+          "abi": "Append-only, size-gated system.millis64/micros64 (status plus u64 out); VM SYS_TIME64, old system.millis/micros remain u32",
+          "vm": "system",
+          "registry": [
+            {
+              "key": "Services:/SYSINFO/uptime_ms",
+              "type": "Int",
+              "access": "RO",
+              "unit": "ms"
+            }
+          ],
+          "readiness": "64-bit provider must be present; no claim on other targets; uptime_ms is signed 32-bit projection and can wrap.",
+          "gap": "Add exact clock providers on remaining targets; do not invent extended time or change registry datatype.",
+          "examples": [
+            "src/apps/performance/performance.cpp",
+            "tests/foundation/unit.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/app.h",
+        "src/core/context.cpp",
+        "src/runtime/application_abi.cpp",
+        "src/core/bridge.cpp"
+      ],
+      "declaration_sha256": "5755d9cf8318744201cfc24e95de2bd864ab26a5bc4ebda4d6fdb35e32601e89"
+    },
+    {
+      "name": "Touch",
+      "blob": "48f6dacdba1112c49df204ba14964a2a72182959",
+      "types": "Contact {uint32_t id; int32_t x,y}; get fills caller capacity with active contacts, stable ID until release; pixel coordinates.",
+      "lifetime": [
+        "virtual ~Touch()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual uint32_t get(Contact* contacts, uint32_t capacity) const"
+          ],
+          "status": "adapted",
+          "native": "Platform snapshot maps one active touch to x/y/touching; Silk converts to semantic gestures.",
+          "abi": "services.get(INPUT,...) + ABI semantic event, not raw contacts",
+          "vm": "registry-read",
+          "registry": [
+            {
+              "key": "Drivers:/INPUT/touch_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/touching",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/x",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Drivers:/INPUT/y",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/touch_ready",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/touching",
+              "type": "Bool",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/x",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            },
+            {
+              "key": "Services:/INPUT/y",
+              "type": "Int",
+              "access": "RO",
+              "unit": "—"
+            }
+          ],
+          "readiness": "Check touch_ready, touching, logical dimensions; no contact array or stable ID.",
+          "gap": "Preserve multiple simultaneous contacts/IDs and bounded capacity without interfering with Silk system gestures.",
+          "examples": [
+            "src/apps/input/input.cpp",
+            "tests/foundation/unit.cpp"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/services/input.cpp",
+        "src/silk/silk.cpp",
+        "src/platform/tab5_native/main/platform.cpp"
+      ],
+      "declaration_sha256": "2d93be9639b35c635177b6faaaf511977b28307efbfe7678686347d0868dbe51"
+    },
+    {
+      "name": "Vibration",
+      "blob": "d4665636d3abec879fb33fb92103067130cabf09",
+      "types": "strength uint8_t (0..100), duration_ms uint32_t; nonblocking start/stop, bool start success.",
+      "lifetime": [
+        "virtual ~Vibration()"
+      ],
+      "routes": [
+        {
+          "signatures": [
+            "virtual bool start(uint8_t strength, uint32_t duration_ms)",
+            "virtual void stop()"
+          ],
+          "status": "missing",
+          "native": "No portable haptic provider or app API.",
+          "abi": "None",
+          "vm": "none",
+          "registry": [],
+          "readiness": "No generic vibration capability.",
+          "gap": "Add optional haptics provider, bounded validated duration/strength and exit cleanup.",
+          "examples": []
+        }
+      ],
+      "evidence": [
+        "src/pocketos/platform.h",
+        "src/pocketos/peripheral.h"
+      ],
+      "declaration_sha256": "27b7d732345b4df921e60e6af39aacf6d7e3ada2b526aff1480362f7c23bbed3"
+    }
+  ],
+  "store": {
+    "files": [
+      {
+        "file": "ApplicationManifest.h",
+        "blob": "273fbb20d9f1176e2fcf9275c77bbe5572ccb019"
+      },
+      {
+        "file": "ApplicationManifest.schema.json",
+        "blob": "1258dd94f813f31dd51c3288839cb071d7f311ce"
+      },
+      {
+        "file": "MethodOfBirth.h",
+        "blob": "ca0e5895da05db53486423ca298c03da98ff705e"
+      },
+      {
+        "file": "PlaceOfBirth.h",
+        "blob": "09b32f33c1b521918383e30b01a9dab7f203f876"
+      },
+      {
+        "file": "SparkCreator.h",
+        "blob": "1a6d84827e50a5fee6b79cdbcb532f51129cc44a"
+      }
+    ],
+    "description": "ApplicationManifest and the JSON schema are metadata (not a hardware runtime, a native binary ABI or a VM package format). Schema, provenance and validation remain in Store.",
+    "types": "ApplicationManifest: required borrowed const char* id,name,description,version,author,license,format; optional PlaceOfBirth char[2] (ISO 3166-1 alpha-2, zero pair omitted, not a string); MethodOfBirth and SparkCreator borrowed const char* (nullable, up to 80 Unicode code points). Never infer origin or persist pointers.",
+    "registry": [
+      {
+        "key": "Services:/APPMGR/count",
+        "type": "Int",
+        "access": "RO",
+        "unit": "—"
+      },
+      {
+        "key": "Services:/APPMGR/itemN_id",
+        "type": "String",
+        "access": "RO",
+        "unit": "—"
+      },
+      {
+        "key": "Services:/APPMGR/itemN_name",
+        "type": "String",
+        "access": "RO",
+        "unit": "—"
+      },
+      {
+        "key": "Services:/APPMGR/itemN_desc",
+        "type": "String",
+        "access": "RO",
+        "unit": "—"
+      },
+      {
+        "key": "Services:/APPMGR/itemN_accent",
+        "type": "Int",
+        "access": "RO",
+        "unit": "—"
+      }
+    ],
+    "gap": "APPMGR publishes installed native descriptors, which are not a full Store manifest or contributor identity. No PVM1 metadata operation or automatic Store installation is implied."
+  }
+}

@@ -29,7 +29,7 @@ FOUNTAIN now uses the shared icon IDs. Built-ins take precedence over extension
 providers; unknown IDs still return null if no extension resolves them.
 
 Resource.h and ResourceManager.h are exact snapshots from Contracts commit
-dfc745064b8c35850cfd7b109e4a51248aeea5d0, vendored under
+4fc27a97f209f231f355785defb20fee5df6c1d3, vendored under
 src/pocketos/contracts for offline/freestanding builds. Hosted NULL acceptance
 compares them byte for byte to the pinned upstream headers. FAST now also checks
 the three snapshots against recorded upstream Git blob IDs without network access.

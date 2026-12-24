@@ -3,6 +3,7 @@
 namespace {
 
 constexpr float RADIANS_TO_DEGREES = 57.2957795f;
+constexpr float STANDARD_GRAVITY_MPS2 = 9.80665f;
 constexpr float MIN_ORIENTATION_GRAVITY = 0.35f;
 constexpr float ORIENTATION_HYSTERESIS = 1.15f;
 
@@ -122,6 +123,11 @@ void service_orientation_update(ServiceContext& c) {
     c.push("ax", PocketOSValue::real(ax));
     c.push("ay", PocketOSValue::real(ay));
     c.push("az", PocketOSValue::real(az));
+    // Preserve legacy g values; these aliases match the Accelerometer contract
+    // SI unit, using the same platform-normalized orientation axes.
+    c.push("ax_mps2", PocketOSValue::real(ax * STANDARD_GRAVITY_MPS2));
+    c.push("ay_mps2", PocketOSValue::real(ay * STANDARD_GRAVITY_MPS2));
+    c.push("az_mps2", PocketOSValue::real(az * STANDARD_GRAVITY_MPS2));
     c.push("gx", PocketOSValue::real(gx));
     c.push("gy", PocketOSValue::real(gy));
     c.push("gz", PocketOSValue::real(gz));

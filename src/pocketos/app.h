@@ -250,6 +250,9 @@ public:
 
     uint32_t millis() const;
     uint32_t micros() const;
+    // Exact Timer contract values; false when no 64-bit provider is available.
+    bool millis64(uint64_t& value) const;
+    bool micros64(uint64_t& value) const;
     void profile_render(PocketOSRenderStage stage,uint32_t elapsed_us);
     uint16_t width() const;
     uint16_t height() const;

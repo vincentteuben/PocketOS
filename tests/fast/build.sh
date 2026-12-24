@@ -10,6 +10,7 @@ esac
 ROOT=.
 . ./src/sources.sh
 sh tests/fast/check_contracts.sh
+python3 -B tools/check_contract_coverage.py --check
 python3 -B tests/test_wasm_build_identity.py
 python3 -B tools/check_registry_schema.py --check
 # Verify the editable design master and checked-in, freestanding path table.
@@ -52,6 +53,7 @@ fi
 make -j"$JOBS" -f tests/fast/Makefile CXX="$CXX" \
     SOURCES="$POCKETOS_ALL_SOURCES $POCKETOS_APP_SOURCES tests/foundation/unit.cpp"
 build/fast/unit
+build/fast/vm_contract_bridge
 build/fast/time_display
 build/fast/clock_outlines
 build/fast/pocketgui_components

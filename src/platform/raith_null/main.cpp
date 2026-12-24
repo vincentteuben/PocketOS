@@ -353,13 +353,14 @@ void update(void* p,PocketOSPlatformState* s) {
 }
 bool init(void* p,PocketOSPlatformState* s){if(!s)return false;update(p,s);return true;}
 uint32_t millis(void* p){return static_cast<uint32_t>(a(p).vm.timer.millis());}
-uint32_t micros(void* p){
+uint64_t micros64(void* p){
 #if defined(POCKETOS_RAITH_LINUX) && !defined(_WIN32)
     // Account for actual CPU/render time before SleepyCore computes its budget.
     a(p).vm.sync_time();
 #endif
-    return static_cast<uint32_t>(a(p).vm.timer.micros());
+    return a(p).vm.timer.micros();
 }
+uint32_t micros(void* p){return static_cast<uint32_t>(micros64(p));}
 void delay(void* p,uint32_t ms){
 #ifdef POCKETOS_RAITH_LINUX
     auto& t=a(p);
@@ -521,7 +522,7 @@ bool quit(void* p){return a(p).vm.system.request!=raith::null_target::NullSystem
 PocketOSPlatform platform(Adapter& t){
     PocketOSPlatform p;
     p.user=&t;p.video_width=W;p.video_height=H;p.video_format=PocketOSPixelFormat::RGB565;
-    p.button_count=2;p.init=init;p.update=update;p.millis=millis;p.micros=micros;p.delay_ms=delay;
+    p.button_count=2;p.init=init;p.update=update;p.millis=millis;p.micros=micros;p.monotonic_micros=micros64;p.delay_ms=delay;
     p.video_framebuffer=framebuffer;p.video_blit_rgb565=blit;p.video_orientation=orientation;
     p.console_write=console_write;p.serial_write=console_write;p.storage_read=storage_read;p.storage_write=storage_write;p.storage_read_checked=storage_read_checked;
     p.audio_play_pcm_s16=play;p.audio_tone=tone;p.audio_volume=volume;p.network_scan=scan;p.network_http=http;

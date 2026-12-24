@@ -18,7 +18,7 @@ def checkout(name,repo,rev):
         raise RuntimeError("Dependency revision mismatch: "+name)
     return p
 ports=checkout("raith-ports","vincentteuben/raith-ports","bc90a58ab8d05f94d1db8c0de466727b8418b8cc")
-contracts=checkout("contracts","vincentteuben/PocketOS-Contracts","dfc745064b8c35850cfd7b109e4a51248aeea5d0")
+contracts=checkout("contracts","vincentteuben/PocketOS-Contracts","4fc27a97f209f231f355785defb20fee5df6c1d3")
 target=ports/"targets/waveshare-amoled-18"
 env.Append(CPPPATH=[str(target/"include"),str(contracts)])
 spec=importlib.util.spec_from_file_location("waveshare_raith_deps",target/"deps.py")

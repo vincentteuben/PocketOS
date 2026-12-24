@@ -1,6 +1,6 @@
 # Display
 
-**Status:** Implemented, format/profile dependent · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/dfc745064b8c35850cfd7b109e4a51248aeea5d0/Display.h) · [Index](CONTRACTS.md)
+**Status:** Implemented, format/profile dependent · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/4fc27a97f209f231f355785defb20fee5df6c1d3/Display.h) · [Index](CONTRACTS.md) · [Current operation coverage](CONTRACT_COVERAGE.md#display)
 
 ## Contract
 

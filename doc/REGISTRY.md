@@ -29,3 +29,24 @@ layer plus path is the identity: DRIVER /VIDEO/brightness and SERVICE
   inventory; the FAST check verifies literal application reads/writes against
   them. Dynamic families are deliberately bounded, e.g. theme c0..5 and app
   metadata index. Runtime tests verify real producers plus rejected writes.
+
+## Contract-oriented telemetry
+
+The canonical contracts define types and behavior, not registry paths. See
+[the contract audit](CONTRACTS.md) for per-method coverage and unsupported or
+target-dependent operations. Existing application bindings retain their
+original units: `ORIENT/ax,ay,az` are in g. The new read-only
+`ORIENT/ax_mps2,ay_mps2,az_mps2` aliases convert to m/s² on sensor updates;
+read them only while `ORIENT/ready` is true. Platform axis conventions still
+need target-specific qualification against the contract. `DATETIME/calendar_ready`
+separately marks a valid calendar date (not a guarantee of UTC).
+`NETWORK/ready` represents driver availability, not association. The native
+peripheral snapshot supplies `connection_known`, `connected` and
+`ip_address` when an actual Wi-Fi provider is available. If readiness or the
+snapshot is lost these become unknown/false/empty; read `connection_known`
+first. Browser online hints are never treated as proven association.
+
+No passwords, handles, native pointers or bulk data are published. The 64-bit
+Timer contract has separate, size-gated System ABI calls rather than changing
+existing Int registry entries or the v1.0 service-value layout. The legacy
+`SYSINFO/uptime_ms` and 32-bit app callbacks retain their original semantics.

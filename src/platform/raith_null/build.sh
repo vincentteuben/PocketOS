@@ -11,15 +11,15 @@ get() {
     [ "$(git -C "$OUT/$1" rev-parse HEAD)" = "$3" ] && [ -z "$(git -C "$OUT/$1" status --porcelain --untracked-files=all)" ]
 }
 get raith-ecade94 raith ecade94f47cfa7d60a996b05a2577bf8e372f041
-get contracts-dfc7450 PocketOS-Contracts dfc745064b8c35850cfd7b109e4a51248aeea5d0
+get contracts-4fc27a9 PocketOS-Contracts 4fc27a97f209f231f355785defb20fee5df6c1d3
 get atum atum 235cc76ee0e51faa3487a875a4f2c26d9e31c93a
-cmp src/pocketos/contracts/File.h "$OUT/contracts-dfc7450/File.h"
-cmp src/pocketos/contracts/Resource.h "$OUT/contracts-dfc7450/Resource.h"
-cmp src/pocketos/contracts/ResourceManager.h "$OUT/contracts-dfc7450/ResourceManager.h"
+cmp src/pocketos/contracts/File.h "$OUT/contracts-4fc27a9/File.h"
+cmp src/pocketos/contracts/Resource.h "$OUT/contracts-4fc27a9/Resource.h"
+cmp src/pocketos/contracts/ResourceManager.h "$OUT/contracts-4fc27a9/ResourceManager.h"
 ROOT=.
 . ./src/sources.sh
 "${CXX:-clang++}" -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -DATUM_BURNER_NULL -DPOCKETOS_RAITH_NULL \
-    -Isrc -I"$TARGET" -I"$OUT/raith-ecade94/include" -I"$OUT/contracts-dfc7450" -I"$OUT/atum/include" \
+    -Isrc -I"$TARGET" -I"$OUT/raith-ecade94/include" -I"$OUT/contracts-4fc27a9" -I"$OUT/atum/include" \
     $POCKETOS_ALL_SOURCES $POCKETOS_APP_SOURCES "$TARGET/main.cpp" \
     "$OUT/atum/src/target/posix/bootloader.cpp" -o "$OUT/PocketOS-RAITH-NULL"
 cd "$OUT"

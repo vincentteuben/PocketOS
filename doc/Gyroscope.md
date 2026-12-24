@@ -1,6 +1,6 @@
 # Gyroscope
 
-**Status:** Partial · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/dfc745064b8c35850cfd7b109e4a51248aeea5d0/Gyroscope.h) · [Index](CONTRACTS.md)
+**Status:** Partial · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/4fc27a97f209f231f355785defb20fee5df6c1d3/Gyroscope.h) · [Index](CONTRACTS.md) · [Current operation coverage](CONTRACT_COVERAGE.md#gyroscope)
 
 ## Contract
 
@@ -8,10 +8,11 @@
 
 ## PocketOS support
 
-Platform `gyro_x/y/z` in degrees/s, `imu_ready`; SENSORS `gx/gy/gz`, ORIENT and GYROACCEL. Legacy SDL2 simulated motion; browser motion when available; RAITH desktop physical sensor unavailable. No native Tab5/Android gyro qualification established. Do not assume sensor readiness.
+Platform `gyro_x/y/z` in degrees/s, `imu_ready`; SENSORS `gx/gy/gz`, ORIENT and GYROACCEL. Legacy SDL2 simulated motion; browser motion when available; RAITH desktop physical sensor unavailable. Native Tab5 BMI270 source supplies gyro samples. Check `ORIENT/ready`; no hardware acceptance is inferred from this source path.
 
 ## Source
 
+- [src/platform/tab5_native/main/platform.cpp](../src/platform/tab5_native/main/platform.cpp)
 - [src/drivers/sensors.cpp](../src/drivers/sensors.cpp)
 - [src/services/orientation.cpp](../src/services/orientation.cpp)
 - [src/platform/linux_sdl/platform_sdl.cpp](../src/platform/linux_sdl/platform_sdl.cpp)

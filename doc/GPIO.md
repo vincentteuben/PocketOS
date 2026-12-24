@@ -1,6 +1,6 @@
 # GPIO
 
-**Status:** Contract only / not verified · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/dfc745064b8c35850cfd7b109e4a51248aeea5d0/GPIO.h) · [Index](CONTRACTS.md)
+**Status:** Restricted native Tab5 expansion-pin adapter; generic contract pending · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/4fc27a97f209f231f355785defb20fee5df6c1d3/GPIO.h) · [Index](CONTRACTS.md) · [Current operation coverage](CONTRACT_COVERAGE.md#gpio)
 
 ## Contract
 
@@ -8,10 +8,12 @@
 
 ## PocketOS support
 
-No generic GPIO or ADC callback in PocketOSPlatform; RAITH desktop explicitly unavailable. Hardware drivers may use pins internally, not an app GPIO capability. Pin numbering is platform-defined.
+The native Tab5 provider exposes `ExpansionPinRead/Write` for permitted connector pins only, with validated pin/level and denials for reserved pins. This is not a generic GPIO set-mode or ADC API. No generic arbitrary SoC pin access or analog millivolts route exists; no VM GPIO opcode. Check `HARDWARE` masks and provider result.
 
 ## Source
 
+- [src/pocketos/peripheral.h](../src/pocketos/peripheral.h)
+- [src/platform/tab5_native/main/extended.hpp](../src/platform/tab5_native/main/extended.hpp)
 - [src/pocketos/platform.h](../src/pocketos/platform.h)
 - [src/platform/raith_linux/README.md](../src/platform/raith_linux/README.md)
 

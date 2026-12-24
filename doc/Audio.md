@@ -1,6 +1,6 @@
 # Audio
 
-**Status:** Implemented, target-dependent · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/dfc745064b8c35850cfd7b109e4a51248aeea5d0/Audio.h) · [Index](CONTRACTS.md)
+**Status:** Implemented, target-dependent · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/4fc27a97f209f231f355785defb20fee5df6c1d3/Audio.h) · [Index](CONTRACTS.md) · [Current operation coverage](CONTRACT_COVERAGE.md#audio)
 
 ## Contract
 
@@ -8,10 +8,12 @@ PCM16 signed, interleaved stereo, 44,100 Hz. `available()`, `write(samples, fram
 
 ## PocketOS support
 
-OS AUDIO service: mute, volume 0–100, tone (`hz`, `ms`); app `beep(hz, duration_ms)`. Platform supports optional one-shot PCM16, looping PCM and queued replacement at next loop boundary; rates/channels are explicit and may differ from the contract. RIDDIM includes sequencer, instruments, mixer, keyboard, pattern bank and song arranger on supported targets. RAITH Linux/Windows use SDL3; legacy SDL2 supports tone/clip; WASM audio requires user activation; Android uses AudioTrack with JNI copy, pause/surface-loss handling and no background playback. Tab5/Cardputer audio not established in current adapters. Do not equate clip transport with unrestricted contract streaming; no guaranteed gap-free playback. See [RIDDIM](riddim.md).
+OS AUDIO service: mute, volume 0–100, tone (`hz`, `ms`); app `beep(hz, duration_ms)`. Platform supports optional one-shot PCM16, looping PCM and queued replacement at next loop boundary; rates/channels are explicit and may differ from the contract. RIDDIM includes sequencer, instruments, mixer, keyboard, pattern bank and song arranger on supported targets. RAITH Linux/Windows use SDL3; legacy SDL2 supports tone/clip; WASM audio requires user activation; Android uses AudioTrack with JNI copy, pause/surface-loss handling and no background playback. Native Tab5 exposes tone/volume and 16 kHz bounded Peripheral PCM blocks; no canonical nonblocking 44.1 kHz Audio write/available queue. Legacy targets remain provider-dependent. Do not equate clip transport with unrestricted contract streaming; no guaranteed gap-free playback. See [RIDDIM](riddim.md).
 
 ## Source
 
+- [src/pocketos/peripheral.h](../src/pocketos/peripheral.h)
+- [src/platform/tab5_native/main/extended.hpp](../src/platform/tab5_native/main/extended.hpp)
 - [src/services/audio.cpp](../src/services/audio.cpp)
 - [src/platform/raith_null/main.cpp](../src/platform/raith_null/main.cpp)
 - [src/platform/android/native_entry.cpp](../src/platform/android/native_entry.cpp)

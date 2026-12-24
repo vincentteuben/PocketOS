@@ -65,7 +65,13 @@ typedef struct PocketOSAbiSystemApi {
     PocketOSAbiStatus (*invalidate)(PocketOSAbiAppHandle*);
     PocketOSAbiStatus (*launch)(PocketOSAbiAppHandle*, const char* app_id,
                                 size_t app_id_length);
+    /* Append-only optional Timer extension. Version 1.0 prefix is unchanged.
+       Check struct_size before accessing either callback; absent providers
+       return CAPABILITY_MISSING, never a widened wrapping 32-bit counter. */
+    PocketOSAbiStatus (*millis64)(PocketOSAbiAppHandle*, uint64_t* value);
+    PocketOSAbiStatus (*micros64)(PocketOSAbiAppHandle*, uint64_t* value);
 } PocketOSAbiSystemApi;
+#define POCKETOS_ABI_SYSTEM_V1_SIZE offsetof(PocketOSAbiSystemApi, millis64)
 
 typedef struct PocketOSAbiServiceApi {
     uint32_t struct_size;

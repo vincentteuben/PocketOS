@@ -272,6 +272,9 @@ struct PocketOSPlatform {
     // denotes failed presentation. Succeed with an empty mask if phase
     // details are unavailable. Submit may include hardware cache maintenance.
     bool (*video_present_profile)(void*, PocketOSPresentProfile*) = nullptr;
+    // Exact monotonic microseconds since provider startup. Optional: never
+    // manufacture this by widening a wrapping uint32_t callback.
+    uint64_t (*monotonic_micros)(void* user) = nullptr;
 };
 
 PocketOSPlatform pocket_os_platform_default();
