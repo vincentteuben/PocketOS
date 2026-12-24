@@ -32,3 +32,7 @@ maintainer review. Next physical test: compare benchmark with serial
 logging OFF and ON, collect VSYNC, PRESENT, ROTATE_COST and LOG_IO.
 Target >=25 FPS, P99 <=40 ms, no >50 ms over 15 minutes; no visual
 regression. Serial backpressure is lower priority than pacing.
+
+## Closeout — 24 December 2026
+
+Approved head `c215abe` merged via #103 as `5455d21`. All 13 main push workflows succeeded. Vincent reports stable TAB5 operation after 15 minutes and asked to resume general development from this baseline. The final per-orientation numerical cadence gate and logging ON/OFF comparison remain unrecorded; do not infer them from visual stability. See [the sprint crown and verified engineering closeout](2026-12-24_smooth-as-silk_sprint_crown.md).

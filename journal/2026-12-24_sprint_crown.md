@@ -50,3 +50,7 @@ CP sets a single chip in the middle of Eline’s design. “One core. Every pixe
 - Git blob: `73970146c7e4737a8f683dbb9c49ff7d1b52aadf`
 
 ❤️💛💚 0x1337 — Hey ho, let's go!
+
+## Later milestone — Smooth as Silk
+
+The second milestone on 24 December earned a separate [Smooth as Silk companion crown](2026-12-24_smooth-as-silk_sprint_crown.md), following the protected merges of #102 and #103, 13/13 successful main push workflows and Vincent's reported 15-minute TAB5 stability. The original Single-Core Crown above is unchanged; the companion journal records exact CI, FAST and remaining physical measurement limits.
