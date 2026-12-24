@@ -2,13 +2,25 @@
 
 namespace pocketos {
 
-static void publish_video_state(ServiceContext& c) {
+static void publish_video_state(ServiceContext& c,bool force=false) {
     c.push("ready",PocketOSValue::boolean(c.driver_bool("VIDEO","ready")));
     c.push("width",PocketOSValue::integer(c.driver_int("VIDEO","width")));
     c.push("height",PocketOSValue::integer(c.driver_int("VIDEO","height")));
     c.push("format",PocketOSValue::integer(c.driver_int("VIDEO","format",-1)));
-    c.push("fps", PocketOSValue::real(c.driver_float("VIDEO", "fps")));
-    c.push("frame_ms", PocketOSValue::real(c.driver_float("VIDEO", "frame_ms")));
+    auto* s=S(c.os());
+    if(force||s->video_service_epoch_ms!=s->fps_epoch_ms){
+        s->video_service_epoch_ms=s->fps_epoch_ms;
+        c.push("fps",PocketOSValue::real(c.driver_float("VIDEO","fps")));
+        c.push("present_fps",PocketOSValue::real(c.driver_float("VIDEO","present_fps",-1.0f)));
+        c.push("render_fps",PocketOSValue::real(c.driver_float("VIDEO","render_fps",-1.0f)));
+        c.push("render_attempts",PocketOSValue::integer(c.driver_int("VIDEO","render_attempts",-1)));
+        c.push("present_frames",PocketOSValue::integer(c.driver_int("VIDEO","present_frames",-1)));
+        c.push("skipped_no_damage",PocketOSValue::integer(c.driver_int("VIDEO","skipped_no_damage",-1)));
+        c.push("skipped_same_pixels",PocketOSValue::integer(c.driver_int("VIDEO","skipped_same_pixels",-1)));
+        c.push("present_failed",PocketOSValue::integer(c.driver_int("VIDEO","present_failed",-1)));
+    }
+    c.push("frame_ms",PocketOSValue::real(c.driver_float("VIDEO","frame_ms")));
+    c.push("render_frame_ms",PocketOSValue::real(c.driver_float("VIDEO","render_frame_ms",-1.0f)));
 }
 
 static void publish_render_profile(ServiceContext& c,bool force=false) {
@@ -39,6 +51,14 @@ static void publish_render_profile(ServiceContext& c,bool force=false) {
     c.push("profile_p95_us",PocketOSValue::integer(p95));
     c.push("profile_p99_us",PocketOSValue::integer(p99));
     c.push("profile_history_samples",PocketOSValue::integer(snapshot.history.count));
+    const auto& counts=snapshot.history.frames;
+    c.push("profile_render_fps",PocketOSValue::real(snapshot.history.render_fps()));
+    c.push("profile_present_fps",PocketOSValue::real(snapshot.history.present_fps()));
+    c.push("profile_render_attempts",PocketOSValue::integer(snapshot.history.count?static_cast<int32_t>(counts.attempts()):-1));
+    c.push("profile_present_frames",PocketOSValue::integer(snapshot.history.count?static_cast<int32_t>(counts.get(PresentOutcome::Presented)):-1));
+    c.push("profile_skipped_no_damage",PocketOSValue::integer(snapshot.history.count?static_cast<int32_t>(counts.get(PresentOutcome::NoDamage)):-1));
+    c.push("profile_skipped_same_pixels",PocketOSValue::integer(snapshot.history.count?static_cast<int32_t>(counts.get(PresentOutcome::SamePixels)):-1));
+    c.push("profile_present_failed",PocketOSValue::integer(snapshot.history.count?static_cast<int32_t>(counts.get(PresentOutcome::Failed)):-1));
     c.push("profile_changed_permille",PocketOSValue::integer(snapshot.changed_permille));
     c.push("profile_rotated_permille",PocketOSValue::integer(snapshot.rotated_permille));
     c.push("profile_skipped",PocketOSValue::integer(snapshot.skipped?1:0));
@@ -47,7 +67,7 @@ static void publish_render_profile(ServiceContext& c,bool force=false) {
 }
 
 bool service_video_init(ServiceContext& c) {
-    publish_video_state(c);
+    publish_video_state(c,true);
     c.push("profile_mode",PocketOSValue::integer(0));
     publish_render_profile(c,true);
     c.push("brightness", PocketOSValue::integer(

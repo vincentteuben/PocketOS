@@ -17,6 +17,9 @@ public:
 
     bool init();
     void loop();
+    // Optional outer platform-loop pacing time measured around its own
+    // synchronous delay, attributed to the next render interval.
+    void note_idle_us(uint32_t elapsed_us);
     void invalidate();
     void log_info(const char* source,const char* message);
 
@@ -31,7 +34,7 @@ private:
     struct State;
 #ifndef POCKETOS_STATE_STORAGE_BYTES
 #if POCKET_OS_SERVICE_VIDEO
-#define POCKETOS_STATE_STORAGE_BYTES 102400
+#define POCKETOS_STATE_STORAGE_BYTES 104448
 #else
 #define POCKETOS_STATE_STORAGE_BYTES 90112
 #endif

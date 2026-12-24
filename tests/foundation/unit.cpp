@@ -6453,3 +6453,5 @@ TEST(DesktopAudio_PrimesAndRefillsRatherThanLosingElapsedFrames){
 
 #include "system_video_cases.h"
 #include "tab5_rotation_cases.h"
+
+#include "video_rate_cases.h"

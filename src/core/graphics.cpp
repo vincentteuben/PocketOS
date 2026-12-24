@@ -511,6 +511,20 @@ bool Graphics::clear_retaining_prefix(int x,int y,int w,int h,uint16_t bg,const 
 #if defined(POCKETOS_GRAPHICS_RETAINED_REGIONS) && POCKETOS_GRAPHICS_RETAINED_REGIONS
     if(!ready()||!key||!prefix||prefix>bytes||bytes>RetainedKeyBytes||
        (prefix<bytes&&!previous_key))return false;
+    // A complete unchanged scene already on scanout needs no new writable
+    // page. This is safe even if that page is stale: keep the displayed
+    // page as the read-only logical image until an actual draw. A prefix
+    // match alone is insufficient; every key byte must match the front.
+    if(previous_&&!damage_.valid&&x==0&&y==0&&w==width_&&h==height_){
+        for(const auto& front:retained_){
+            const auto& r=front.rect;
+            if(front.page==previous_&&r.valid&&r.x==x&&r.y==y&&r.w==w&&r.h==h&&
+               front.bytes==bytes&&memcmp(front.key,key,bytes)==0){
+                if(previous_key)memcpy(previous_key,front.key,bytes);
+                ++retained_hits_;return true;
+            }
+        }
+    }
     auto* cached=retained_page();
     if(!cached||!cached->rect.valid||cached->bytes!=bytes)return false;
     const auto& r=cached->rect;

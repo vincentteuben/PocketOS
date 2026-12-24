@@ -26,12 +26,65 @@ struct RotationTiles {
     }
 };
 
+// Per-orientation elapsed-cost model. All rates are expressed as the
+// estimated microseconds of one full logical frame's worth of work. Keep
+// initial estimates conservative, then learn from this actual board rather
+// than assuming a CPU tile costs the same as a PPA pixel. The submit/fence
+// costs are common to either non-skipped scanout path.
+struct RotationCosts {
+    uint32_t cpu_us=0,ppa_us=0,partial_cpu_us=0,diff_us=0,shadow_us=0;
+    static constexpr size_t MinRatePixels=Pixels/128;
+    static constexpr uint32_t MaxRateUs=2000000;
+    static uint32_t smooth(uint32_t old,uint32_t sample){
+        if(!sample)return old;
+        if(sample>MaxRateUs)sample=MaxRateUs;
+        return old?uint32_t((uint64_t(old)*3+sample+2)/4):sample;
+    }
+    static uint32_t rate(uint32_t old,uint32_t elapsed,size_t pixels){
+        // Tiny calls are dominated by timer/call overhead; do not amplify
+        // those measurements into bogus full-frame projections.
+        if(pixels<MinRatePixels||!elapsed)return old;
+        const uint64_t projected=(uint64_t(elapsed)*Pixels+pixels/2)/pixels;
+        return smooth(old,projected>MaxRateUs?MaxRateUs:uint32_t(projected));
+    }
+    void full(PresentPath path,uint32_t elapsed){
+        if(path==PresentPath::Accelerated)ppa_us=smooth(ppa_us,elapsed);
+        else if(path==PresentPath::Software)cpu_us=smooth(cpu_us,elapsed);
+    }
+    void partial(uint32_t elapsed,size_t pixels){partial_cpu_us=rate(partial_cpu_us,elapsed,pixels);}
+    void compare(uint32_t elapsed,size_t pixels){diff_us=rate(diff_us,elapsed,pixels);}
+    void shadow(uint32_t elapsed,size_t pixels){shadow_us=rate(shadow_us,elapsed,pixels);}
+    bool prefer_ppa(bool available)const{
+        // Until measured, prefer the existing verified PPA path. Avoid
+        // switching to CPU over a small/noisy difference in elapsed time.
+        return available&&(!cpu_us||!ppa_us||uint64_t(cpu_us)*9>=uint64_t(ppa_us)*8);
+    }
+    size_t budget(size_t compare_pixels,bool ppa_available)const{
+        const uint32_t full_us=prefer_ppa(ppa_available)?ppa_us:cpu_us;
+        constexpr size_t Cap=Pixels/4;
+        if(!full_us)return Cap/2;
+        // The unmeasured starting rates are conservative estimates, not
+        // claimed timings: charge comparison/shadow at one quarter of full
+        // rotate cost each. Learned rates replace them as data arrives.
+        const uint32_t diff=diff_us?diff_us:full_us/4;
+        const uint32_t shadow=shadow_us?shadow_us:full_us/4;
+        const uint32_t cpu=partial_cpu_us?partial_cpu_us:cpu_us?cpu_us+cpu_us/4:full_us*2u;
+        const uint64_t comparison=(uint64_t(diff)*compare_pixels+Pixels-1)/Pixels;
+        // Require margin versus the full path; budget shadow conservatively
+        // for every repaired tile (only current changes are copied for real).
+        const uint64_t limit=uint64_t(full_us)*7/8;
+        if(comparison>=limit)return 0;
+        const uint64_t allowed=(limit-comparison)*Pixels/(uint64_t(cpu)+shadow);
+        return allowed<Cap?size_t(allowed):Cap;
+    }
+};
+
 enum class RotationWork { Skip, Partial, Full };
 struct RotationPlan {
     RotationWork work=RotationWork::Full;
     RotationTiles changed{},repair{};
     int32_t changed_pixels=-1; // exact only after a complete comparison
-    size_t rotated_pixels=Pixels;
+    size_t rotated_pixels=Pixels, compared_pixels=0, shadow_pixels=0;
     bool rebase=false, dense=false;
 };
 
@@ -46,18 +99,27 @@ public:
     static constexpr size_t PartialBudget=Pixels/4;
     static constexpr unsigned DenseCooldown=8;
     void reset(){*this={};}
-    RotationPlan plan(int r,Rect damage,const uint16_t* frame,const uint16_t* shadow,bool force)const{
+    POCKETOS_TAB5_ROTATION_HOT RotationPlan plan(int r,Rect damage,const uint16_t* frame,const uint16_t* shadow,bool force,size_t budget=PartialBudget)const{
         RotationPlan p{};
         if(!rotation_ok(r)||!r||!frame||!shadow||!logical_valid(r,damage))return p;
-        if(force){p.rebase=true;return p;}
+        if(force){p.rebase=budget>0;p.dense=!budget;p.shadow_pixels=p.rebase?Pixels:0;return p;}
         if(cooldown_)return p;
-        if(!valid_){p.rebase=true;return p;}
+        // No cost headroom for a comparison of this damage rectangle. Do
+        // not sweep or refresh the shadow only to transform the full frame.
+        if(!budget){p.dense=true;return p;}
+        if(!valid_){p.rebase=true;p.shadow_pixels=Pixels;return p;}
         const int w=width(r),h=height(r),end=damage.x+damage.w;
         int32_t changed=0;size_t area=0;
+        // The next page may be one generation stale. Check its true repair
+        // cost immediately when a changed tile is discovered rather than
+        // wait until the end of a potentially expensive whole-frame scan.
+        p.repair=stale_;
+        size_t repair_area=p.repair.area(w,h);
         // First compare contiguous rows; only inspect differing tile spans.
         // Bail out on dense animation before spending a whole frame comparing.
         for(int y=damage.y;y<damage.y+damage.h;++y){
             const auto* a=frame+size_t(y)*w;const auto* b=shadow+size_t(y)*w;
+            p.compared_pixels+=size_t(damage.w);
             if(memcmp(a+damage.x,b+damage.x,size_t(damage.w)*2)==0)continue;
             for(int x=damage.x;x<end;){
                 const int edge=(x/RotationTiles::Side+1)*RotationTiles::Side;
@@ -67,9 +129,13 @@ public:
                         p.changed.mark(x,y);
                         const int tx=x/RotationTiles::Side*RotationTiles::Side;
                         const int ty=y/RotationTiles::Side*RotationTiles::Side;
-                        area+=size_t(w-tx<RotationTiles::Side?w-tx:RotationTiles::Side)*
-                              size_t(h-ty<RotationTiles::Side?h-ty:RotationTiles::Side);
-                        if(area>PartialBudget){p.dense=true;return p;}
+                        const size_t tile_area=size_t(w-tx<RotationTiles::Side?w-tx:RotationTiles::Side)*
+                                               size_t(h-ty<RotationTiles::Side?h-ty:RotationTiles::Side);
+                        area+=tile_area;
+                        if(!p.repair.has(x/RotationTiles::Side,y/RotationTiles::Side)){
+                            p.repair.mark(x,y);repair_area+=tile_area;
+                        }
+                        if(area>budget||repair_area>budget){p.dense=true;return p;}
                     }
                     for(int i=x;i<right;++i)if(a[i]!=b[i])++changed;
                 }
@@ -78,15 +144,14 @@ public:
         }
         p.changed_pixels=changed;
         if(!changed){p.work=RotationWork::Skip;p.rotated_pixels=0;return p;}
-        p.repair=p.changed;p.repair.merge(stale_);
-        const size_t repair_area=p.repair.area(w,h);
-        if(!back_unknown_&&repair_area<=PartialBudget){
+        p.shadow_pixels=area;
+        if(!back_unknown_&&repair_area<=budget){
             p.work=RotationWork::Partial;p.rotated_pixels=repair_area;
         }
         return p;
     }
     // Called only for a valid partial plan and the fenced writable page.
-    bool rotate_partial(const RotationPlan& p,int r,uint16_t* dst,const uint16_t* frame)const{
+    POCKETOS_TAB5_ROTATION_HOT bool rotate_partial(const RotationPlan& p,int r,uint16_t* dst,const uint16_t* frame)const{
         if(p.work!=RotationWork::Partial||!dst||!frame||!rotation_ok(r)||!r)return false;
         bool ok=true;const int w=width(r);
         p.repair.runs(w,height(r),[&](Rect a){
@@ -96,7 +161,7 @@ public:
     }
     // Advance the history only after the hardware fence succeeds. During
     // dense animation avoid repeated full-shadow copies; probe again later.
-    void commit(const RotationPlan& p,int r,const uint16_t* frame,uint16_t* shadow){
+    POCKETOS_TAB5_ROTATION_HOT void commit(const RotationPlan& p,int r,const uint16_t* frame,uint16_t* shadow){
         if(p.work==RotationWork::Skip)return;
         if(p.dense){valid_=false;back_unknown_=true;cooldown_=DenseCooldown;return;}
         if(cooldown_&&!p.rebase){--cooldown_;return;}

@@ -188,6 +188,36 @@ TEST(Graphics_ExtractedLauncherCatalogueRendersEverySymbol) {
 }
 
 #if defined(POCKETOS_GRAPHICS_RETAINED_REGIONS) && POCKETOS_GRAPHICS_RETAINED_REGIONS
+TEST(Graphics_UnchangedFrontSceneSkipsAlternatingPageWithoutTouchingPixels) {
+    using namespace pocketos;
+    constexpr int W=3,H=2,N=W*H;
+    uint16_t a[]={0xA55A,BLACK,BLACK,BLACK,BLACK,BLACK,BLACK,0x5AA5};
+    uint16_t b[]={0xA55A,BLUE,BLUE,BLUE,BLUE,BLUE,BLUE,0x5AA5};
+    const uint16_t key[]={17,42},changed[]={17,43};
+    const uint16_t original[]={RED,BLACK,BLACK,BLACK,BLACK,GREEN};
+    const uint16_t untouched[]={BLUE,BLUE,BLUE,BLUE,BLUE,BLUE};
+    const uint16_t next[]={RED,BLACK,BLACK,BLACK,WHITE,GREEN};
+    Graphics g;g.attach(a+1,N,W,H);g.begin_frame();
+    g.clear(BLACK);g.pixel(0,0,RED);g.pixel(2,1,GREEN);
+    g.remember_region(0,0,W,H,key,sizeof(key));
+    g.attach_next(b+1,N);g.begin_frame();
+    uint16_t old[2]{};
+    EXPECT_TRUE(g.clear_retaining_prefix(0,0,W,H,BLACK,key,sizeof(key),sizeof(key[0]),old));
+    EXPECT_EQ(old[0],17);EXPECT_EQ(old[1],42);
+    EXPECT_FALSE(g.damage().valid);
+    EXPECT_TRUE(graphics_test::matches_rgb565(static_cast<const Graphics&>(g).pixels(),N,W,H,W,original));
+    EXPECT_TRUE(graphics_test::matches_rgb565(b+1,N,W,H,W,untouched));
+    g.remember_region(0,0,W,H,key,sizeof(key)); // no false back-page claim
+    g.begin_frame();
+    EXPECT_FALSE(g.clear_retaining_prefix(0,0,W,H,BLACK,changed,sizeof(changed),sizeof(key[0]),old));
+    g.pixel(1,1,WHITE); // real edit restores read-only front first
+    EXPECT_TRUE(g.damage().valid);EXPECT_EQ(g.damage().x,1);EXPECT_EQ(g.damage().y,1);
+    EXPECT_TRUE(graphics_test::matches_rgb565(b+1,N,W,H,W,next));
+    EXPECT_TRUE(graphics_test::matches_rgb565(a+1,N,W,H,W,original));
+    EXPECT_EQ(a[0],0xA55A);EXPECT_EQ(b[0],0xA55A);
+    EXPECT_EQ(a[N+1],0x5AA5);EXPECT_EQ(b[N+1],0x5AA5);
+}
+
 TEST(Graphics_RetainedOpaqueRegionAlternatesPagesAndRejectsDamage) {
     using namespace pocketos;
     constexpr int W=5,H=4,N=W*H;

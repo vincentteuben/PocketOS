@@ -8,24 +8,35 @@ namespace pocketos {
 // Top-level stages partition a rendered interval. App and Present child
 // stages subdivide their parent, never add them again to the total.
 enum class ProfileStage : uint8_t {
-    Total, Platform, Console, Driver, Service, PreDraw, App, Silk, Present, Other,
+    Total, Platform, Console, Driver, Service, PreDraw, App, Silk, Present, Bridge, Idle, Other,
     Rasta, Kehmra, Fenix, ClearCopy, AppOther,
     Rotate, Copy, Cache, Submit, DmaWait, Diff, Shadow, PresentOther, Count
 };
 constexpr unsigned profile_stage_count=static_cast<unsigned>(ProfileStage::Count);
 constexpr unsigned profile_index(ProfileStage p){return static_cast<unsigned>(p);}
 inline constexpr const char* profile_names[]={
-    "total","platform","console","driver","service","pre_draw","app","silk","present","other",
+    "total","platform","console","driver","service","pre_draw","app","silk","present","bridge","idle","other",
     "rasta","kehmra","fenix","clear_copy","app_other",
     "rotate","copy","cache","submit","dma_wait","diff","shadow","present_other"
 };
 static_assert(sizeof(profile_names)/sizeof(profile_names[0])==profile_stage_count,"profile names");
 inline int32_t profile_us(uint32_t value){return value<=uint32_t(INT32_MAX)?int32_t(value):-1;}
 
+// One outcome per actual core render attempt. A legacy blitter without its
+// optional outcome callback reports API completion, not a physical DMA fence.
+enum class PresentOutcome : uint8_t { Presented, NoDamage, SamePixels, Failed, Count };
+constexpr unsigned present_index(PresentOutcome outcome){return static_cast<unsigned>(outcome);}
+struct FrameCounts {
+    uint32_t values[present_index(PresentOutcome::Count)]={};
+    void add(PresentOutcome outcome){++values[present_index(outcome)];}
+    uint32_t get(PresentOutcome outcome)const{return values[present_index(outcome)];}
+    uint32_t attempts()const{return values[0]+values[1]+values[2]+values[3];}
+};
 struct ProfileSample {
     int32_t us[profile_stage_count];
     int32_t rotate_path=-1,changed_permille=-1,rotated_permille=-1;
     bool skipped=false;
+    PresentOutcome outcome=PresentOutcome::Failed;
     ProfileSample(){for(auto& x:us)x=-1;}
     int32_t& operator[](ProfileStage p){return us[profile_index(p)];}
     int32_t operator[](ProfileStage p)const{return us[profile_index(p)];}
@@ -73,11 +84,24 @@ struct ProfileStat {
 struct FrameHistory {
     static constexpr unsigned Capacity=128;
     int32_t values[Capacity]={};
+    PresentOutcome outcomes[Capacity]={};
+    FrameCounts frames{};
+    uint64_t elapsed_us=0;
     unsigned count=0,next=0;
-    void add(int32_t value){
+    void add(int32_t value,PresentOutcome outcome=PresentOutcome::Failed){
         if(value<0)return;
-        values[next]=value;next=(next+1)%Capacity;if(count<Capacity)++count;
+        if(count==Capacity){
+            elapsed_us-=uint32_t(values[next]);
+            --frames.values[present_index(outcomes[next])];
+        }else ++count;
+        values[next]=value;outcomes[next]=outcome;
+        elapsed_us+=uint32_t(value);frames.add(outcome);
+        next=(next+1)%Capacity;
     }
+    // Same time denominator for render and present rates, across rotate /
+    // skip routes; no actual panel-refresh-rate claim is made.
+    float render_fps()const{return elapsed_us?float(count)*1000000.0f/float(elapsed_us):-1.0f;}
+    float present_fps()const{return elapsed_us?float(frames.get(PresentOutcome::Presented))*1000000.0f/float(elapsed_us):-1.0f;}
     void percentile(int32_t& p95,int32_t& p99)const{
         p95=p99=-1;if(!count)return;
         int32_t sorted[Capacity];
@@ -106,7 +130,7 @@ struct ProfileWindow {
             for(auto& stage:stages)stage={};
             samples=0;app=app_id;orientation=rotation;started_ms=now;valid_mask=mask;
         }
-        history.add(sample[ProfileStage::Total]);
+        history.add(sample[ProfileStage::Total],sample.outcome);
         changed_permille=sample.changed_permille;rotated_permille=sample.rotated_permille;skipped=sample.skipped;
         rotate_path=sample.rotate_path;revision=sequence;++samples;
         for(unsigned i=0;i<profile_stage_count;++i)stages[i].add(sample.us[i]);
@@ -123,6 +147,7 @@ struct RenderProfiler {
     uint32_t interval_start=0;
     ProfileSample pending{},app_notes{};
     PocketOSPresentProfile present{};
+    PresentOutcome outcome=PresentOutcome::Failed;
     uint32_t published_ms=0,published_revision=0,sequence=0;
     int published_mode=-1;
     void begin(uint32_t now){
@@ -144,13 +169,18 @@ struct RenderProfiler {
     void complete(unsigned slot,const char* app,int orientation,uint32_t now_ms,uint32_t end_us){
         recording_app=false;
         pending[ProfileStage::Total]=profile_us(end_us-interval_start);
-        // All top level work except Other is explicitly measured. Other is
-        // the residual (idle/sleep, untimed bridge, scheduler and overhead).
-        pending.split(ProfileStage::Total,ProfileStage::Platform,ProfileStage::Present,ProfileStage::Other);
+        // Idle is the timed pacing delay requested by Core, not all OS/RTOS
+        // idle. Zero here means no such call in this frame interval.
+        if(pending[ProfileStage::Bridge]<0)pending[ProfileStage::Bridge]=0;
+        if(pending[ProfileStage::Idle]<0)pending[ProfileStage::Idle]=0;
+        // Other is the remaining untimed scheduler/wait/bookkeeping residual.
+        pending.split(ProfileStage::Total,ProfileStage::Platform,ProfileStage::Idle,ProfileStage::Other);
         for(unsigned i=profile_index(ProfileStage::Rasta);i<=profile_index(ProfileStage::ClearCopy);++i)
             pending.us[i]=app_notes.us[i];
         pending.split(ProfileStage::App,ProfileStage::Rasta,ProfileStage::ClearCopy,ProfileStage::AppOther,true);
         pending.present(present);
+        pending.outcome=outcome;
+        pending.skipped=outcome==PresentOutcome::NoDamage||outcome==PresentOutcome::SamePixels;
         windows[slot].add(app,orientation,now_ms,pending,active!=slot,++sequence);
         active=slot;interval_start=end_us;pending={};
     }

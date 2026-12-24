@@ -62,6 +62,19 @@ TEST(Tab5_RotatedScanoutTwoPagesExactSkipRepairAndDenseFallback){
         pages.fault();EXPECT_TRUE(pages.writable()==nullptr);
     }
 }
+TEST(Tab5_RotationCostUsesAllPreparationAndCalibratesAngleChoice){
+    using namespace tab5;
+    RotationCosts landscape, portrait_upside_down;
+    landscape.full(PresentPath::Software,100000);landscape.full(PresentPath::Accelerated,30000);
+    portrait_upside_down.full(PresentPath::Software,12000);portrait_upside_down.full(PresentPath::Accelerated,30000);
+    EXPECT_TRUE(landscape.prefer_ppa(true));EXPECT_TRUE(!portrait_upside_down.prefer_ppa(true));
+    EXPECT_TRUE(!landscape.prefer_ppa(false));
+    const size_t sparse_budget=landscape.budget(Pixels,true);
+    landscape.compare(30000,Pixels);
+    EXPECT_EQ(landscape.budget(Pixels,true),0u);
+    EXPECT_TRUE(landscape.budget(Pixels/16,true)>0);
+    EXPECT_TRUE(sparse_budget>0&&sparse_budget<=Pixels/4);
+}
 TEST(RenderProfiler_FramePercentilesAndSkippedWork){
     using namespace pocketos;using P=ProfileStage;
     FrameHistory history;int32_t p95,p99;history.percentile(p95,p99);

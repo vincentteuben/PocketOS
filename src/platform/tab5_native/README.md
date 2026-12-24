@@ -63,7 +63,9 @@ This is not a full peripheral acceptance record.
 The Tab5 graphics, launcher and SILK sources are compiled with `-O3` (without
 fast-math). The other shared PocketOS sources are compiled with `-O2` and
 `-ffp-contract=off`, which keeps every frame identical to a `-Og` build;
-`platform.cpp` retains the normal IDF optimization (`-Og`). Twelve
+`platform.cpp` retains the normal IDF optimization (`-Og`) except the native
+GCC function-scoped `-O3` exact RGB565 transform/diff/shadow hot paths (no
+fast-math). Twelve
 launcher icon masks, filtered glyphs and one complete RGB565 launcher layer
 are cached in external RAM. The exact scene key includes orientation,
 page, catalogue labels and accents, theme, touch press and keyboard focus.
@@ -77,7 +79,25 @@ needed; complete overwrites skip that copy. Rotation compares exact RGB565 damag
 reusing the existing staging allocation. Small updates (including stale tiles
 from the other scanout page) rotate directly to the inactive page, identical
 frames skip submission, and dense frames retain the full PPA or CPU transform.
-See Workload for the measured cost and P95/P99; no new render core or unsafe fence change. If the driver
+The earlier TAB5 log showed partial presentation averaging about 57.5 ms,
+versus about 48 ms for full PPA presentation; fewer rotated pixels alone do
+not guarantee less work. The native policy now chooses between verified full
+CPU and PPA transforms per orientation from the existing boot timings, then
+updates estimates from actual elapsed work. Partial eligibility budgets
+comparison + CPU repair (including the other page's stale tiles) + shadow
+copies against 7/8 of estimated full rotation cost; the common panel submit
+and refresh fence are not charged twice. Partial area is capped at 25%, or
+12.5% before full-path calibration. Rates use a 3:1 moving average of prior
+and measured full-frame-equivalent work; the initial comparison/shadow
+rates are estimates, not measurements. A comparison can terminate on the
+first tile that exceeds the budget. A predicted uneconomical comparison is
+bypassed entirely, and dense animation pauses shadow maintenance for eight
+fenced frames before rechecking the budget. No hash or approximate equality
+is used; only a complete exact comparison can skip a frame or report exact
+changed pixels. Full and partial routes use the same fence as before, and
+only a successful fence advances shadow history. No extra framebuffer,
+render core or unsafe fence change. See Workload for measured cost and
+P95/P99. If the driver
 cannot expose both pages or a refresh callback, the existing copy path is
 retained. A runtime fence failure quarantines the pages until restart.
 The PlatformIO wrapper migrates an existing single-page generated config.
@@ -89,7 +109,12 @@ to inspect these measurements.
 
 On-device `VIDEO` logs separately report `draw_us` and `blit_us`; `PRESENT`
 reports mean preparation, panel submission and fence wait (`avg_fence_us`),
-plus the number of page flips. Verify stable VIDEO history over several
+plus the number of page flips. `ROTATE_COST` reports the latest native route
+estimates for the physical panel angle (`r`, with 90/270 swapped from the
+logical UI orientation) and selected budget in pixels (the `*_equiv_us` fields are
+full-frame-equivalent model rates, not actual per-frame durations; zero means
+unmeasured). The actual phase durations are still in System's profiler.
+Verify stable VIDEO history over several
 minutes, all four orientations, absence of display artefacts, and a steady
 frame rate on the actual device. The host pixel and page-ownership tests
 are not hardware acceptance or a guaranteed frame rate.

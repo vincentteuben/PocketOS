@@ -18,7 +18,7 @@ struct VideoHistory {
     uint32_t last_ms = 0;
     uint32_t fps = 0;
     uint8_t head = 0;
-    bool started = false;
+    bool started = false,latest_known = false;
 
     static uint32_t tenths(float value) {
         if (!(value > 0.0f)) return 0; // includes NaN / negative telemetry
@@ -32,6 +32,7 @@ struct VideoHistory {
         started = true;
         last_ms = now;
         fps = tenths(frames_per_second);
+        latest_known = frame_ms>=0.0f;
         samples[head] = tenths(frame_ms);
         head = static_cast<uint8_t>((head + 1) % length);
         return true;
@@ -56,7 +57,7 @@ struct VideoHistory {
     }
 };
 
-enum class VideoView : uint8_t { Overview, Frame, Loop, Renderer, Present, Workload, Count };
+enum class VideoView : uint8_t { Overview, Frame, Loop, Renderer, Present, Workload, Rates, Benchmark, Count };
 
 constexpr VideoView next_video_view(VideoView view) {
     return static_cast<VideoView>((static_cast<unsigned>(view)+1u) %
@@ -66,6 +67,33 @@ constexpr int next_profile_mode(int mode, int direction) {
     return (clamp(mode,0,2)+(direction<0?2:1))%3;
 }
 constexpr Rect profile_source(const Layout& l) { return l.ref(18,42,324,20); }
+constexpr Rect benchmark_toggle(const Layout& l) { return l.ref(18,42,158,20); }
+constexpr Rect benchmark_pattern_control(const Layout& l) { return l.ref(184,42,158,20); }
+constexpr Rect benchmark_area(const Layout& l) {
+    const auto body=l.ref(18,98,324,105);
+    const int side=smaller(l.width,l.height)*2/5;
+    return {body.x+(body.w-side)/2,body.y+(body.h-side)/2,side,side};
+}
+// Deterministic reference workload: 8x8 equal-area cells, with no logical
+// orientation transform. The same physical square and phase sequence is
+// used in portrait/landscape (including any edge rounding).
+constexpr Rect benchmark_cell(Rect area,int cell) {
+    const int x=cell%8,y=cell/8;
+    const int x0=area.w*x/8,y0=area.h*y/8;
+    return {area.x+x0,area.y+y0,area.w*(x+1)/8-x0,area.h*(y+1)/8-y0};
+}
+constexpr int benchmark_marker(uint32_t phase) { return int(phase%64); }
+inline int32_t video_tenths(float value) {
+    return value>=0.0f?static_cast<int32_t>(VideoHistory::tenths(value)):-1;
+}
+inline void rate_value(char* out,size_t size,int32_t value) {
+    if(value<0)snprintf(out,size,"--");
+    else snprintf(out,size,"%ld.%ld",(long)(value/10),(long)(value%10));
+}
+inline void count_value(char* out,size_t size,int32_t value) {
+    if(value<0)snprintf(out,size,"--");
+    else snprintf(out,size,"%ld",(long)value);
+}
 
 // Format exact integral microseconds as milliseconds without floating point
 // rounding. A supported zero measurement is distinct from unknown/no sample.
