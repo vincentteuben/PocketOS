@@ -51,10 +51,12 @@ comment, manual-gap and protected-artwork cases before checking the whole tree.
 ## Preserved upstream and data
 
 The initial style sweep covers all 351 tracked `.cpp` and `.h` files at the audit baseline
-`abd9a5895a095944a67b96d95d0bb933d8c00a60`. 325 first-party files receive the
-style; the following 26 files are inspected but intentionally byte-preserved:
+`abd9a5895a095944a67b96d95d0bb933d8c00a60`. After the full typed VM-contract
+integration (`37961ecf4e6f726e7b9a839f458b96997341b721`), the inventory is
+372 tracked files: 328 first-party files receive the style, and 44 files are
+inspected but intentionally byte-preserved:
 
-- 3 hardware snapshots in `src/pocketos/contracts/` (frozen blob hashes).
+- 21 hardware snapshots in `src/pocketos/contracts/` (frozen blob hashes).
 - 12 independent vendored engine sources in `src/graphics/{rasta,kehmra,fenix}/`
   (maintain their upstream identity and provenance).
 - 3 generated app headers: the Store catalogue and the two Groveguard art

@@ -147,3 +147,36 @@ needs a reviewed package provenance/registration path, explicit permissions,
 lifecycle ownership, per-app storage limits and distribution format before it
 may install and execute downloaded PVM1 packages. This sprint does not relax
 that boundary.
+
+## Exact optional native contract backends
+
+All 79 non-privileged operation IDs have a native wire route; the six
+Bootloader operations and two destructive System operations remain hard denied.
+`PocketOSContractBackends` borrows typed frozen contract implementations from
+a trusted native platform. The included headers are byte-identical snapshots
+of the Contracts pin; FAST checks their blob IDs. No C++ interface pointer,
+padding, native socket handle or callback address is accessible to bytecode.
+
+Enable the extended dispatcher with `POCKETOS_CONTRACT_BACKENDS=1` on a
+platform that supplies those interfaces. FAST and RAITH NULL enable it
+automatically. RAITH NULL is an explicitly simulated machine, not a physical
+sensor or network qualification. Its independent console, keyboard and
+microphone queues do not consume the kernel shell's queues. Other targets
+return CAPABILITY_MISSING when the exact provider is absent; the existing
+registry and native routes remain available.
+
+App policy is deny-by-default; extended device access additionally needs
+Peripherals, network and socket calls need Network, and scoped filesystem
+mutations need both StorageRead and StorageWrite. Camera capture never
+returns a partial frame: a full frame larger than the current bounded PVM1
+payload returns BUFFER_TOO_SMALL before capture. The HTTP bridge carries a
+binary response and explicit status code, with a 1–1000 ms timeout ceiling.
+A live socket token is local to the same VM lifecycle, supports one native
+socket lease, rejects stale/foreign tokens and closes on fault, stop or
+destruction. Filesystem rename/list/remove stay beneath the app namespace.
+
+Run `sh build.sh fast` for the real Core fixture, all generated packages,
+permission/shape/overflow tests and the scoped socket sequence.
+Run `sh build.sh raith-null` (see the RAITH NULL target README for current
+invocation) for the virtual providers and loopback acceptance. Physical
+hardware and larger camera/display buffers require separate qualification.

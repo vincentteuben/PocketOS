@@ -1,4 +1,22 @@
 # Git blob IDs at PocketOS-Contracts 4fc27a97f209f231f355785defb20fee5df6c1d3.
+4ff20876c7b68835bd0ac17297f6857f2bc5a3fb src/pocketos/contracts/Accelerometer.h
+95f6a98e9663ea810e70c3ff3234107b22fa62a8 src/pocketos/contracts/Audio.h
+bd3e25c43e7f6a5be0b4119cb843434ade03efd5 src/pocketos/contracts/Camera.h
+d58ca550aedeebb747224a0f7ef58a8cbc76e1e4 src/pocketos/contracts/Clock.h
+573d7f45d02a4f131de8b0c8e084c66227efe92d src/pocketos/contracts/Console.h
 c41e29e504df547465f33b5161df02b2d41c115f src/pocketos/contracts/File.h
+9c73df8cdf02b2e0117651226628408372f47257 src/pocketos/contracts/Filesystem.h
+3bc5bf2cda22923f6c2ab9e5cc8458a7a77a48a7 src/pocketos/contracts/GPIO.h
+f2ae31300d8c454b0f73602e1786cf05b54adf90 src/pocketos/contracts/Gamepad.h
+3e48d3ae86993949b8b9ea0d18e180dca508074c src/pocketos/contracts/Gyroscope.h
+dfcd60b3caa3c20a76f6b98821c96411099904aa src/pocketos/contracts/Http.h
+7fdc1b5a0da92ccb59cf8afae7332c45498931a8 src/pocketos/contracts/Keyboard.h
+8a785ff4360f320d98533646f0682b36a2000e2a src/pocketos/contracts/LightSensor.h
+2fb9b6696dc9d8fbb7e8d2713b74690cfc1d46a4 src/pocketos/contracts/Memory.h
+ae0b60bfce45945127568933e9479de1ff530b02 src/pocketos/contracts/Microphone.h
+6b2901d62c83e75edc5c8e0381c2acadb45a0158 src/pocketos/contracts/Mouse.h
 821bc1e073966956183e033287c64e24f45da4cc src/pocketos/contracts/Resource.h
 60151b562b26da86afc75b1aa6c340c2f0712c9a src/pocketos/contracts/ResourceManager.h
+b0d3ef4fbe25b6b7f39827d25766e4a4e54300f6 src/pocketos/contracts/Socket.h
+48f6dacdba1112c49df204ba14964a2a72182959 src/pocketos/contracts/Touch.h
+d4665636d3abec879fb33fb92103067130cabf09 src/pocketos/contracts/Vibration.h

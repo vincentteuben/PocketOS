@@ -17,6 +17,10 @@
 #include "abi/contract_operations.h"
 #include "pocketos/internal.h"
 #include "pocketos/contracts/File.h"
+#if defined( POCKETOS_CONTRACT_BACKENDS ) || defined( POCKETOS_RAITH_NULL ) || defined( POCKETOS_RAITH_LINUX )
+#include "pocketos/contracts/Filesystem.h"
+#include "pocketos/contract_backends.h"
+#endif
 #include "runtime/contract_file_scope.h"
 
 namespace pocketos_contract_storage_detail {
@@ -336,6 +340,126 @@ inline PocketOSAbiStatus pocketos_contract_storage( PocketOSAbiAppHandle* h, uin
         return whole_write( h, op, input, input_size, output, output_capacity, output_size );
     case POCKETOS_CONTRACT_RESOURCE_MANAGER_RETRIEVE:
         return resource( h, input, input_size, output, output_capacity, output_size );
+#if defined( POCKETOS_CONTRACT_BACKENDS ) || defined( POCKETOS_RAITH_NULL ) || defined( POCKETOS_RAITH_LINUX )
+    case POCKETOS_CONTRACT_FILESYSTEM_REMOVE:
+    case POCKETOS_CONTRACT_FILESYSTEM_RENAME:
+    case POCKETOS_CONTRACT_FILESYSTEM_LIST: {
+        const auto* backends = h->os->platform_.contract_backends;
+        if ( !backends || !backends->filesystem ) return POCKETOS_ABI_CAPABILITY_MISSING;
+
+        const auto& state = *h->os->state_;
+        const auto permissions = state.apps[state.current_app].permissions;
+
+        if ( !( permissions & PocketOSPermissionStorageRead ) ||
+            ( op != POCKETOS_CONTRACT_FILESYSTEM_LIST && !( permissions & PocketOSPermissionStorageWrite ) ) )
+            return POCKETOS_ABI_PERMISSION_DENIED;
+
+        size_t n = input_size;
+        const uint8_t* source = input;
+        char from[128], to[128], full_from[256], full_to[256];
+
+        if ( op == POCKETOS_CONTRACT_FILESYSTEM_RENAME ) {
+            if ( n < 3 || !input[0] || input[0] >= n - 1 ) return POCKETOS_ABI_INVALID_ARGUMENT;
+            source = input + 1;
+            n = input[0];
+
+            if ( !path_from( input + 1 + n, input_size - 1 - n, to ) ||
+                !h->os->app_storage_resolve( h->app_id, to, full_to ) )
+                return POCKETOS_ABI_INVALID_ARGUMENT;
+        }
+
+        // Root enumeration uses the app namespace itself, never the global root.
+        if ( op == POCKETOS_CONTRACT_FILESYSTEM_LIST && !n ) {
+            if ( !h->os->app_storage_resolve( h->app_id, "_", full_from ) )
+                return POCKETOS_ABI_INVALID_ARGUMENT;
+
+            size_t k = 0;
+
+            while ( full_from[k] )
+                ++k;
+
+            full_from[k - 2] = 0;
+        } else if ( !path_from( source, n, from ) ||
+            !h->os->app_storage_resolve( h->app_id, from, full_from ) )
+            return POCKETOS_ABI_INVALID_ARGUMENT;
+
+        if ( op == POCKETOS_CONTRACT_FILESYSTEM_REMOVE || op == POCKETOS_CONTRACT_FILESYSTEM_RENAME ) {
+            if ( output_capacity < 1 ) return POCKETOS_ABI_BUFFER_TOO_SMALL;
+
+            auto status = op == POCKETOS_CONTRACT_FILESYSTEM_REMOVE
+                ? backends->filesystem->remove( full_from )
+                : backends->filesystem->rename( full_from, full_to );
+            return wire_result( status, output, 1, output_size );
+        }
+
+        if ( output_capacity < 3 ) return POCKETOS_ABI_BUFFER_TOO_SMALL;
+        struct Listing {
+            uint8_t* out;
+            size_t cap;
+            size_t used = 3;
+            uint16_t count = 0;
+            bool overflow = false;
+            bool invalid = false;
+        };
+
+        Listing list{ output, output_capacity };
+        auto cb = []( const char* name, bool dir, void* context ) {
+            auto& l = *static_cast<Listing*>( context );
+
+            if ( !name ) {
+                l.invalid = true;
+                return false;
+            }
+
+            size_t n = 0;
+
+            while ( n < 128 && name[n] )
+                ++n;
+
+            if ( !n || n >= 128 || ( n == 1 && name[0] == '.' ) ||
+                ( n == 2 && name[0] == '.' && name[1] == '.' ) ) {
+                l.invalid = true;
+                return false;
+            }
+
+            for ( size_t i = 0; i < n; ++i ) {
+                const char c = name[i];
+                if ( c == '/' || c == '\\' ) {
+                    l.invalid = true;
+                    return false;
+                }
+            }
+
+            if ( n + 2 > l.cap - l.used ) {
+                l.overflow = true;
+                return false;
+            }
+
+            l.out[l.used++] = dir ? 1 : 0;
+            l.out[l.used++] = uint8_t( n );
+
+            for ( size_t i = 0; i < n; ++i )
+                l.out[l.used++] = uint8_t( name[i] );
+
+            ++l.count;
+            return true;
+        };
+        auto status = backends->filesystem->list( full_from, cb, &list );
+
+        if ( list.invalid ) return POCKETOS_ABI_BACKEND_FAILURE;
+        if ( list.overflow ) return POCKETOS_ABI_BUFFER_TOO_SMALL;
+
+        if ( status != R::Ok ) {
+            for ( size_t i = 1; i < output_capacity; ++i )
+                output[i] = 0;
+            return wire_result( status, output, 1, output_size );
+        }
+
+        output[1] = uint8_t( list.count );
+        output[2] = uint8_t( list.count >> 8 );
+        return wire_result( status, output, list.used, output_size );
+    }
+#endif
     default:
         return POCKETOS_ABI_CAPABILITY_MISSING;
     }

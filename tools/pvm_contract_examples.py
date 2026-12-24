@@ -24,7 +24,7 @@ def le(fmt, *values):
     return struct.pack("<" + fmt, *values)
 
 
-# Only implemented native wire layouts belong here. Unavailable and
+# Native wire layouts belong here. Unavailable and
 # privileged operations intentionally have no promised data wire layout.
 # Name: (input layout, output layout, sample input, output capacity, constraints).
 NATIVE = {
@@ -85,6 +85,54 @@ NATIVE = {
     "Timer.millis": ("none", "u64 elapsed milliseconds", b"", 8, "Exact monotonic 64-bit platform provider required."),
     "Timer.micros": ("none", "u64 elapsed microseconds", b"", 8, "Exact monotonic 64-bit platform provider required."),
 }
+
+
+# Frozen provider routes are optional per target; NULL supplies virtual providers.
+NATIVE.update({
+    "Accelerometer.get": ("none","3 binary32 m/s²",b"",12,"Coherent device axes; Peripherals permission."),
+    "Gyroscope.get": ("none","3 binary32 degrees/s",b"",12,"Coherent device axes; Peripherals permission."),
+    "Audio.available": ("none","u32 stereo frames",b"",4,"44100 Hz stereo PCM16; Peripherals permission."),
+    "Audio.write": ("interleaved i16 stereo frames","u32 accepted frames",le("hh",0,0),4,"Nonblocking; Peripherals permission."),
+    "Audio.clear": ("none","none",b"",0,"Clear provider output; Peripherals permission."),
+    "Camera.get_resolution_x": ("none","u32 pixels",b"",4,"Peripherals permission."),
+    "Camera.get_resolution_y": ("none","u32 pixels",b"",4,"Peripherals permission."),
+    "Camera.capture": ("none","complete RGB888 image",b"",MAX_OUTPUT,"Full frame must fit; Peripherals permission."),
+    "Clock.get_time": ("none","3 u8 hour/minute/second",b"",3,"UTC only."),
+    "Clock.get_date": ("none","u16 year, u8 month/day",b"",4,"UTC Gregorian."),
+    "Clock.get": ("none","date (4 bytes), time (3 bytes)",b"",7,"Atomic UTC snapshot."),
+    "Clock.set_time": ("3 u8 hour/minute/second","none",bytes([12,34,56]),0,"UTC; Peripherals permission."),
+    "Clock.set_date": ("u16 year, u8 month/day","none",le("HBB",2026,12,25),0,"UTC; Peripherals permission."),
+    "Clock.set": ("date (4 bytes), time (3 bytes)","none",le("HBBBBB",2026,12,25,12,34,56),0,"Atomic UTC; Peripherals permission."),
+    "Clock.now": ("none","i64 Unix UTC seconds",b"",8,"Unavailable before Unix epoch."),
+    "Console.available": ("none","u32 bytes",b"",4,"App-dedicated raw stream, Peripherals permission."),
+    "Console.read": ("u32 maximum bytes","u32 count, bytes",le("I",4),8,"App-dedicated raw stream, Peripherals permission."),
+    "Console.write": ("raw bytes","u32 accepted bytes",b"test",4,"App-dedicated raw stream, Peripherals permission."),
+    "Filesystem.remove": ("relative path","u8 File::Result",b"example.bin",1,"Scoped StorageRead and StorageWrite."),
+    "Filesystem.rename": ("u8 source length, source path, destination path","u8 File::Result",b"\x0bexample.binrenamed.bin",1,"Scoped StorageRead and StorageWrite."),
+    "Filesystem.list": ("relative path or empty for app root","u8 File::Result; on Ok u16 count then dir u8, name length u8, name bytes repeated",b"",MAX_OUTPUT,"StorageRead; no partial listing on insufficient capacity."),
+    "GPIO.set_mode": ("u32 pin, u8 mode","none",le("IB",1,1),0,"Peripherals permission; exact mode provider."),
+    "GPIO.analog_read": ("u32 pin","u32 millivolts",le("I",1),4,"Peripherals permission."),
+    "GPIO.digital_read": ("u32 pin","u8 level",le("I",1),1,"Peripherals permission."),
+    "GPIO.digital_write": ("u32 pin, u8 level","none",le("IB",1,1),0,"Peripherals permission."),
+    "Gamepad.get": ("none","u32 buttons, 4 i16 axes, 2 u16 triggers",b"",16,"Peripherals permission."),
+    "Http.get": ("u32 timeout ms, URL bytes without NUL","u16 HTTP status, u32 body length, binary body",le("I",500)+b"http://127.0.0.1/",MAX_OUTPUT,"Network permission, timeout 1..1000 ms, no implicit truncation."),
+    "Keyboard.is_down": ("u16 HID usage","u8 bool",le("H",4),1,"App-dedicated input; Peripherals permission."),
+    "Keyboard.read": ("none","u16 HID usage, u8 pressed",b"",3,"App-owned queue; NOT_FOUND when empty."),
+    "LightSensor.get": ("none","binary32 lux",b"",4,"Peripherals permission."),
+    "Memory.get_total": ("none","u64 bytes",b"",8,"Exact RAM domain from provider."),
+    "Memory.get_free": ("none","u64 bytes",b"",8,"Exact RAM domain from provider."),
+    "Microphone.available": ("none","u32 mono samples",b"",4,"App-dedicated raw 44100 Hz PCM16; Peripherals permission."),
+    "Microphone.read": ("u32 maximum samples","u32 count; i16 mono samples",le("I",4),12,"App-dedicated raw 44100 Hz PCM16; Peripherals permission."),
+    "Mouse.get": ("none","i32 x, i32 y, u8 buttons",b"",9,"Peripherals permission."),
+    "Socket.open": ("u8 protocol (0 TCP, 1 UDP)","u32 VM token",bytes([0]),4,"Network permission; one live socket lease per VM."),
+    "Socket.connect": ("u32 token, u16 port, numeric address bytes","u8 Socket::Result",le("IH",1,7)+b"127.0.0.1",1,"Use returned token, not illustrative sample."),
+    "Socket.write": ("u32 token, bytes","u8 Socket::Result, u32 count",le("I",1)+b"test",5,"Use returned token; preserves one UDP datagram."),
+    "Socket.read": ("u32 token, u32 maximum bytes","u8 Socket::Result, u32 count, bytes",le("II",1,4),9,"Use returned token."),
+    "Socket.close": ("u32 token","none",le("I",1),0,"Close scoped token; VM cleanup also closes."),
+    "Touch.get": ("u32 maximum contacts","u32 count, repeated u32 id, i32 x, i32 y",le("I",2),28,"Peripherals permission; stable provider contact IDs."),
+    "Vibration.start": ("u8 strength, u32 milliseconds","none",le("BI",50,100),0,"Peripherals permission."),
+    "Vibration.stop": ("none","none",b"",0,"Peripherals permission."),
+})
 
 
 def require(condition, message):
