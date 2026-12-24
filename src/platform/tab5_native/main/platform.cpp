@@ -139,7 +139,10 @@ struct Board {
     PresentTelemetry present_telemetry;
     SemaphoreHandle_t refresh_done=nullptr;
     pocketos::RefreshPacing refresh_pacing{};
-    uint32_t last_refresh_log=0;
+    uint32_t last_refresh_log=0,frame_start_us=0;
+    const PocketOSDamageTiles* damage_tiles=nullptr;
+    uint64_t rotated_pixels=0,compared_pixels=0,shadow_pixels=0;
+    uint64_t cpu_rotate_us=0,ppa_rotate_us=0;uint32_t cpu_rotates=0,ppa_rotates=0;
     uint32_t flip_count=0;uint64_t fence_us=0;
     int rotation=0;
     uint32_t last_sensor=0,last_slow=0,last_power=0,last_heap=0,wifi_join_started=0;
@@ -366,10 +369,10 @@ void init_scanout() {
 }
 // Query the refresh-locked scheduler. The previous attempt may have been
 // skipped by damage detection, so clear its in-flight marker on query.
-bool video_frame_pacing(void*,uint32_t,unsigned rate,bool begin,uint32_t* deadline){
+bool video_frame_pacing(void*,uint32_t start,unsigned rate,bool begin,uint32_t* deadline){
     auto& p=b.refresh_pacing;
     if(!rate||!b.scanout.ready()||b.video_fault){p.reset_plan();return false;}
-    if(begin){p.begin();return true;}
+    if(begin){b.frame_start_us=start;p.begin();return true;}
     p.finish_attempt();
     p.observe(read_refresh());
     const uint32_t now=us(nullptr);
@@ -380,6 +383,7 @@ bool video_frame_pacing(void*,uint32_t,unsigned rate,bool begin,uint32_t* deadli
 // wait for the real IRQ, without altering page ownership or the later fence.
 void wait_refresh_submit_window(){
     auto& p=b.refresh_pacing;
+    if(p.active)p.measure_work(us(nullptr)-b.frame_start_us);
     if(p.before_submit(read_refresh())){
         const uint32_t started=us(nullptr);
         while(p.before_submit(read_refresh())&&us(nullptr)-started<2*p.period){
@@ -483,6 +487,27 @@ bool init(void*,PocketOSPlatformState* s){
     log_status("DSI RGB565",b.ready.video);
     if(!b.ready.video){heap_caps_free(b.frame);heap_caps_free(b.stage);b.frame=b.stage=nullptr;return false;}
     init_scanout();
+#if CONFIG_POCKETOS_TAB5_PPA
+    // Qualify CPU/PPA costs while LCD DMA is actually reading the other
+    // page. Both source and writable page already exist and hold black.
+    // No present or page ownership transition is performed here.
+    if(b.scanout.ready()&&b.accelerator.rotate&&!b.accelerator.disabled){
+        auto* dst=b.scanout.writable();
+        for(int r:{90,180,270}){
+            const Rect all{0,0,width(r),height(r)};Rect out{};
+            uint32_t t=us(nullptr);
+            const bool ok=copy_damage(dst,Pixels,r,all,b.scratch,Pixels,width(r),out);
+            const uint32_t cpu=us(nullptr)-t;t=us(nullptr);
+            const auto route=present(b.accelerator,dst,Pixels,r,all,b.scratch,Pixels,width(r),out);
+            const uint32_t ppa=us(nullptr)-t;
+            if(ok&&route==PresentPath::Accelerated){
+                b.rotation_costs[r/90].cpu_us=cpu;b.rotation_costs[r/90].ppa_us=ppa;
+                diag("ROTATE_ACTIVE r=%d cpu_us=%lu ppa_us=%lu",r,(unsigned long)cpu,(unsigned long)ppa);
+                ESP_LOGI(TAG,"ROTATE_ACTIVE r=%d cpu_us=%lu ppa_us=%lu",r,(unsigned long)cpu,(unsigned long)ppa);
+            }
+        }
+    }
+#endif
     if(i2c){
         bsp_touch_config_t cfg{};
         b.ready.touch=bsp_touch_new(&cfg,&b.touchscreen)==ESP_OK;
@@ -542,10 +567,11 @@ void update(void*,PocketOSPlatformState* s){
     if(now-b.last_refresh_log>=1000){
         b.last_refresh_log=now;
         const auto& p=b.refresh_pacing;
-        diag("VSYNC locked=%u seq=%lu period_us=%lu stride=%u target_hz=%u effective_millihz=%lu late_starts=%lu missed_frames=%lu missed_refreshes=%lu",
+        diag("VSYNC locked=%u seq=%lu period_us=%lu stride=%u target_hz=%u effective_millihz=%lu work_us=%lu lead_us=%lu late_starts=%lu missed_frames=%lu missed_refreshes=%lu",
           unsigned(p.planned&&p.ready(start)),(unsigned long)read_refresh().sequence,
           (unsigned long)p.period,p.stride,p.rate,
           (unsigned long)(p.period&&p.stride?1000000000u/(p.period*p.stride):0),
+          (unsigned long)p.work_us,(unsigned long)p.lead_us(),
           (unsigned long)p.late_starts,(unsigned long)p.missed_frames,(unsigned long)p.missed_refreshes);
     }
     auto& profile=b.poll_profile;
@@ -664,7 +690,9 @@ void update(void*,PocketOSPlatformState* s){
     }
 }
 uint16_t* fb(void*,size_t* n){if(n)*n=b.frame?Pixels:0;return b.frame;}
+void damage_tiles(void*,const PocketOSDamageTiles* tiles){b.damage_tiles=tiles;}
 void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
+    const auto* tiles=b.damage_tiles;b.damage_tiles=nullptr;
     b.present_telemetry.begin();
     if(!b.ready.video||b.video_fault||!b.frame||!b.stage||!p||!logical_valid(b.rotation,{x,y,w,h})||stride!=width(b.rotation))return;
     // The Core contract passes a pointer into its own registered framebuffer.
@@ -690,7 +718,8 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             const uint32_t diff_start=us(nullptr);
             partial_budget=costs.budget(size_t(damage.w)*damage.h,ppa_available);
             direct_budget=costs.direct_budget(ppa_available);
-            plan=b.rotated_scanout.plan(b.rotation,damage,b.frame,b.stage,b.force_full,partial_budget,direct_budget);
+            plan=tiles?b.rotated_scanout.plan_tiles(b.rotation,damage,tiles,b.force_full,direct_budget):
+                b.rotated_scanout.plan(b.rotation,damage,b.frame,b.stage,b.force_full,partial_budget,direct_budget);
             diff_us=us(nullptr)-diff_start;
             costs.compare(diff_us,plan.compared_pixels);
             if(plan.work==RotationWork::Skip){
@@ -709,6 +738,10 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             }
             rotate_us=us(nullptr)-rotate_start;
             if(route==PresentPath::Rejected){b.rotated_scanout.reset();b.force_full=true;return;}
+            b.rotated_pixels+=plan.rotated_pixels;b.compared_pixels+=plan.compared_pixels;
+            b.shadow_pixels+=plan.shadow_pixels;
+            if(route==PresentPath::Accelerated){++b.ppa_rotates;b.ppa_rotate_us+=rotate_us;}
+            else{++b.cpu_rotates;b.cpu_rotate_us+=rotate_us;}
         }else if(page!=b.frame)return;
         wait_refresh_submit_window();
         const uint32_t submit_start=us(nullptr);
@@ -754,6 +787,13 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
               (unsigned long)b.direct_count,(unsigned long long)(b.prepare_us/b.flip_count),
               (unsigned long long)(b.submit_us/b.flip_count),(unsigned long)b.flip_count,
               (unsigned long long)(b.fence_us/b.flip_count),(unsigned long)b.skipped_present);
+            // Logical traffic estimate, not a PSRAM bus transaction counter.
+            // Each transform/compare/shadow pixel reads or writes 2 RGB565
+            // bytes on each side. Scanout/cache effects are separate.
+            diag("MOVE pixels_rot=%llu pixels_compare=%llu pixels_shadow=%llu logical_bytes=%llu cpu_n=%lu cpu_us=%llu ppa_n=%lu ppa_us=%llu",
+              (unsigned long long)b.rotated_pixels,(unsigned long long)b.compared_pixels,(unsigned long long)b.shadow_pixels,
+              (unsigned long long)(4*(b.rotated_pixels+b.compared_pixels+b.shadow_pixels)),(unsigned long)b.cpu_rotates,
+              (unsigned long long)b.cpu_rotate_us,(unsigned long)b.ppa_rotates,(unsigned long long)b.ppa_rotate_us);
             if(b.rotation!=0)diag("ROTATE_COST r=%d cpu_full_us=%lu ppa_full_us=%lu cpu_partial_equiv_us=%lu diff_equiv_us=%lu shadow_equiv_us=%lu budget_pixels=%lu direct_budget_pixels=%lu direct_damage=%lu",
               b.rotation,(unsigned long)costs.cpu_us,(unsigned long)costs.ppa_us,(unsigned long)costs.partial_cpu_us,
               (unsigned long)costs.diff_us,(unsigned long)costs.shadow_us,(unsigned long)partial_budget,
@@ -869,7 +909,7 @@ PocketOSPlatform pocket_os_platform_default(){
     PocketOSPlatform p{};p.user=&b;p.video_width=tab5::PW;p.video_height=tab5::PH;p.button_count=0;
     p.init=init;p.update=update;p.millis=ms;p.micros=us;p.monotonic_micros=us64;p.delay_ms=delay_ms;p.video_framebuffer=fb;p.video_unpreserved_pages=true;
     p.video_blit_rgb565=blit;p.video_orientation=orientation;p.video_brightness=brightness;
-    p.video_present_profile=present_profile;p.video_frame_pacing=video_frame_pacing;
+    p.video_present_profile=present_profile;p.video_frame_pacing=video_frame_pacing;p.video_damage_tiles=damage_tiles;
     p.storage_read=storage_read;p.storage_write=storage_write;p.audio_tone=tone;p.audio_volume=volume;
     p.network_scan=scan;p.network_http=network_http;p.serial_write=serial_write;p.console_write=console_write;p.restart=restart;return p;
 }

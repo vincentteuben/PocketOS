@@ -8,7 +8,7 @@ namespace pocketos {
 struct RefreshStamp { uint32_t sequence=0, us=0; };
 struct RefreshPacing {
     RefreshStamp latest{};
-    uint32_t period=0, target=0, inflight=0;
+    uint32_t period=0, target=0, inflight=0, work_us=0;
     uint32_t missed_frames=0, missed_refreshes=0, late_starts=0;
     unsigned samples=0, stride=0, rate=0;
     bool seen=false, planned=false, active=false;
@@ -30,7 +30,21 @@ struct RefreshPacing {
         period=period?(7*period+measured+4)/8:measured;
         if(samples<3)++samples;
     }
-    void reset_plan(){planned=false;active=false;stride=0;rate=0;}
+    void reset_plan(){planned=false;active=false;stride=0;rate=0;work_us=0;}
+    // Work is measured from the render-loop start to the ready-to-submit
+    // point, excluding any intentional wait for the LCD. Rise immediately
+    // on a slow frame, decay slowly to avoid repeatedly missing the fence.
+    void measure_work(uint32_t elapsed){
+        if(!active)return;
+        if(elapsed>1000000u)elapsed=1000000u;
+        work_us=elapsed>work_us?elapsed:(7*work_us+elapsed+4)/8;
+    }
+    uint32_t lead_us()const{
+        const uint32_t budget=period*stride;
+        uint32_t lead=work_us+1500u;
+        if(lead<period)lead=period;
+        return lead<budget?lead:budget;
+    }
     bool ready(uint32_t now) const {
         return samples>=3&&uint32_t(now-latest.us)<=2*period;
     }
@@ -55,7 +69,9 @@ struct RefreshPacing {
             ++late_starts;
             target=latest.sequence+1;
         }
-        start=latest.us+uint32_t(target-latest.sequence-1)*period;
+        // Long render paths start immediately after the previous fence,
+        // never pay an extra refresh of idle before overloaded work.
+        start=latest.us+uint32_t(target-latest.sequence)*period-lead_us();
         return true;
     }
     void begin(){

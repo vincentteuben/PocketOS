@@ -250,3 +250,47 @@ TEST(RefreshPacing_DivisorDoesNotOscillateAtRoundingBoundary){
         p.begin();p.finish_attempt();
     }
 }
+
+TEST(RefreshPacing_AdaptsToRealWorkWithoutExtraRefreshIdle){
+    using namespace pocketos;
+    for(const uint32_t work:{5000u,15000u,42000u,55000u}){
+        RefreshPacing p;RefreshStamp stamp{100,100000};uint32_t start=0;
+        p.observe(stamp);
+        for(unsigned i=0;i<3;++i){++stamp.sequence;stamp.us+=17311;p.observe(stamp);}
+        EXPECT_TRUE(p.deadline(stamp.us,30,start));p.begin();p.measure_work(work);
+        const uint32_t ticks=(work+17310)/17311;
+        stamp.sequence+=ticks;stamp.us+=ticks*17311;p.observe(stamp);p.presented(stamp);
+        EXPECT_TRUE(p.deadline(stamp.us,30,start));
+        const uint32_t budget=34622;
+        const uint32_t lead=work+1500>budget?budget:work+1500<17311?17311:work+1500;
+        EXPECT_EQ(p.lead_us(),lead);
+        EXPECT_EQ(start-stamp.us,budget-lead);
+        if(work>budget)EXPECT_EQ(start,stamp.us); // overloaded: no artificial idle
+        // 30 more periods at constant work: no accumulating phase drift.
+        for(unsigned i=0;i<30;++i){
+            const uint32_t delay=start-stamp.us;
+            p.begin();p.measure_work(work);
+            // The submission window intentionally holds early short work.
+            const uint32_t used=delay+work>budget?delay+work:budget;
+            const uint32_t n=(used+17310)/17311;
+            stamp.sequence+=n;stamp.us+=n*17311;p.observe(stamp);p.presented(stamp);
+            EXPECT_TRUE(p.deadline(stamp.us,30,start));
+            EXPECT_EQ(start-stamp.us,budget-lead);
+        }
+    }
+}
+TEST(PresentCadence_TailBucketsDistinguishPercentileFromMaximum){
+    using namespace pocketos;
+    PresentCadence c;uint32_t t=10;c.add(t);
+    for(unsigned i=0;i<98;++i){t+=51000;c.add(t);}
+    t+=69000;c.add(t);t+=1000000;c.add(t);
+    EXPECT_EQ(c.percentile(95),55000);
+    EXPECT_EQ(c.percentile(99),70000);
+    EXPECT_EQ(c.maximum,1000000u);EXPECT_EQ(c.over50,100u);
+}
+TEST(DamageTiles_SeparatedRegionsDoNotFillBoundingRectangle){
+    PocketOSDamageTiles t;t.mark(0,0,33,1);t.mark(1279,719,1,1);
+    EXPECT_EQ(t.row[0],3u);
+    EXPECT_EQ(t.row[22],uint64_t(1)<<39);
+    for(unsigned i=1;i<22;++i)EXPECT_EQ(t.row[i],0u);
+}

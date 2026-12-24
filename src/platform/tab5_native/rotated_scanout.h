@@ -1,5 +1,6 @@
 #pragma once
 #include "tab5_logic.h"
+#include "pocketos/damage_tiles.h"
 
 namespace tab5 {
 // Tile coverage is conservative; the exact comparison path additionally
@@ -184,6 +185,33 @@ public:
         p.shadow_pixels=area;
         if(!back_unknown_&&repair_area<=budget){
             p.work=RotationWork::Partial;p.rotated_pixels=repair_area;
+        }
+        return p;
+    }
+    // Tile coverage is conservative like declared damage, but preserves
+    // separated edits (e.g. counter text and animated square). No full
+    // logical comparison or shadow copy is required. A full transform
+    // still repairs unknown/over-budget pages and records exact tile
+    // coverage for the next page, instead of marking the whole frame stale.
+    RotationPlan plan_tiles(int r,Rect damage,const PocketOSDamageTiles* tiles,bool force,size_t budget)const{
+        RotationPlan p{};
+        if(!rotation_ok(r)||!r||!logical_valid(r,damage))return p;
+        p.declared=force?Rect{0,0,width(r),height(r)}:damage;
+        p.direct=true;
+        const int w=width(r),h=height(r);
+        if(force||!tiles)p.changed.mark_rect(p.declared);
+        else {
+            // Restrict the hint to valid tile coordinates; if the hint
+            // has no tiles, conservatively use the original rectangle.
+            const uint64_t mask=(uint64_t(1)<<((w+RotationTiles::Side-1)/RotationTiles::Side))-1;
+            for(int y=0;y<(h+RotationTiles::Side-1)/RotationTiles::Side;++y)p.changed.row[y]=tiles->row[y]&mask;
+            if(!p.changed.area(w,h))p.changed.mark_rect(p.declared);
+        }
+        p.repair=p.changed;
+        if(!force&&!back_unknown_){
+            p.repair.merge(stale_);
+            const size_t repair_area=p.repair.area(w,h);
+            if(repair_area<=budget){p.work=RotationWork::Partial;p.rotated_pixels=repair_area;}
         }
         return p;
     }

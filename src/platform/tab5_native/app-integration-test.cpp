@@ -293,6 +293,17 @@ static void test(){
     CHECK(c.peripheral(hw::read(Op::Snapshot,s)).status==Status::Ok); // native permission, not process isolation
     puts("PocketOS Hardware app: complete simulated gesture -> service -> provider -> file/render lifecycle PASS");
 }
+static void graphics_damage_tiles(){
+    std::vector<uint16_t> pixels(1280*720);
+    pocketos::Graphics g;g.attach(pixels.data(),pixels.size(),1280,720);
+    g.begin_frame();g.pixel(0,0,0xffff);g.pixel(1279,719,0x001f);
+    const auto* tiles=g.damage_tiles();CHECK(tiles&&tiles->row[0]==1&&tiles->row[22]==(uint64_t(1)<<39));
+    CHECK(g.damage().w==1280&&g.damage().h==720);
+    CHECK(tiles->row[10]==0);
+    g.begin_frame();CHECK(tiles->row[0]==0&&tiles->row[22]==0);
+    g.clear(0);CHECK(tiles->row[0]==((uint64_t(1)<<40)-1));
+    CHECK(tiles->row[22]==((uint64_t(1)<<40)-1));
+}
 static void refresh_core(){
     struct Clock {
         std::vector<uint16_t> pixels=std::vector<uint16_t>(720*1280);
@@ -326,4 +337,4 @@ static void refresh_core(){
     os.set_core_mode(PocketOSCoreMode::NoBrakes);clock.time=155100;os.loop();
     CHECK(clock.disabled>0&&clock.begins==2);
 }
-int main(){registry_index();refresh_core();test();printf("Integration assertions: %d\n",checks);}
+int main(){registry_index();graphics_damage_tiles();refresh_core();test();printf("Integration assertions: %d\n",checks);}

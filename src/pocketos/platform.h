@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "pocketos/storage_result.h"
+#include "pocketos/damage_tiles.h"
 
 struct Resource;
 
@@ -279,6 +280,9 @@ struct PocketOSPlatform {
     // rate=0 disables it; begin commits the currently planned attempt.
     // False means Core must use its ordinary software deadline.
     bool (*video_frame_pacing)(void*,uint32_t now,unsigned rate,bool begin,uint32_t* deadline) = nullptr;
+    // Optional conservative per-frame tile hint, borrowed for the immediately
+    // following synchronous video_blit_rgb565. Null means use its bounding rect.
+    void (*video_damage_tiles)(void*,const PocketOSDamageTiles*) = nullptr;
 
 };
 

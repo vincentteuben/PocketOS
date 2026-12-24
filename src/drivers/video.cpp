@@ -145,6 +145,9 @@ bool driver_video_present(PocketOS& os) {
         ? P(&os).micros(P(&os).user)
         : 0;
     const uint16_t* frame=s->graphics.present_pixels();
+#ifdef POCKETOS_NATIVE_DAMAGE_TILES
+    if(P(&os).video_damage_tiles)P(&os).video_damage_tiles(P(&os).user,s->graphics.damage_tiles());
+#endif
     P(&os).video_blit_rgb565(
         P(&os).user, damage.x, damage.y, damage.w, damage.h,
         frame + (size_t)damage.y * s->graphics.stride() + damage.x,

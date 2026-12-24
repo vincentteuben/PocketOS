@@ -427,7 +427,7 @@ void benchmark_timings(PocketOSAppContext& c,const Layout& l,const BenchmarkScen
     char value[112];
     char q[20],m[20],over[12];
     timing_value(q,sizeof(q),b.p99);timing_value(m,sizeof(m),b.maximum);count_value(over,sizeof(over),b.over50);
-    snprintf(value,sizeof(value),"P99 %s | Max %s ms | >50: %s",q,m,over);
+    snprintf(value,sizeof(value),"P99 bound %s | Max %s ms | >50: %s",q,m,over);
     flat(c,box,bg(c));label(c,box.inset(1),value,l.font(10),muted(c));
 }
 void benchmark_tile(PocketOSAppContext& c,Rect area,const BenchmarkScene& b,int cell){
@@ -473,7 +473,7 @@ constexpr TimingStage present_stages[]={
 constexpr TimingStage workload_stages[]={
     {"P95 frame (ms)",""},{"P99 frame (ms)",""},{"Changed pixels",""},{"Rotated pixels",""},{"Diff (ms)",""},{"Shadow (ms)",""}};
 constexpr TimingStage cadence_stages[]={
-    {"P95 present (ms)",""},{"P99 present (ms)",""},{"Max present (ms)",""},
+    {"P95 bound (ms)",""},{"P99 bound (ms)",""},{"Max present (ms)",""},
     {"Jitter (ms)",""},{"Intervals > 50 ms",""},{"Intervals / seconds",""}};
 constexpr TimingStage rate_stages[]={
     {"Render FPS",""},{"Present FPS",""},{"Attempts / presents",""},
@@ -485,7 +485,7 @@ constexpr TimingTable timing_table(VideoView view){
     case VideoView::Renderer:return {"App (ms)",renderer_stages,5};
     case VideoView::Present:return {"Present (ms)",present_stages,6};
     case VideoView::Workload:return {"Workload",workload_stages,6};
-    case VideoView::Cadence:return {"Present cadence",cadence_stages,6};
+    case VideoView::Cadence:return {"Present cadence (incl. idle)",cadence_stages,6};
     case VideoView::Rates:return {"Rates",rate_stages,6};
     default:return {"",nullptr,0};
     }

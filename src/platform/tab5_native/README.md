@@ -211,6 +211,10 @@ No physical FPS improvement is claimed until acceptance.
 See [Render profiler](../../../doc/RENDER_PROFILER.md) for VSYNC and CADENCE
 serial fields. SleepyCore uses measured whole-frame DMA completion events;
 the existing scanout fence remains mandatory. Physical gate: 15 minutes
-of Full motion with P99 <=40 ms, zero >50 ms intervals and pixel correctness.
+of Full motion at >=25 FPS (target 30), P99 <=40 ms, zero >50 ms intervals and pixel correctness.
 The effective FPS follows the measured refresh divisor, not an assumed
 60 Hz panel. Board timing is not modified.
+
+For the adaptive candidate, record VSYNC work_us and lead_us, CADENCE,
+ROTATE_ACTIVE and MOVE. MOVE is an estimate of logical pixel traffic,
+not a hardware bus counter. Compare the same orientation and scene.

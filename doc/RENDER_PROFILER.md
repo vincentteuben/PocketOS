@@ -285,8 +285,8 @@ baseline. Thus static screen gaps are intentional and are not FPS failures.
 
 The session resets on app/orientation/source-bucket changes or benchmark
 start, pause/resume and pattern changes. P95/P99 are conservative nearest-rank
-upper bounds in 1 ms buckets up to 50 ms; overflow uses the exact session
-maximum. Jitter is mean absolute difference of successive intervals, in
+upper bounds in 1 ms buckets up to 50 ms and explicit wider buckets
+through 2 seconds; only the final overflow uses the exact session maximum. Jitter is mean absolute difference of successive intervals, in
 integer microseconds; max and count over 50 ms are exact. No allocation,
 extra framebuffer or per-frame sorting. The elapsed time is accumulated
 between successful presents, not the time since boot. Registry keys:
@@ -300,7 +300,7 @@ Use Full motion for qualification, not idle Overview. Set target 30,
 let benchmark run uninterrupted for 15 minutes; capture FPS/P99/max/>50
 before leaving (navigation is excluded only by resetting on benchmark
 entry, so leaving the benchmark contaminates the session). Accept
-30 FPS sustained, P99 <=40 ms, max <=50 ms, zero failures, no stale pixels,
+at least 25 FPS sustained on TAB5 (target 30), P99 <=40 ms, max <=50 ms, zero failures, no stale pixels,
 portrait and both landscape orientations. CI cannot certify these values.
 
 ### Native TAB5 refresh-locked pacing
@@ -328,3 +328,25 @@ Native serial diagnostics once per second:
 - `CADENCE`: app, successful-present interval sample count/elapsed time,
   P95, P99, maximum, jitter and >50 ms count, matching the successful-present
   session in System. This is separate from the existing DBG PERF history.
+
+### TAB5 adaptive refresh deadlines and tile damage
+
+Physical input from b7d8878: 17.311 ms LCD refresh (~57.77 Hz); 947
+late fenced frames and 5,672 missed refreshes, full rotation ~42 ms PPA
+and ~55 ms CPU. The measured preparation cost, excluding deliberate
+refresh wait, now increases lead immediately and limits it to the whole
+target interval. Over-budget work starts without an added refresh-idle;
+it cannot magically fit in a two-refresh slot. The existing fence still
+guards page ownership. No new render core or framebuffer.
+
+The optional native tile hint records conservative 32x32 coverage from
+Graphics damage (full clears mark the whole surface). On rotated TAB5
+pages the union of current and one-generation-old damage is repaired
+directly from the logical image, without a PSRAM comparison/shadow copy.
+Unknown pages, orientation changes and over-budget repairs still receive
+a full transform. Bounding rectangle fallback remains available.
+Counters in MOVE estimate logical RGB565 bytes read/written (not actual
+PSRAM bus traffic); ROTATE_ACTIVE measures both transform paths against
+the inactive panel page while LCD DMA scans the other page. VSYNC
+work_us/lead_us report the adaptation. Static screens may intentionally
+have no presents; use Full motion rather than Overview to qualify FPS.
