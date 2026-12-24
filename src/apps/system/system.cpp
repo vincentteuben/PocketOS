@@ -339,14 +339,14 @@ void video_skips(PocketOSAppContext& c,const Layout& l,const VideoRates& r){
 }
 void video_interval(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
     const Rect box=l.ref(18,111,324,12);
-    char value[64],interval[20];rate_value(interval,sizeof(interval),v.frame);
-    snprintf(value,sizeof(value),"%s ms interval | %d%% brightness",interval,v.brightness);
+    char value[80],interval[20];rate_value(interval,sizeof(interval),v.frame);
+    snprintf(value,sizeof(value),"%s ms interval | %ld%% brightness",interval,(long)v.brightness);
     flat(c,box,bg(c));label(c,box,value,l.font(10),muted(c));
 }
 void video_geometry(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
     const Rect box=l.ref(18,123,324,13);
-    char value[64];snprintf(value,sizeof(value),"%dx%d | %d DEG | 0-%lu ms",v.width,v.height,
-        v.orientation,(unsigned long)(v.scale/10));
+    char value[96];snprintf(value,sizeof(value),"%ldx%ld | %ld DEG | 0-%lu ms",(long)v.width,(long)v.height,
+        (long)v.orientation,(unsigned long)(v.scale/10));
     flat(c,box,bg(c));label(c,box,value,l.font(10),muted(c));
 }
 void video_graph(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
@@ -813,7 +813,7 @@ void draw(PocketOSAppContext& c,const Layout& l,const Catalogue& pages,int index
           bool active,const VideoScene* overview=nullptr,const ProfileScene* profile=nullptr,const BenchmarkScene* benchmark=nullptr){
     const Page p=pages.at(index);
     if(p==Page::Registry&&active&&s.editor.spec>=0){pocketos_registry_ui::draw_editor(c,l,s.editor);return;}
-    char heading[32];snprintf(heading,sizeof(heading),"%s  %d/%d",p==Page::Video&&s.video_view==VideoView::Benchmark?"Video benchmark":title(p),index+1,pages.count);
+    char heading[64];snprintf(heading,sizeof(heading),"%s  %d/%d",p==Page::Video&&s.video_view==VideoView::Benchmark?"Video benchmark":title(p),index+1,pages.count);
     label(c,l.header,heading,l.tokens.large_font,ink(c));
     switch(p){
     case Page::Core:if(s.core_detail)core_details(c,l);else core(c,l);break;
