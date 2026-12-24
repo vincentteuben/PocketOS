@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="4090" viewBox="0 0 1560 4090" data-pocketos-app="system">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="5080" viewBox="0 0 1560 5080" data-pocketos-app="system">
 <title>System — PocketOS app design sheet</title>
 <desc>Editable reference wireframes, all values illustrative. Source: src/apps/system/ and CONTROLS.md; not a screenshot or pixel oracle. The profile studies are framing sketches, not new target support claims.</desc>
-<rect x="0" y="0" width="1560" height="4090" rx="0" fill="#EFF3F7"/>
+<rect x="0" y="0" width="1560" height="5080" rx="0" fill="#EFF3F7"/>
 <g id="identity">
 <rect x="32" y="26" width="78" height="78" rx="16" fill="#2995EE"/>
 <g transform="translate(47 41) scale(2.00000)"><path d="M3 4 L21 4 L21 17 L3 17 Z M9 17 L9 21 M15 17 L15 21 M6 21 L18 21 M6 13 L9 10 L12 12 L17 7 L19 7" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></g>
@@ -15,7 +15,8 @@
 <text x="50" y="204" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">Swipe left/right or page keys; tap footer previous/next. Swipe up/down inside lists or use</text>
 <text x="50" y="224" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">Up/Down. Audio uses Up/Down + touch slider. HOME from bottom 10%; PULSE from top 10%.</text>
 <text x="50" y="244" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">Advanced opens hardware, Level from Accelerometer, theme editor and benchmark when configured.</text>
-<text x="50" y="264" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">See CONTROLS.md for shared gestures and physical key mappings.</text>
+<text x="50" y="264" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">Video: tap Profiler / Enter to cycle views; tap source or Up/Down to select sample source.</text>
+<text x="50" y="284" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">See CONTROLS.md for shared gestures and physical key mappings.</text>
 </g>
 <g id="capabilities">
 <rect x="800" y="149" width="346" height="194" rx="12" fill="#FFFFFF" stroke="#D6E0E8" stroke-width="1"/>
@@ -198,33 +199,37 @@
 <text x="412" y="950" text-anchor="start" font-family="PocketOS-SemiBold" font-size="15" fill="#48647A" font-weight="600">DARK</text>
 <g id="screen-video-light" data-screen="video" data-profile="reference" data-theme="light" data-screen-box="32 959 360 250" data-background="#FFFFFF"><title>System · Video · light · reference</title><rect x="32" y="959" width="360" height="250" rx="0" fill="#FFFFFF" stroke="#9EB0BF" stroke-width="1"/><g transform="translate(32.000 959.000) scale(1.000000)">
 <text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Video  5/18</text>
-<text x="94.11" y="91" text-anchor="start" font-family="PocketOS-SemiBold" font-size="42" fill="#080808" font-weight="600">29.4 FPS</text>
-<text x="108.4415" y="111" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#626562" font-weight="600">34.0 ms | 80% brightness</text>
-<rect x="18" y="126" width="324" height="77" rx="5" fill="#E6E2E6"/>
-<path d="M23 145.25 H337" fill="none" stroke="#626562" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M23 164.5 H337" fill="none" stroke="#626562" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M23 183.75 H337" fill="none" stroke="#626562" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M26.00 176.05 L54.00 168.35 L82.00 181.44 L110.00 162.19 L138.00 171.43 L166.00 169.12 L194.00 146.79 L222.00 156.03 L250.00 160.65 L278.00 142.94 L306.00 155.26 L334.00 149.87" fill="none" stroke="#2995EE" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="105.786" y="91" text-anchor="start" font-family="PocketOS-SemiBold" font-size="42" fill="#080808" font-weight="600">3.8 FPS</text>
+<text x="104.8275" y="111" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#626562" font-weight="600">259.6 ms | 80% brightness</text>
+<text x="110.03" y="129" text-anchor="start" font-family="PocketOS-SemiBold" font-size="10" fill="#626562" font-weight="600">1280x720 | 270 DEG | 0-320 ms</text>
+<rect x="18" y="136" width="324" height="67" rx="6" fill="#E6E2E6"/>
+<path d="M24 155 H336" fill="none" stroke="#626562" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M24 170 H336" fill="none" stroke="#626562" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M24 185 H336" fill="none" stroke="#626562" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M24 191 L52 181 L80 191 L108 178 L136 190 L164 183 L192 152 L220 170 L248 172 L276 147 L304 175 L336 166" fill="none" stroke="#2995EE" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="10" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
 <rect x="282" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
 <text x="41.625" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">‹</text>
 <text x="313.625" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">›</text>
-<text x="166.547" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">5 / 18</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#E6E2E6"/>
+<text x="158.5775" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Profiler &gt;</text>
 </g></g>
 <g id="screen-video-dark" data-screen="video" data-profile="reference" data-theme="dark" data-screen-box="412 959 360 250" data-background="#001429"><title>System · Video · dark · reference</title><rect x="412" y="959" width="360" height="250" rx="0" fill="#001429" stroke="#9EB0BF" stroke-width="1"/><g transform="translate(412.000 959.000) scale(1.000000)">
 <text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Video  5/18</text>
-<text x="94.11" y="91" text-anchor="start" font-family="PocketOS-SemiBold" font-size="42" fill="#F6F6F6" font-weight="600">29.4 FPS</text>
-<text x="108.4415" y="111" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#737573" font-weight="600">34.0 ms | 80% brightness</text>
-<rect x="18" y="126" width="324" height="77" rx="5" fill="#202020"/>
-<path d="M23 145.25 H337" fill="none" stroke="#737573" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M23 164.5 H337" fill="none" stroke="#737573" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M23 183.75 H337" fill="none" stroke="#737573" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M26.00 176.05 L54.00 168.35 L82.00 181.44 L110.00 162.19 L138.00 171.43 L166.00 169.12 L194.00 146.79 L222.00 156.03 L250.00 160.65 L278.00 142.94 L306.00 155.26 L334.00 149.87" fill="none" stroke="#2995EE" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="105.786" y="91" text-anchor="start" font-family="PocketOS-SemiBold" font-size="42" fill="#F6F6F6" font-weight="600">3.8 FPS</text>
+<text x="104.8275" y="111" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#737573" font-weight="600">259.6 ms | 80% brightness</text>
+<text x="110.03" y="129" text-anchor="start" font-family="PocketOS-SemiBold" font-size="10" fill="#737573" font-weight="600">1280x720 | 270 DEG | 0-320 ms</text>
+<rect x="18" y="136" width="324" height="67" rx="6" fill="#202020"/>
+<path d="M24 155 H336" fill="none" stroke="#737573" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M24 170 H336" fill="none" stroke="#737573" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M24 185 H336" fill="none" stroke="#737573" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M24 191 L52 181 L80 191 L108 178 L136 190 L164 183 L192 152 L220 170 L248 172 L276 147 L304 175 L336 166" fill="none" stroke="#2995EE" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="10" y="213" width="68" height="27" rx="4" fill="#202020"/>
 <rect x="282" y="213" width="68" height="27" rx="4" fill="#202020"/>
 <text x="41.625" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">‹</text>
 <text x="313.625" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">›</text>
-<text x="166.547" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">5 / 18</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#202020"/>
+<text x="158.5775" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Profiler &gt;</text>
 </g></g>
 <text x="794" y="950" text-anchor="start" font-family="PocketOS-SemiBold" font-size="15" fill="#17334B" font-weight="600">06 / Audio — LIGHT</text>
 <text x="1174" y="950" text-anchor="start" font-family="PocketOS-SemiBold" font-size="15" fill="#48647A" font-weight="600">DARK</text>
@@ -774,4 +779,424 @@
 <text x="32" y="3806" font-family="PocketOS-SemiBold" font-weight="600" font-size="15" fill="#17334B" text-anchor="start">Network Browser — LIGHT / DARK</text>
 <g id="screen-network-browser-light" data-screen="network-browser" data-profile="reference" data-theme="light" data-screen-box="32 3816 360 250" data-background="#FFFFFF"><title>network-browser · light</title><rect x="32" y="3816" width="360" height="250" fill="#FFFFFF" stroke="#9EB0BF"/><g transform="translate(32 3816)"><text x="150.84" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Network</text><text x="128.504" y="78" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Browser online</text><text x="92.159" y="132" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#626562" font-weight="600">Internet reachability not verified</text><text x="101.548" y="185" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">WiFi scan unavailable in browser</text><rect x="10" y="213" width="68" height="27" rx="5" fill="#E6E2E6"/><rect x="282" y="213" width="68" height="27" rx="5" fill="#E6E2E6"/><text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&lt;</text><text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&gt;</text></g></g>
 <g id="screen-network-browser-dark" data-screen="network-browser" data-profile="reference" data-theme="dark" data-screen-box="412 3816 360 250" data-background="#001429"><title>network-browser · dark</title><rect x="412" y="3816" width="360" height="250" fill="#001429" stroke="#9EB0BF"/><g transform="translate(412 3816)"><text x="150.84" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Network</text><text x="128.504" y="78" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Browser online</text><text x="92.159" y="132" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#737573" font-weight="600">Internet reachability not verified</text><text x="101.548" y="185" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">WiFi scan unavailable in browser</text><rect x="10" y="213" width="68" height="27" rx="5" fill="#202020"/><rect x="282" y="213" width="68" height="27" rx="5" fill="#202020"/><text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&lt;</text><text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&gt;</text></g></g>
+<text x="32" y="4115" text-anchor="start" font-family="PocketOS-SemiBold" font-size="15" font-weight="600" fill="#17334B">Video profiler — exact sample microseconds as milliseconds; average and peak per captured window</text>
+<text x="32" y="4137" text-anchor="start" font-family="PocketOS-SemiBold" font-size="15" fill="#17334B" font-weight="600">Frame — LIGHT / DARK</text>
+<g id="screen-video-frame-light-reference" data-screen="video-frame" data-profile="reference" data-theme="light" data-screen-box="32 4146 360 250" data-background="#FFFFFF"><title>Video frame · light · reference</title><rect x="32" y="4146" width="360" height="250" fill="#FFFFFF" stroke="#9EB0BF"/><g transform="translate(32 4146) scale(1.00000000 1.00000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#E6E2E6"/>
+<text x="81.22" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Last app | FENIX | 270 DEG | 18 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Frame (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Total</text>
+<text x="160.277" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">259.600</text>
+<text x="225.277" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">255.100</text>
+<text x="290.277" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">270.000</text>
+<rect x="19" y="107.20" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">App draw/update</text>
+<text x="160.277" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">199.300</text>
+<text x="225.277" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">196.100</text>
+<text x="290.277" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">205.000</text>
+<rect x="19" y="131.40" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">SILK</text>
+<text x="166.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.700</text>
+<text x="231.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.500</text>
+<text x="296.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.800</text>
+<rect x="19" y="155.60" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Present</text>
+<text x="163.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">51.600</text>
+<text x="228.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">50.900</text>
+<text x="293.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">55.000</text>
+<rect x="19" y="179.80" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Other</text>
+<text x="166.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.100</text>
+<text x="231.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.200</text>
+<text x="296.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">1.100</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#E6E2E6"/>
+<text x="163.368" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Loop &gt;</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&gt;</text>
+</g></g>
+<g id="screen-video-frame-dark-reference" data-screen="video-frame" data-profile="reference" data-theme="dark" data-screen-box="412 4146 360 250" data-background="#001429"><title>Video frame · dark · reference</title><rect x="412" y="4146" width="360" height="250" fill="#001429" stroke="#9EB0BF"/><g transform="translate(412 4146) scale(1.00000000 1.00000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#202020"/>
+<text x="81.22" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Last app | FENIX | 270 DEG | 18 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Frame (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Total</text>
+<text x="160.277" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">259.600</text>
+<text x="225.277" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">255.100</text>
+<text x="290.277" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">270.000</text>
+<rect x="19" y="107.20" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">App draw/update</text>
+<text x="160.277" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">199.300</text>
+<text x="225.277" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">196.100</text>
+<text x="290.277" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">205.000</text>
+<rect x="19" y="131.40" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">SILK</text>
+<text x="166.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.700</text>
+<text x="231.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.500</text>
+<text x="296.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.800</text>
+<rect x="19" y="155.60" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Present</text>
+<text x="163.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">51.600</text>
+<text x="228.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">50.900</text>
+<text x="293.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">55.000</text>
+<rect x="19" y="179.80" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Other</text>
+<text x="166.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.100</text>
+<text x="231.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.200</text>
+<text x="296.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">1.100</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#202020"/>
+<text x="163.368" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Loop &gt;</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&gt;</text>
+</g></g>
+<text x="794" y="4137" text-anchor="start" font-family="PocketOS-SemiBold" font-size="15" fill="#17334B" font-weight="600">Loop — LIGHT / DARK</text>
+<g id="screen-video-loop-light-reference" data-screen="video-loop" data-profile="reference" data-theme="light" data-screen-box="794 4146 360 250" data-background="#FFFFFF"><title>Video loop · light · reference</title><rect x="794" y="4146" width="360" height="250" fill="#FFFFFF" stroke="#9EB0BF"/><g transform="translate(794 4146) scale(1.00000000 1.00000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#E6E2E6"/>
+<text x="81.22" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Last app | FENIX | 270 DEG | 18 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Loop (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Platform</text>
+<text x="166.393" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">3.400</text>
+<text x="231.393" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">3.200</text>
+<text x="296.393" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">4.000</text>
+<rect x="19" y="107.20" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Console</text>
+<text x="166.393" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.100</text>
+<text x="231.393" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.100</text>
+<text x="296.393" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.300</text>
+<rect x="19" y="131.40" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Drivers</text>
+<text x="166.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">1.500</text>
+<text x="231.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">1.700</text>
+<text x="296.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">2.400</text>
+<rect x="19" y="155.60" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Services</text>
+<text x="166.393" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">2.000</text>
+<text x="231.393" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">1.900</text>
+<text x="296.393" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">2.100</text>
+<rect x="19" y="179.80" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Pre-draw</text>
+<text x="166.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.900</text>
+<text x="231.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.500</text>
+<text x="296.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">1.000</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#E6E2E6"/>
+<text x="153.039" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Renderer &gt;</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&gt;</text>
+</g></g>
+<g id="screen-video-loop-dark-reference" data-screen="video-loop" data-profile="reference" data-theme="dark" data-screen-box="1174 4146 360 250" data-background="#001429"><title>Video loop · dark · reference</title><rect x="1174" y="4146" width="360" height="250" fill="#001429" stroke="#9EB0BF"/><g transform="translate(1174 4146) scale(1.00000000 1.00000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#202020"/>
+<text x="81.22" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Last app | FENIX | 270 DEG | 18 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Loop (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Platform</text>
+<text x="166.393" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">3.400</text>
+<text x="231.393" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">3.200</text>
+<text x="296.393" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">4.000</text>
+<rect x="19" y="107.20" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Console</text>
+<text x="166.393" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.100</text>
+<text x="231.393" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.100</text>
+<text x="296.393" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.300</text>
+<rect x="19" y="131.40" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Drivers</text>
+<text x="166.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">1.500</text>
+<text x="231.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">1.700</text>
+<text x="296.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">2.400</text>
+<rect x="19" y="155.60" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Services</text>
+<text x="166.393" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">2.000</text>
+<text x="231.393" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">1.900</text>
+<text x="296.393" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">2.100</text>
+<rect x="19" y="179.80" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Pre-draw</text>
+<text x="166.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.900</text>
+<text x="231.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.500</text>
+<text x="296.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">1.000</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#202020"/>
+<text x="153.039" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Renderer &gt;</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&gt;</text>
+</g></g>
+<text x="32" y="4437" text-anchor="start" font-family="PocketOS-SemiBold" font-size="15" fill="#17334B" font-weight="600">Renderer — LIGHT / DARK</text>
+<g id="screen-video-renderer-light-reference" data-screen="video-renderer" data-profile="reference" data-theme="light" data-screen-box="32 4446 360 250" data-background="#FFFFFF"><title>Video renderer · light · reference</title><rect x="32" y="4446" width="360" height="250" fill="#FFFFFF" stroke="#9EB0BF"/><g transform="translate(32 4446) scale(1.00000000 1.00000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#E6E2E6"/>
+<text x="81.22" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Last app | FENIX | 270 DEG | 18 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">App (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">RASTA</text>
+<text x="176.337" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="241.337" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="306.337" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<rect x="19" y="107.20" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">KEHMRA</text>
+<text x="176.337" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="241.337" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="306.337" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<rect x="19" y="131.40" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">FENIX</text>
+<text x="176.337" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="241.337" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="306.337" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<rect x="19" y="155.60" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Clear/copy</text>
+<text x="163.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">45.200</text>
+<text x="228.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">44.100</text>
+<text x="293.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">48.000</text>
+<rect x="19" y="179.80" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">App other</text>
+<text x="160.277" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">154.100</text>
+<text x="225.277" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">152.000</text>
+<text x="290.277" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">157.000</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#E6E2E6"/>
+<text x="156.911" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Present &gt;</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&gt;</text>
+</g></g>
+<g id="screen-video-renderer-dark-reference" data-screen="video-renderer" data-profile="reference" data-theme="dark" data-screen-box="412 4446 360 250" data-background="#001429"><title>Video renderer · dark · reference</title><rect x="412" y="4446" width="360" height="250" fill="#001429" stroke="#9EB0BF"/><g transform="translate(412 4446) scale(1.00000000 1.00000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#202020"/>
+<text x="81.22" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Last app | FENIX | 270 DEG | 18 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">App (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">RASTA</text>
+<text x="176.337" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<text x="241.337" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<text x="306.337" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<rect x="19" y="107.20" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">KEHMRA</text>
+<text x="176.337" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<text x="241.337" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<text x="306.337" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<rect x="19" y="131.40" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">FENIX</text>
+<text x="176.337" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<text x="241.337" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<text x="306.337" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<rect x="19" y="155.60" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Clear/copy</text>
+<text x="163.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">45.200</text>
+<text x="228.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">44.100</text>
+<text x="293.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">48.000</text>
+<rect x="19" y="179.80" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">App other</text>
+<text x="160.277" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">154.100</text>
+<text x="225.277" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">152.000</text>
+<text x="290.277" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">157.000</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#202020"/>
+<text x="156.911" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Present &gt;</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&gt;</text>
+</g></g>
+<text x="794" y="4437" text-anchor="start" font-family="PocketOS-SemiBold" font-size="15" fill="#17334B" font-weight="600">Present — LIGHT / DARK</text>
+<g id="screen-video-present-light-reference" data-screen="video-present" data-profile="reference" data-theme="light" data-screen-box="794 4446 360 250" data-background="#FFFFFF"><title>Video present · light · reference</title><rect x="794" y="4446" width="360" height="250" fill="#FFFFFF" stroke="#9EB0BF"/><g transform="translate(794 4446) scale(1.00000000 1.00000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#E6E2E6"/>
+<text x="81.22" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Last app | FENIX | 270 DEG | 18 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Present (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="18.17" fill="#E6E2E6"/>
+<text x="21" y="96.08" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Rotate PPA</text>
+<text x="163.335" y="96.08" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">31.400</text>
+<text x="228.335" y="96.08" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">31.100</text>
+<text x="293.335" y="96.08" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">32.000</text>
+<rect x="19" y="103.17" width="322" height="18.17" fill="#E6E2E6"/>
+<text x="21" y="116.25" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Copy</text>
+<text x="166.393" y="116.25" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.000</text>
+<text x="231.393" y="116.25" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.000</text>
+<text x="296.393" y="116.25" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.000</text>
+<rect x="19" y="123.33" width="322" height="18.17" fill="#E6E2E6"/>
+<text x="21" y="136.42" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Cache</text>
+<text x="176.337" y="136.42" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="241.337" y="136.42" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="306.337" y="136.42" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<rect x="19" y="143.50" width="322" height="18.17" fill="#E6E2E6"/>
+<text x="21" y="156.58" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Submit</text>
+<text x="166.393" y="156.58" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.600</text>
+<text x="231.393" y="156.58" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.500</text>
+<text x="296.393" y="156.58" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.800</text>
+<rect x="19" y="163.67" width="322" height="18.17" fill="#E6E2E6"/>
+<text x="21" y="176.75" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">DMA wait</text>
+<text x="163.335" y="176.75" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">18.800</text>
+<text x="228.335" y="176.75" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">18.600</text>
+<text x="293.335" y="176.75" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">21.000</text>
+<rect x="19" y="183.83" width="322" height="18.17" fill="#E6E2E6"/>
+<text x="21" y="196.92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Present other</text>
+<text x="166.393" y="196.92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.800</text>
+<text x="231.393" y="196.92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">0.700</text>
+<text x="296.393" y="196.92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">1.100</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#E6E2E6"/>
+<text x="157.351" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Overview</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&gt;</text>
+</g></g>
+<g id="screen-video-present-dark-reference" data-screen="video-present" data-profile="reference" data-theme="dark" data-screen-box="1174 4446 360 250" data-background="#001429"><title>Video present · dark · reference</title><rect x="1174" y="4446" width="360" height="250" fill="#001429" stroke="#9EB0BF"/><g transform="translate(1174 4446) scale(1.00000000 1.00000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#202020"/>
+<text x="81.22" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Last app | FENIX | 270 DEG | 18 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Present (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="18.17" fill="#202020"/>
+<text x="21" y="96.08" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Rotate PPA</text>
+<text x="163.335" y="96.08" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">31.400</text>
+<text x="228.335" y="96.08" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">31.100</text>
+<text x="293.335" y="96.08" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">32.000</text>
+<rect x="19" y="103.17" width="322" height="18.17" fill="#202020"/>
+<text x="21" y="116.25" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Copy</text>
+<text x="166.393" y="116.25" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.000</text>
+<text x="231.393" y="116.25" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.000</text>
+<text x="296.393" y="116.25" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.000</text>
+<rect x="19" y="123.33" width="322" height="18.17" fill="#202020"/>
+<text x="21" y="136.42" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Cache</text>
+<text x="176.337" y="136.42" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<text x="241.337" y="136.42" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<text x="306.337" y="136.42" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">--</text>
+<rect x="19" y="143.50" width="322" height="18.17" fill="#202020"/>
+<text x="21" y="156.58" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Submit</text>
+<text x="166.393" y="156.58" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.600</text>
+<text x="231.393" y="156.58" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.500</text>
+<text x="296.393" y="156.58" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.800</text>
+<rect x="19" y="163.67" width="322" height="18.17" fill="#202020"/>
+<text x="21" y="176.75" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">DMA wait</text>
+<text x="163.335" y="176.75" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">18.800</text>
+<text x="228.335" y="176.75" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">18.600</text>
+<text x="293.335" y="176.75" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">21.000</text>
+<rect x="19" y="183.83" width="322" height="18.17" fill="#202020"/>
+<text x="21" y="196.92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Present other</text>
+<text x="166.393" y="196.92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.800</text>
+<text x="231.393" y="196.92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.700</text>
+<text x="296.393" y="196.92" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">1.100</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#202020"/>
+<text x="157.351" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Overview</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&gt;</text>
+</g></g>
+<text x="32" y="4750" text-anchor="start" font-family="PocketOS-SemiBold" font-size="15" fill="#17334B" font-weight="600">Profiler source selection / compact and portrait studies</text>
+<g id="screen-video-frame-light-xs" data-screen="video-frame" data-profile="xs" data-theme="light" data-screen-box="32 4760 240 135" data-background="#FFFFFF"><title>Video frame · light · xs</title><rect x="32" y="4760" width="240" height="135" fill="#FFFFFF" stroke="#9EB0BF"/><g transform="translate(32 4760) scale(0.66666667 0.54000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#080808" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#E6E2E6"/>
+<text x="137.5125" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Live | No samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Frame (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Total</text>
+<text x="176.337" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="241.337" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="306.337" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<rect x="19" y="107.20" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">App draw/update</text>
+<text x="176.337" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="241.337" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="306.337" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<rect x="19" y="131.40" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">SILK</text>
+<text x="176.337" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="241.337" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="306.337" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<rect x="19" y="155.60" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Present</text>
+<text x="176.337" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="241.337" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="306.337" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<rect x="19" y="179.80" width="322" height="22.20" fill="#E6E2E6"/>
+<text x="21" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Other</text>
+<text x="176.337" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="241.337" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<text x="306.337" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#626562" font-weight="600">--</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#E6E2E6"/>
+<text x="163.368" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#080808" font-weight="600">Loop &gt;</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#E6E2E6"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#080808" font-weight="600">&gt;</text>
+</g></g>
+<g id="screen-video-frame-dark-portrait" data-screen="video-frame" data-profile="portrait" data-theme="dark" data-screen-box="302 4760 166 295" data-background="#001429"><title>Video frame · dark · portrait</title><rect x="302" y="4760" width="166" height="295" fill="#001429" stroke="#9EB0BF"/><g transform="translate(302 4760) scale(0.46111111 1.18000000)">
+<text x="142.488" y="27" text-anchor="start" font-family="PocketOS-SemiBold" font-size="16" fill="#F6F6F6" font-weight="600">Video  5/18</text>
+<rect x="18" y="42" width="324" height="20" rx="3" fill="#202020"/>
+<text x="81.22" y="56" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Last app | FENIX | 270 DEG | 18 samples</text>
+<text x="19" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Frame (ms)</text>
+<text x="169.6655" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Last</text>
+<text x="235.584" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Avg</text>
+<text x="297.647" y="76" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#737573" font-weight="600">Peak</text>
+<rect x="19" y="83.00" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Total</text>
+<text x="160.277" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">259.600</text>
+<text x="225.277" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">255.100</text>
+<text x="290.277" y="98.1" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">270.000</text>
+<rect x="19" y="107.20" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">App draw/update</text>
+<text x="160.277" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">199.300</text>
+<text x="225.277" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">196.100</text>
+<text x="290.277" y="122.3" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">205.000</text>
+<rect x="19" y="131.40" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">SILK</text>
+<text x="166.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.700</text>
+<text x="231.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.500</text>
+<text x="296.393" y="146.5" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.800</text>
+<rect x="19" y="155.60" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Present</text>
+<text x="163.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">51.600</text>
+<text x="228.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">50.900</text>
+<text x="293.335" y="170.7" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">55.000</text>
+<rect x="19" y="179.80" width="322" height="22.20" fill="#202020"/>
+<text x="21" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Other</text>
+<text x="166.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.100</text>
+<text x="231.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">0.200</text>
+<text x="296.393" y="194.9" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">1.100</text>
+<rect x="10" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="38.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&lt;</text>
+<rect x="88" y="213" width="184" height="27" rx="4" fill="#202020"/>
+<text x="163.368" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="11" fill="#F6F6F6" font-weight="600">Loop &gt;</text>
+<rect x="282" y="213" width="68" height="27" rx="4" fill="#202020"/>
+<text x="310.452" y="231" text-anchor="start" font-family="PocketOS-SemiBold" font-size="19" fill="#F6F6F6" font-weight="600">&gt;</text>
+</g></g>
+<text x="495" y="4792" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">Source: Live, Last app or Launcher. Mode and app label identify the capture.</text>
+<text x="495" y="4812" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">-- means not measured; a measured zero is 0.000.</text>
+<text x="495" y="4832" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">Renderer and Present rows refine their respective parent times.</text>
+<text x="495" y="4852" text-anchor="start" font-family="PocketOS-SemiBold" font-size="13" fill="#48647A" font-weight="600">Nested values are not added twice. DMA wait is not measured bus-transfer time.</text>
 </svg>

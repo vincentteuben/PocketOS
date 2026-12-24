@@ -9,6 +9,7 @@
 #include "pocketos/pocket_os.h"
 #undef POCKETOS_INTERNAL_ABI
 #include "core/core.h"
+#include "pocketos/render_profile.h"
 #include "drivers/drivers.h"
 #include "services/services.h"
 
@@ -21,7 +22,12 @@
 #define POCKETOS_DRIVER_REGISTRY_CAPACITY 96
 #endif
 #ifndef POCKETOS_SERVICE_REGISTRY_CAPACITY
+#if POCKET_OS_SERVICE_VIDEO
+// Video publishes 21 timing stages with last/mean/peak plus source metadata.
+#define POCKETOS_SERVICE_REGISTRY_CAPACITY 304
+#else
 #define POCKETOS_SERVICE_REGISTRY_CAPACITY 240
+#endif
 #endif
 #ifndef POCKETOS_APP_REGISTRY_CAPACITY
 #define POCKETOS_APP_REGISTRY_CAPACITY 80
@@ -345,6 +351,7 @@ struct PocketOS::State {
     uint32_t last_profile_ms=0;
 #endif
     PocketOSCoreMode core_mode=PocketOSCoreMode::SleepyCore;bool one_tick_complete=false;
+    pocketos::RenderProfiler render_profiler;
     bool video_frame_seen=false;uint32_t video_last_present_us=0;float video_frame_ms=0;
 #ifdef POCKETOS_RAITH_LINUX
     bool host_perf_visible=false;

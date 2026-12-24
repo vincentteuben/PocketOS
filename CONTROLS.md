@@ -98,7 +98,11 @@ fullscreen diagnostic views. The footer has previous, page-specific action and
 next controls. Enter activates the displayed action (when enabled); a normal
 page change stays inside SYSTEM. The advanced Hardware workstation, benchmark
 and Theme editor retain their respective application routes; the Accelerometer
-page opens the existing Level tool when available. SILK's configurable
+page opens the existing Level tool when available. On Video, the footer
+Profiler action (or Enter) cycles overview, frame, loop, renderer and present
+breakdowns, then returns to overview. In the profiler, tap the source button
+or press Up/Down to select Live, Last app or Launcher samples; Left/Right and
+the outer footer buttons still change System pages. SILK's configurable
 horizontal actions still take precedence, as do the common HOME/PULSE gestures.
 Old diagnostic IDs remain individually callable by console, but the launcher
 groups CORE, RAM, STORAGE, POWER, REGISTRY, LOG, PERF, VIDEO, INPUT, AUDIO,

@@ -33,11 +33,17 @@ struct Rotation {
     return rotation.inverse({v.x-c.pos.x,v.y-c.pos.y,v.z-c.pos.z});
 }
 bool finite(vertex_3d_t v){return isfinite(v.x)&&isfinite(v.y)&&isfinite(v.z);}
-[[gnu::noinline]] bool project(vertex_3d_t& v,const camera_t& c,const surface_t& s){
-    if(!finite(v)||v.z<c.near_plane)return false;
+// The camera/view projection constants are identical for every vertex.
+// Hoist their divisions out of the triangle loop without changing rounding.
+struct Projection {
+    float center_x,center_y,focal,near_z;
+    Projection(const camera_t& c,const surface_t& s):center_x(s.view_width*.5f),
+        center_y(s.view_height*.5f),focal(.5f*s.view_height*c.focal_length/c.sensor_height),near_z(c.near_plane){}
+};
+[[gnu::noinline]] bool project(vertex_3d_t& v,const Projection& p){
+    if(!finite(v)||v.z<p.near_z)return false;
     // Original projection: square pixels, sensor height establishes focal scale.
-    float focal=.5f*s.view_height*c.focal_length/c.sensor_height;
-    v={s.view_width*.5f+v.x*focal/v.z,s.view_height*.5f-v.y*focal/v.z,v.z};
+    v={p.center_x+v.x*p.focal/v.z,p.center_y-v.y*p.focal/v.z,v.z};
     return finite(v);
 }
 // Clip in camera space before projecting. The near plane can produce at
@@ -58,6 +64,12 @@ unsigned clip_near(const triangle_face_t& face,float near_z,triangle_point_t (&o
     const triangle_point_t in[]={face.v0,face.v1,face.v2};
     for(const auto& v:in)
         if(!finite(v.pos)||!isfinite(v.tc.u)||!isfinite(v.tc.v))return 0;
+    // Most faces are fully in front of the near plane. Keep their exact
+    // winding/vertex order; only intersect edges when clipping is needed.
+    if(in[0].pos.z>=near_z&&in[1].pos.z>=near_z&&in[2].pos.z>=near_z){
+        out[0]=in[0];out[1]=in[1];out[2]=in[2];return 3;
+    }
+    if(in[0].pos.z<near_z&&in[1].pos.z<near_z&&in[2].pos.z<near_z)return 0;
     unsigned n=0;
     for(unsigned i=0;i<3;++i){
         const auto& a=in[(i+2)%3];const auto& b=in[i];
@@ -271,6 +283,7 @@ template<class Visit>
 bool visit_model(const config_t& cfg,surface_t s,const model_t& model,
                  const camera_t& cam,Visit visit,render_stats_t* stats){
     const Rotation rotation(model.trans.rotate),camera(cam.rotate);
+    const Projection projection(cam,s);
     // Scale by the largest component first: squares can overflow or vanish.
     vertex_3d_t light_direction=cfg.light;
     const float largest=fmaxf(fabsf(cfg.light.x),fmaxf(fabsf(cfg.light.y),fabsf(cfg.light.z)));
@@ -303,7 +316,7 @@ bool visit_model(const config_t& cfg,surface_t s,const model_t& model,
             draw=false;
             bool projected=count>=3;
             for(unsigned j=0;j<count&&projected;++j)
-                projected=project(polygon[j].pos,cam,s);
+                projected=project(polygon[j].pos,projection);
             float level=1;
             if(cfg.flat_shading){
                 level=largest>0?fmaxf(0,t.normal.x*light_direction.x+t.normal.y*light_direction.y+

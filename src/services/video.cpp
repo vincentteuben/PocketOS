@@ -11,8 +11,38 @@ static void publish_video_state(ServiceContext& c) {
     c.push("frame_ms", PocketOSValue::real(c.driver_float("VIDEO", "frame_ms")));
 }
 
+static void publish_render_profile(ServiceContext& c,bool force=false) {
+    auto* s=S(c.os());
+    auto& profiler=s->render_profiler;
+    const uint32_t now=c.os()->clock_millis();
+    const int mode=clamp_int(s->service_registry.get_int("/VIDEO/profile_mode",0),0,2);
+    // Keep diagnostic registry overhead bounded. A selector change updates
+    // immediately on the next service tick; live data refreshes at 4 Hz.
+    const auto& snapshot=profiler.selected(mode);
+    if(!force&&mode==profiler.published_mode&&
+       (snapshot.revision==profiler.published_revision||now-profiler.published_ms<250u))return;
+    profiler.published_mode=mode;profiler.published_ms=now;profiler.published_revision=snapshot.revision;
+    c.push("profile_app",PocketOSValue::string(snapshot.app?snapshot.app:"-"));
+    c.push("profile_orientation",PocketOSValue::integer(snapshot.orientation));
+    c.push("profile_samples",PocketOSValue::integer(profile_us(snapshot.samples)));
+    c.push("profile_rotate_path",PocketOSValue::integer(snapshot.rotate_path));
+    for(unsigned i=0;i<profile_stage_count;++i){
+        char key[40];const auto& stat=snapshot.stages[i];
+        snprintf(key,sizeof(key),"profile_%s_us",profile_names[i]);
+        c.push(key,PocketOSValue::integer(stat.last));
+        snprintf(key,sizeof(key),"profile_%s_avg_us",profile_names[i]);
+        c.push(key,PocketOSValue::integer(stat.average(snapshot.samples)));
+        snprintf(key,sizeof(key),"profile_%s_peak_us",profile_names[i]);
+        c.push(key,PocketOSValue::integer(stat.maximum()));
+    }
+    // Marker follows the snapshot; source selection is writable separately.
+    c.push("profile_snapshot_mode",PocketOSValue::integer(mode));
+}
+
 bool service_video_init(ServiceContext& c) {
     publish_video_state(c);
+    c.push("profile_mode",PocketOSValue::integer(0));
+    publish_render_profile(c,true);
     c.push("brightness", PocketOSValue::integer(
         c.driver_int("VIDEO", "brightness", 80)));
     c.push("orientation", PocketOSValue::integer(
@@ -22,6 +52,7 @@ bool service_video_init(ServiceContext& c) {
 
 void service_video_update(ServiceContext& c) {
     publish_video_state(c);
+    publish_render_profile(c);
     auto* s = S(c.os());
     const int brightness = clamp_int(
         s->service_registry.get_int("/VIDEO/brightness",

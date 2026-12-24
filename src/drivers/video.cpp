@@ -89,6 +89,7 @@ void driver_video_update(DriverContext& c) {
 
 bool driver_video_present(PocketOS& os) {
     PocketOS::State* s = S(&os);
+    s->render_profiler.present={};
     if (!s->hw.video_ready || !P(&os).video_blit_rgb565) return false;
     const DamageRect damage = s->graphics.damage();
     if (!damage.valid) return false;
@@ -101,6 +102,12 @@ bool driver_video_present(PocketOS& os) {
         P(&os).user, damage.x, damage.y, damage.w, damage.h,
         frame + (size_t)damage.y * s->graphics.stride() + damage.x,
         s->graphics.stride());
+    bool presented=true;
+    if(P(&os).video_present_profile){
+        PocketOSPresentProfile details{};
+        presented=P(&os).video_present_profile(P(&os).user,&details);
+        if(presented)s->render_profiler.present=details;
+    }
     // A zero-copy page-flipping platform can expose a different writable
     // framebuffer after presentation. Single-buffer platforms return the
     // same address and take this branch only for the pointer comparison.
@@ -117,9 +124,9 @@ bool driver_video_present(PocketOS& os) {
         ? P(&os).micros(P(&os).user)
         : start_us;
     s->hw.video_blit_us = end_us - start_us;
-    s->hw.video_bytes_last = (uint32_t)damage.w * damage.h * 2u;
-    s->hw.video_regions_last = 1;
-    return true;
+    s->hw.video_bytes_last = presented?(uint32_t)damage.w * damage.h * 2u:0;
+    s->hw.video_regions_last = presented?1:0;
+    return presented;
 }
 
 void driver_video_frame_complete(PocketOS& os, uint32_t now_ms) {

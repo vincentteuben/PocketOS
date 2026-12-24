@@ -81,62 +81,91 @@ return true;
 void PocketOS::loop(){
     if(!state_)return;
     if(state_->core_mode==PocketOSCoreMode::OneTick&&state_->one_tick_complete)return;
-    const uint32_t loop_start=platform_.micros?platform_.micros(platform_.user):0;
+    using Stage=pocketos::ProfileStage;
+    auto& profiler=state_->render_profiler;
+    const bool profiling=platform_.micros!=nullptr&&POCKET_OS_SERVICE_VIDEO;
+    const auto tick=[&](){return platform_.micros?platform_.micros(platform_.user):0u;};
+#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
+    const bool phase_timing=true;
+#else
+    const bool phase_timing=profiling;
+#endif
+    const auto phase_tick=[&](){return phase_timing?tick():0u;};
+    const uint32_t loop_start=tick();
+    if(profiling)profiler.begin(loop_start);
     const uint32_t now=clock_millis();
     if(platform_.update)platform_.update(platform_.user,&state_->hw);
-#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-    const auto tick=[&](){return platform_.micros?platform_.micros(platform_.user):0u;};
-    const uint32_t platform_end=tick();
-    uint32_t app_us=0,silk_us=0,pre_draw_us=0;
-    bool rendered=false;
-#endif
+    const uint32_t platform_end=phase_tick();
+    if(profiling)profiler.accumulate(Stage::Platform,platform_end-loop_start);
     pocketos::update_console(*this);
-#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-    const uint32_t console_end=tick();
-#endif
+    const uint32_t console_end=phase_tick();
+    if(profiling)profiler.accumulate(Stage::Console,console_end-platform_end);
     for(size_t i=0;i<state_->driver_count;++i){auto&d=state_->drivers[i];if(now-d.last_ms>=d.period_ms){d.last_ms=now;pocketos::DriverContext c(this,d.id);if(d.update)d.update(c);}}
-#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-    const uint32_t driver_end=tick();
-#endif
+    const uint32_t driver_end=phase_tick();
+    if(profiling)profiler.accumulate(Stage::Driver,driver_end-console_end);
     for(size_t i=0;i<state_->service_count;++i){auto&s=state_->services[i];if(now-s.last_ms>=s.period_ms){s.last_ms=now;pocketos::ServiceContext c(this,s.id);if(s.update)s.update(c);}}
-#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-    const uint32_t service_end=tick();
-#endif
+    const uint32_t service_end=phase_tick();
+    if(profiling)profiler.accumulate(Stage::Service,service_end-driver_end);
     pocketos::update_animations(*this);
 
+    const char* rendered_app=nullptr;
+    int rendered_orientation=-1;
+    uint32_t app_us=0,silk_us=0,pre_draw_us=0;
     if(state_->graphics.ready()&&state_->apps&&state_->app_count){
         pocketos::update_boot(*this);
         state_->silk.update(*this);
         const uint32_t interval=1000u/(uint32_t)pocketos::clamp_int(state_->target_fps,10,60);
         if(state_->core_mode==PocketOSCoreMode::NoBrakes||state_->dirty||now-state_->last_frame_ms>=interval){
-            const uint32_t draw_start=platform_.micros?platform_.micros(platform_.user):0;
+            rendered_app=state_->boot_active?"BOOT":state_->apps[state_->current_app].id;
+            rendered_orientation=state_->display_orientation;
+            const uint32_t draw_start=tick();
             state_->graphics.begin_frame();
-#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-            rendered=true;pre_draw_us=draw_start-service_end;
-#endif
+            const uint32_t frame_begin=phase_tick();
+            pre_draw_us=frame_begin-service_end;
+            if(profiling)profiler.app_notes={};
             if(state_->boot_active){
                 pocketos::render_boot(*this);
-#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-                app_us=tick()-draw_start;
-#endif
+                app_us=phase_tick()-frame_begin;
             }else{
+                // Time outgoing compositor work as SILK, not as the next
+                // app's update. The two measured phases never overlap.
                 const bool outgoing=state_->silk.render_before_app(*this);
+                // No app update occurred: publish a live compositor sample,
+                // but never overwrite the owner's last actual app capture.
+                if(outgoing)rendered_app="SILK";
+                const uint32_t app_start=phase_tick();
+                silk_us=app_start-frame_begin;
                 if(!outgoing){
+                    if(profiling)profiler.begin_app();
                     PocketOSAppContext c(this,state_->apps[state_->current_app].id);
                     if(state_->apps[state_->current_app].update)state_->apps[state_->current_app].update(c);
                 }
-#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-                const uint32_t silk_start=tick();app_us=silk_start-draw_start;
-#endif
+                const uint32_t silk_start=phase_tick();
+                app_us=silk_start-app_start;
+                profiler.recording_app=false;
                 if(!outgoing)state_->silk.render(*this);
-#if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-                silk_us=tick()-silk_start;
-#endif
+                silk_us+=phase_tick()-silk_start;
             }
-            const uint32_t draw_end=platform_.micros?platform_.micros(platform_.user):draw_start;
+            profiler.recording_app=false;
+            const uint32_t draw_end=tick();
             state_->draw_us=draw_end-draw_start;
+            profiler.present={};
 #if POCKET_OS_DRIVER_VIDEO
-            if(pocketos::driver_video_present(*this))pocketos::driver_video_frame_complete(*this,now);
+            const bool presented=pocketos::driver_video_present(*this);
+#else
+            const bool presented=false;
+#endif
+            const uint32_t present_end=phase_tick();
+            if(profiling){
+                profiler.accumulate(Stage::PreDraw,pre_draw_us);
+                profiler.accumulate(Stage::App,app_us);
+                profiler.accumulate(Stage::Silk,silk_us);
+                profiler.accumulate(Stage::Present,present_end-draw_end);
+            }
+#if POCKET_OS_DRIVER_VIDEO
+            if(presented)pocketos::driver_video_frame_complete(*this,now);
+#else
+            (void)presented;
 #endif
             state_->last_frame_ms=now;state_->dirty=false;
             if(state_->core_mode==PocketOSCoreMode::OneTick)state_->one_tick_complete=true;
@@ -145,23 +174,29 @@ void PocketOS::loop(){
         state_->boot_active=false;
     }
 
-    const uint32_t loop_end=platform_.micros?platform_.micros(platform_.user):loop_start;
+    const uint32_t loop_end=tick();
     state_->loop_us=loop_end-loop_start;
+    if(profiling&&!rendered_app)profiler.accumulate(Stage::PreDraw,loop_end-service_end);
     if(now-state_->last_bridge_ms>=50){state_->last_bridge_ms=now;pocketos::publish_core_bridge(*this);}
+    const uint32_t bridge_end=phase_tick();
+    if(profiling&&rendered_app){
+        const unsigned slot=pocketos::str_eq(rendered_app,"LAUNCHER")?pocketos::RenderProfiler::Launcher:
+            (pocketos::str_eq(rendered_app,"SYSTEM")||pocketos::str_eq(rendered_app,"BOOT")||pocketos::str_eq(rendered_app,"SILK"))?
+            pocketos::RenderProfiler::SystemOrBoot:pocketos::RenderProfiler::LastApp;
+        profiler.complete(slot,rendered_app,rendered_orientation,now,bridge_end);
+    }
 #if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
-    const uint32_t bridge_end=tick();
-    if(rendered&&now-state_->last_profile_ms>=1000){
+    if(rendered_app&&now-state_->last_profile_ms>=1000){
         state_->last_profile_ms=now;
-        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","active_app %s",
-            state_->boot_active?"BOOT":state_->apps[state_->current_app].id);
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","active_app %s",rendered_app);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","platform_us %lu",(unsigned long)(platform_end-loop_start));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","console_us %lu drv_us %lu",
             (unsigned long)(console_end-platform_end),(unsigned long)(driver_end-console_end));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","svc_us %lu pre_draw_us %lu",
             (unsigned long)(service_end-driver_end),(unsigned long)pre_draw_us);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","app_us %lu silk_us %lu",(unsigned long)app_us,(unsigned long)silk_us);
-        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","bridge_us %lu total_us %lu",
-            (unsigned long)(bridge_end-loop_end),(unsigned long)(bridge_end-loop_start));
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","bridge_us %lu",(unsigned long)(bridge_end-loop_end));
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","total_us %lu",(unsigned long)(bridge_end-loop_start));
 #if defined(POCKETOS_GRAPHICS_RETAINED_REGIONS) && POCKETOS_GRAPHICS_RETAINED_REGIONS
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","retained_hits %lu",
             (unsigned long)state_->graphics.retained_hits());

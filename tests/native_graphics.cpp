@@ -25,6 +25,25 @@ static void raster_fixture(){
     for(int i=0;i<4;++i)assert(storage[i*5+5]==Guard);
     assert(storage[0]==Guard&&storage[21]==Guard);
 }
+static void native_rectangle_fixture(){
+    // Test the contiguous span fast path without deriving expected pixels
+    // from the implementation. Odd aligned storage and no row padding.
+    alignas(4) uint16_t tight[14];for(auto& x:tight)x=Guard;
+    pocketos_graphics::RGB565Display d(tight+1,12,3,4,3);
+    d.clear(B);d.fill_rect(-2,1,7,2,R);d.fill_rect(1,2,1,8,G);
+    constexpr uint16_t expected[]={B,B,B,R,R,R,R,G,R,B,G,B};
+    assert(graphics_test::matches_rgb565(tight+1,12,3,4,3,expected));
+    assert(tight[0]==Guard&&tight[13]==Guard);
+    // The RGBA adapter's rectangle is clipped once, and must leave the
+    // RGB565 row padding and the unchanged pixels intact.
+    uint16_t padded[17];for(auto& x:padded)x=Guard;
+    pocketos_graphics::RGB565Display rgba(padded+1,15,3,3,5,true);
+    rgba.clear(0x000000ff);rgba.fill_rect(2,-1,8,3,0x00ff00ff);
+    constexpr uint16_t expected_padded[]={B,B,G,B,B,G,B,B,B};
+    assert(graphics_test::matches_rgb565(padded+1,15,3,3,5,expected_padded));
+    assert(padded[0]==Guard&&padded[16]==Guard);
+    for(int y=0;y<3;++y)assert(padded[1+y*5+3]==Guard&&padded[1+y*5+4]==Guard);
+}
 static void raster_coverage_fixture(){
     uint16_t storage[32];for(auto& x:storage)x=Guard;
     pocketos_graphics::RGB565Display d(storage+1,30,5,5,6);
@@ -538,6 +557,38 @@ static void crown_scene(int w,int h,const char* image){
     assert(red&&green&&gold);assert(pixels.front()==Guard&&pixels.back()==Guard);
     printf("FENIX %dx%d: %.2f ms/frame (host only), RASTA + KEHMRA verification PASS\n",w,h,elapsed);
 }
+static void fenix_profile_fixture(){
+    using namespace pocketos_fenix;
+    struct Fixture {
+        uint32_t now=UINT32_MAX-7;
+        unsigned calls[4]={};
+        uint32_t elapsed[4]={};
+    } fixture;
+    const RenderProbe probe={&fixture,
+        [](void* u){auto& f=*static_cast<Fixture*>(u);uint32_t t=f.now;f.now+=13;return t;},
+        [](void* u,RenderStage stage,uint32_t elapsed){auto& f=*static_cast<Fixture*>(u);
+            ++f.calls[unsigned(stage)];f.elapsed[unsigned(stage)]+=elapsed;}};
+    uint16_t baseline[60*40]={},pixels[60*40]={};
+    Scene plain{60,40,.9f,.7f,false};
+    assert(render(&plain,baseline));
+    Scene monitored=plain;monitored.probe=probe;
+    assert(render(&monitored,pixels));
+    assert(std::equal(std::begin(baseline),std::end(baseline),std::begin(pixels)));
+    assert(fixture.calls[unsigned(RenderStage::Fenix)]==1&&fixture.calls[unsigned(RenderStage::ClearCopy)]==1);
+    assert(!fixture.calls[unsigned(RenderStage::Rasta)]&&!fixture.calls[unsigned(RenderStage::Kehmra)]);
+    fixture={};plain.paths=true;monitored.paths=true;
+    assert(render(&plain,baseline)&&render(&monitored,pixels));
+    assert(std::equal(std::begin(baseline),std::end(baseline),std::begin(pixels)));
+    assert(!fixture.calls[unsigned(RenderStage::Fenix)]);
+    for(auto stage:{RenderStage::Rasta,RenderStage::Kehmra,RenderStage::ClearCopy}){
+        assert(fixture.calls[unsigned(stage)]==1&&fixture.elapsed[unsigned(stage)]==13);
+    }
+    fixture={};static Island island;island.restart();
+    assert(island.render(baseline,60,40)&&island.render(pixels,60,40,probe));
+    assert(std::equal(std::begin(baseline),std::end(baseline),std::begin(pixels)));
+    assert(fixture.calls[unsigned(RenderStage::Fenix)]==1&&fixture.elapsed[unsigned(RenderStage::Fenix)]==13);
+    assert(!fixture.calls[unsigned(RenderStage::Rasta)]&&!fixture.calls[unsigned(RenderStage::Kehmra)]&&!fixture.calls[unsigned(RenderStage::ClearCopy)]);
+}
 static void island_scene(int w,int h){
     static pocketos_fenix::Island scene;
     scene.restart();scene.yaw=.6f;
@@ -555,14 +606,14 @@ static void island_scene(int w,int h){
     assert(bands.front()==Guard&&bands.back()==Guard);
 }
 int main(int argc,char** argv){
-    raster_fixture();raster_coverage_fixture();vector_fixture();packed_rgb565_pattern_fixture();fenix_fixture();fenix_near_clip_fixture();
+    raster_fixture();native_rectangle_fixture();raster_coverage_fixture();vector_fixture();packed_rgb565_pattern_fixture();fenix_fixture();fenix_near_clip_fixture();
     fenix_camera_fixture();fenix_light_fixture();fenix_shared_depth_fixture(1);fenix_shared_depth_fixture(3);
     fenix_last_pixel_fixture();fenix_band_fixture();fenix_perspective_step_fixture();fenix_seam_property();
     fenix_texel_run_fixture();fenix_texture_edge_fixture();fenix_depth_range_property();
     fenix_texture_nan_fixture(1);fenix_texture_nan_fixture(4);
     crown_scene(800,480,argc>1?argv[1]:nullptr);
     crown_scene(480,800,nullptr);crown_scene(1600,960,nullptr);crown_scene(240,135,nullptr);crown_scene(368,448,nullptr);
-    island_scene(800,480);island_scene(368,448);island_scene(720,1280);
+    fenix_profile_fixture();island_scene(800,480);island_scene(368,448);island_scene(720,1280);
     fenix_depth_clear_fixture();
     puts("Native graphics: exact RGB565 fixtures, depth, clipping, guards and animation PASS");
 }

@@ -5501,6 +5501,115 @@ TEST(DriverVideo_CoreGraphicsBlitsRGB565){
 }
 TEST(DriverVideo_PublishesFpsAndLastFrameTime){TestPlatformState st;auto os=make_os(st);for(int i=0;i<60;++i){st.ms+=20;st.us=st.ms*1000;os->loop();}auto*s=os->state_;EXPECT_EQ((int)(s->driver_registry.get_float("/VIDEO/fps")+0.5f),50);EXPECT_EQ((int)(s->driver_registry.get_float("/VIDEO/frame_ms")+0.5f),20);EXPECT_EQ((int)(s->service_registry.get_float("/VIDEO/fps")+0.5f),50);EXPECT_EQ((int)(s->service_registry.get_float("/VIDEO/frame_ms")+0.5f),20);}
 
+TEST(RenderProfiler_ExclusiveStagesAndTimerWrap){
+    using namespace pocketos;
+    using P=ProfileStage;
+    RenderProfiler recorder;
+    recorder.begin(UINT32_MAX-100);
+    recorder.accumulate(P::Platform,5);recorder.accumulate(P::Platform,6);
+    recorder.accumulate(P::Console,2);recorder.accumulate(P::Driver,3);
+    recorder.accumulate(P::Service,4);recorder.accumulate(P::PreDraw,5);
+    recorder.accumulate(P::App,20);recorder.accumulate(P::Silk,6);recorder.accumulate(P::Present,30);
+    recorder.note(PocketOSRenderStage::Fenix,999); // ignored outside app update
+    recorder.begin_app();
+    recorder.note(PocketOSRenderStage::Rasta,7);recorder.note(PocketOSRenderStage::Fenix,9);
+    auto& d=recorder.present;
+    d.valid_mask=PocketOSPresentProfile::Rotate|PocketOSPresentProfile::Copy|
+                 PocketOSPresentProfile::Submit|PocketOSPresentProfile::Fence;
+    d.rotate_us=5;d.rotate_path=2;d.submit_us=10;d.fence_us=12;
+    static constexpr char APP[]="FENIX";
+    recorder.complete(RenderProfiler::LastApp,APP,270,100,50);
+    const auto& w=recorder.selected(0);
+    auto last=[&](P p){return w.stages[profile_index(p)].last;};
+    EXPECT_EQ(w.samples,1u);EXPECT_EQ(w.orientation,270);EXPECT_EQ(w.rotate_path,2);
+    EXPECT_EQ(last(P::Total),151);EXPECT_EQ(last(P::Platform),11);
+    EXPECT_EQ(last(P::AppOther),4);EXPECT_EQ(last(P::Other),70);
+    EXPECT_EQ(last(P::PresentOther),3);EXPECT_EQ(last(P::Cache),-1);
+    EXPECT_EQ(last(P::Copy),0);EXPECT_EQ(last(P::Kehmra),-1);EXPECT_EQ(last(P::Fenix),9);
+    // Invalid child timings cannot exceed the measured parent.
+    ProfileSample invalid;invalid[P::Present]=10;invalid.present(d);
+    EXPECT_EQ(invalid[P::Rotate],-1);EXPECT_EQ(invalid[P::PresentOther],-1);
+    // A held capture is separate from ongoing SYSTEM and launcher frames.
+    recorder.begin_app();recorder.accumulate(P::App,8);
+    recorder.complete(RenderProfiler::Launcher,"LAUNCHER",0,200,70);
+    recorder.begin_app();recorder.accumulate(P::App,2);
+    recorder.complete(RenderProfiler::SystemOrBoot,"SYSTEM",0,220,90);
+    EXPECT_STREQ(recorder.selected(0).app,"SYSTEM");
+    EXPECT_STREQ(recorder.selected(1).app,"FENIX");
+    EXPECT_STREQ(recorder.selected(2).app,"LAUNCHER");
+    EXPECT_EQ(recorder.selected(1).stages[profile_index(P::Total)].last,151);
+}
+TEST(RenderProfiler_StatsAndPathChangeStartFreshWindow){
+    using namespace pocketos;using P=ProfileStage;
+    ProfileWindow w;ProfileSample a,b;
+    static constexpr char APP[]="FENIX";
+    a[P::Total]=100;a[P::App]=40;a.rotate_path=2;
+    b=a;b[P::Total]=130;b[P::App]=70;
+    w.add(APP,0,100,a,true,1);w.add(APP,0,200,b,false,2);
+    auto& total=w.stages[profile_index(P::Total)];
+    EXPECT_EQ(w.samples,2u);EXPECT_EQ(total.last,130);
+    EXPECT_EQ(total.average(w.samples),115);EXPECT_EQ(total.maximum(),130);
+    b.rotate_path=1;w.add(APP,0,300,b,false,3);
+    EXPECT_EQ(w.samples,1u);EXPECT_EQ(total.average(w.samples),130);
+    w.add(APP,90,350,a,false,4);EXPECT_EQ(w.samples,1u);EXPECT_EQ(total.maximum(),100);
+    w.add(APP,90,1400,b,false,5);EXPECT_EQ(w.samples,1u); // reset on path/window
+    EXPECT_EQ(w.stages[profile_index(P::Rotate)].maximum(),-1);
+}
+TEST(RenderProfiler_CoreAndVideoRegistryPreserveCaptureAndRejectInvalidWrites){
+    using namespace pocketos;using P=ProfileStage;
+    TestPlatformState st;
+    auto p=make_platform(st);
+    p.update=[](void* u,PocketOSPlatformState*){fixture(u).us+=11;};
+    p.video_blit_rgb565=[](void* u,int,int,int,int,const uint16_t*,int){
+        fixture(u).us+=100;++fixture(u).blits;
+    };
+    p.video_present_profile=[](void* u,PocketOSPresentProfile* d){
+        if(!fixture(u).accept_pcm)return false;
+        d->valid_mask=PocketOSPresentProfile::Rotate|PocketOSPresentProfile::Submit|PocketOSPresentProfile::Fence;
+        d->rotate_path=2;d->rotate_us=20;d->submit_us=30;d->fence_us=40;return true;
+    };
+    PocketOS os(p);EXPECT_TRUE(os.init());os.state_->boot_active=false;
+    os.set_animations_enabled(false);os.set_core_mode(PocketOSCoreMode::NoBrakes);
+    EXPECT_TRUE(os.app_launch("HELLO"));os.state_->silk.finish_motion(os);
+    st.ms=20;st.us=20000;os.loop();
+    const auto& w=os.state_->render_profiler.selected(1);
+    EXPECT_STREQ(w.app,"HELLO");
+    auto last=[&](P stage){return w.stages[profile_index(stage)].last;};
+    int sum=0;for(unsigned i=profile_index(P::Platform);i<=profile_index(P::Other);++i)sum+=w.stages[i].last;
+    EXPECT_EQ(last(P::Total),sum);EXPECT_EQ(last(P::Platform),11);
+    EXPECT_TRUE(last(P::Present)>=100);EXPECT_EQ(last(P::Rotate),20);
+    EXPECT_EQ(last(P::DmaWait),40);EXPECT_EQ(last(P::Cache),-1);
+    EXPECT_EQ(last(P::PresentOther),last(P::Present)-90);
+    PocketOSAppContext c(&os,"SYSTEM");
+    EXPECT_FALSE(os.app_service_set_checked("VIDEO","profile_rotate_us",PocketOSValue::integer(0)));
+    EXPECT_FALSE(os.app_service_set_checked("VIDEO","profile_mode",PocketOSValue::integer(3)));
+    EXPECT_TRUE(os.app_service_set_checked("VIDEO","profile_mode",PocketOSValue::integer(1)));
+    // Setting controls doesn't fake publication of the captured source.
+    EXPECT_EQ(c.service_int("VIDEO","profile_snapshot_mode"),0);
+    ServiceContext service(&os,"VIDEO");service_video_update(service);
+    EXPECT_EQ(c.service_int("VIDEO","profile_snapshot_mode"),1);
+    EXPECT_STREQ(c.service_string("VIDEO","profile_app"),"HELLO");
+    EXPECT_EQ(c.service_int("VIDEO","profile_rotate_us"),20);
+    EXPECT_EQ(c.service_int("VIDEO","profile_rotate_avg_us"),20);
+    EXPECT_EQ(c.service_int("VIDEO","profile_rotate_peak_us"),20);
+    const auto count=os.state_->frame_count;
+    st.accept_pcm=false;st.ms+=20;st.us+=20000;os.loop();
+    EXPECT_EQ(os.state_->frame_count,count); // failed qualified submission not counted
+    EXPECT_EQ(last(P::Rotate),-1);
+    // Launch through HOME with the inverse reveal enabled. The logical
+    // destination is CORE, but only SILK/outgoing launcher pixels are drawn.
+    // The last measured app must remain HELLO, not a fictitious CORE sample.
+    st.accept_pcm=true;EXPECT_TRUE(os.app_launch("LAUNCHER"));
+    st.ms+=20;st.us+=20000;os.loop();
+    EXPECT_STREQ(os.state_->render_profiler.selected(0).app,"LAUNCHER");
+    os.set_animations_enabled(true);EXPECT_TRUE(os.app_launch("CORE"));
+    EXPECT_TRUE(os.state_->silk.view().launcher_departure);
+    st.ms+=20;st.us+=20000;os.loop();
+    EXPECT_STREQ(os.state_->render_profiler.selected(0).app,"SILK");
+    EXPECT_STREQ(os.state_->render_profiler.selected(1).app,"HELLO");
+    EXPECT_EQ(os.state_->service_registry.rejected_writes(),0u);
+}
+
 TEST(DriverVideo_LandscapeReattachesFramebufferWithLogicalDimensions) {
     TestPlatformState platform;
     auto os = make_os(platform);
@@ -5944,6 +6053,10 @@ TEST(Graphics_EnlargedGlyphIsTheBilinearBlendOfItsCell) {
         {PocketOSTextSize::Big,116,'7'},   // the Alarm digits on a Tab5
         {PocketOSTextSize::Big,116,'-'},
         {PocketOSTextSize::Big,116,' '},   // no ink at all
+        {PocketOSTextSize::Normal,84,'8'},  // System Video on Tab5 portrait
+        {PocketOSTextSize::Normal,121,'3'}, // landscape
+        {PocketOSTextSize::Normal,128,'W'}, // large tier boundary
+        {PocketOSTextSize::Normal,129,'W'}, // uncached fallback
     };
     constexpr uint16_t BG=0x1234, INK=0xFFFF;
     for(const auto& item : cases) {
@@ -6337,3 +6450,5 @@ TEST(DesktopAudio_PrimesAndRefillsRatherThanLosingElapsedFrames){
     EXPECT_EQ(left,-16000);EXPECT_EQ(right,16000);
     left=123;right=-234;ramp.apply(left,right);EXPECT_EQ(left,123);EXPECT_EQ(right,-234);
 }
+
+#include "system_video_cases.h"

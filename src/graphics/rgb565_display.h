@@ -36,6 +36,25 @@ public:
         const uint16_t color=native(c);
         if(x<end)fill_rgb565_pattern(data_+size_t(y)*stride_+x,size_t(end-x),color,color);
     }
+    void fill_rect(int x,int y,int w,int h,uint32_t c) override {
+        if(!valid_||w<=0||h<=0)return;
+        int64_t right=int64_t(x)+w,bottom=int64_t(y)+h;
+        if(x<0)x=0;
+        if(y<0)y=0;
+        const int width=get_resolution_x(),height=get_resolution_y();
+        if(right>width)right=width;
+        if(bottom>height)bottom=height;
+        if(x>=right||y>=bottom)return;
+        const uint16_t color=native(c);
+        if(x==0&&right==width&&stride_==width){
+            // Contiguous full-width region (including RASTA clear): one
+            // packed span, preserving arbitrary RGB565/opaque RGBA color.
+            fill_rgb565_pattern(data_+size_t(y)*stride_,size_t(bottom-y)*width,color,color);
+            return;
+        }
+        for(;y<bottom;++y)
+            fill_rgb565_pattern(data_+size_t(y)*stride_+x,size_t(right-x),color,color);
+    }
 private:
     bool inside(int x,int y) const {
         return valid_&&x>=0&&y>=0&&x<get_resolution_x()&&y<get_resolution_y();

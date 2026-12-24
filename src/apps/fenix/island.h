@@ -2,6 +2,7 @@
 // Original low-poly island for FENIX, by Team Dushi. MIT within PocketOS.
 // Several models share one small depth buffer, rendered in bands.
 #include "graphics/fenix/crown_cube.h"
+#include "render_probe.h"
 #include "graphics/engine_runtime.h"
 #include "graphics/rgb565_span.h"
 
@@ -16,9 +17,9 @@ public:
     // All motion repeats within half an hour, so the clock can wrap unseen.
     void advance(float dt){seconds_+=dt;if(seconds_>=period)seconds_-=period;}
 
-    bool render(uint16_t* pixels,int w,int h){return render(pixels,w,h,depth_pixels);}
+    bool render(uint16_t* pixels,int w,int h,RenderProbe probe={}){return render(pixels,w,h,depth_pixels,probe);}
     // The available depth can be lowered to check that bands do not show.
-    bool render(uint16_t* pixels,int w,int h,size_t depth_limit){
+    bool render(uint16_t* pixels,int w,int h,size_t depth_limit,RenderProbe probe={}){
         if(!pixels||w<=0||h<=0||depth_limit>depth_pixels||size_t(w)>depth_limit)return false;
         if(!land_)build_land();
         build_sea();
@@ -57,6 +58,9 @@ public:
 
         // Each model is transformed, lit and near-clipped once per frame.
         // The small depth buffer still serves one band at a time.
+        // Model preparation and rasterization are a single engine timing;
+        // scene generation and sky remain app work, not engine time.
+        RenderScope engine(probe,RenderStage::Fenix);
         fenix::prepared_model_t prepared_land{prepared_,land_capacity};
         fenix::prepared_model_t prepared_sea{prepared_+land_capacity,sea_capacity};
         fenix::prepared_model_t prepared_boat{prepared_+land_capacity+sea_capacity,boat_capacity};
@@ -228,10 +232,25 @@ private:
     }
     void build_sea(){
         sea_=0;
+        // Only the wave's time-dependent phase changes. Keep the two
+        // angular rings' exact trig values (and original arithmetic order)
+        // so the six additional rings and subsequent frames reuse them.
+        if(!sea_angles_ready_){
+            for(int parity=0;parity<2;++parity)for(int i=0;i<sectors;++i){
+                const float a=turn*(i+parity*.5f)/sectors;
+                sea_angles_[parity][i]={a,cosf(a),sinf(a)};
+            }
+            sea_angles_ready_=true;
+        }
+        const float phase1=phase(487),phase2=phase(315);
         Point points[sea_rings+1][sectors];
-        for(int ring=0;ring<=sea_rings;++ring)for(int i=0;i<sectors;++i){
-            const float r=mix(2.2f,sea_radius,float(ring)/sea_rings),a=turn*(i+(ring&1)*.5f)/sectors;
-            points[ring][i]={cosf(a)*r,wave(r,a),sinf(a)*r};
+        for(int ring=0;ring<=sea_rings;++ring){
+            const float r=mix(2.2f,sea_radius,float(ring)/sea_rings);
+            for(int i=0;i<sectors;++i){
+                const auto& a=sea_angles_[ring&1][i];
+                const float y=.055f*sinf(2.1f*r-phase1+2*a.sine)+.035f*sinf(5*a.angle+phase2+r);
+                points[ring][i]={a.cosine*r,y,a.sine*r};
+            }
         }
         const auto put=[&](Point a,Point b,Point c,Point inside,Color color){add(land_capacity,sea_capacity,sea_,a,b,c,inside,color);};
         const auto shade=[&](Point a,Point b,Point c){
@@ -298,7 +317,9 @@ private:
     float depth_[depth_pixels]={};
     uint16_t palette_[palette_size]={};
     float sea_ground_[sea_capacity]={};
-    bool sea_ground_ready_=false;
+    struct SeaAngle {float angle,cosine,sine;};
+    SeaAngle sea_angles_[2][sectors]={};
+    bool sea_ground_ready_=false,sea_angles_ready_=false;
     float seconds_=0;
     uint32_t land_=0,sea_=0,boat_=0;
 };

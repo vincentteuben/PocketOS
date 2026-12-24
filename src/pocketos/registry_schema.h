@@ -24,6 +24,7 @@ inline constexpr Control controls[]={
     {"SYSINFO","animations",Type::Bool,0,1,1,"",true,true},
     {"VIDEO","brightness",Type::Int,5,100,5,"%",POCKET_OS_SERVICE_VIDEO,true},
     {"VIDEO","orientation",Type::Int,0,270,90,"deg",POCKET_OS_SERVICE_VIDEO,true},
+    {"VIDEO","profile_mode",Type::Int,0,2,1,"",POCKET_OS_SERVICE_VIDEO,false},
     {"AUDIO","volume",Type::Int,0,100,5,"%",POCKET_OS_SERVICE_AUDIO,true},
     {"AUDIO","muted",Type::Bool,0,1,1,"",POCKET_OS_SERVICE_AUDIO,true},
     {"AUDIO","hz",Type::Int,0,INT32_MAX,1,"Hz",POCKET_OS_SERVICE_AUDIO,false},
