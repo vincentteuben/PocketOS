@@ -14,6 +14,7 @@
 #include "pocketos/internal.h"
 #include "runtime/application_abi.h"
 #include "pocketos/contracts/File.h"
+#include "pocketos/contracts/Socket.h"
 
 void PocketOSContractFileScope::release() {
     if ( file ) {
@@ -21,13 +22,16 @@ void PocketOSContractFileScope::release() {
         delete file;
         file = nullptr;
     }
+    if ( socket && socket_handle ) socket->close( socket_handle );
+    socket = nullptr;
+    socket_handle = 0;
     closed = false;
     writable = false;
     active = false;
 }
 
 void PocketOSVmInstance::release_file_scope() {
-    const bool leased = file_scope_.file != nullptr;
+    const bool leased = file_scope_.leased();
     file_scope_.release();
     if ( leased && host_.handle && host_.handle->os && host_.handle->os->state_ ) {
         auto& current = host_.handle->os->state_->contract_file_scope;
@@ -135,7 +139,7 @@ bool PocketOSVmInstance::run( PocketOSVmLifecycle lifecycle, const PocketOSAbiEv
     file_scope_.active = true;
     const auto status = pocket_os_vm_run( vm_, host_, lifecycle, event );
     file_scope_.active = false;
-    if ( !file_scope_.file ) scope = nullptr;
+    if ( !file_scope_.leased() ) scope = nullptr;
     executing_ = false;
     if ( status != PocketOSVmStatus::Halted ) {
         release_file_scope();

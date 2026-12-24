@@ -19,6 +19,27 @@
 #include <memory>
 #include <type_traits>
 #include <vector>
+#if defined( POCKETOS_CONTRACT_BACKENDS )
+#include "pocketos/contract_backends.h"
+#include "pocketos/contracts/Accelerometer.h"
+#include "pocketos/contracts/Audio.h"
+#include "pocketos/contracts/Camera.h"
+#include "pocketos/contracts/Clock.h"
+#include "pocketos/contracts/Console.h"
+#include "pocketos/contracts/Filesystem.h"
+#include "pocketos/contracts/GPIO.h"
+#include "pocketos/contracts/Gamepad.h"
+#include "pocketos/contracts/Gyroscope.h"
+#include "pocketos/contracts/Http.h"
+#include "pocketos/contracts/Keyboard.h"
+#include "pocketos/contracts/LightSensor.h"
+#include "pocketos/contracts/Memory.h"
+#include "pocketos/contracts/Microphone.h"
+#include "pocketos/contracts/Mouse.h"
+#include "pocketos/contracts/Socket.h"
+#include "pocketos/contracts/Touch.h"
+#include "pocketos/contracts/Vibration.h"
+#endif
 
 namespace vm_instance_tests {
 namespace {
@@ -299,6 +320,7 @@ TEST( VmInstance_BudgetFaultDoesNotRunExit ) {
 #include "contract_native_cases.h"
 
 #include "pvm_contract_native_status.h"
+#include "contract_backend_cases.h"
 
 } // namespace vm_instance_tests
 

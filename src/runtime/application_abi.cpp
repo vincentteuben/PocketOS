@@ -14,6 +14,26 @@
 #include "pocketos/internal.h"
 #include "abi/contract_operations.h"
 #include "runtime/contract_storage.h"
+#if defined( POCKETOS_CONTRACT_BACKENDS ) || defined( POCKETOS_RAITH_NULL ) || defined( POCKETOS_RAITH_LINUX )
+#include "pocketos/contract_backends.h"
+#include "pocketos/contracts/Accelerometer.h"
+#include "pocketos/contracts/Audio.h"
+#include "pocketos/contracts/Camera.h"
+#include "pocketos/contracts/Clock.h"
+#include "pocketos/contracts/Console.h"
+#include "pocketos/contracts/GPIO.h"
+#include "pocketos/contracts/Gamepad.h"
+#include "pocketos/contracts/Gyroscope.h"
+#include "pocketos/contracts/Http.h"
+#include "pocketos/contracts/Keyboard.h"
+#include "pocketos/contracts/LightSensor.h"
+#include "pocketos/contracts/Memory.h"
+#include "pocketos/contracts/Microphone.h"
+#include "pocketos/contracts/Mouse.h"
+#include "pocketos/contracts/Socket.h"
+#include "pocketos/contracts/Touch.h"
+#include "pocketos/contracts/Vibration.h"
+#endif
 
 namespace {
 size_t bounded_length( const char* value, size_t capacity ) {

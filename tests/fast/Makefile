@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := all
 OUT := build/fast
 # Exercise Alarm (enabled by the RAITH NULL/desktop profiles) without bringing in external rendering dependencies.
-FLAGS := -std=c++17 -O1 -DPOCKET_OS_APP_ALARM=1 -DPOCKETOS_GRAPHICS_RETAINED_REGIONS=1 -DPOCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS=64 -DPOCKETOS_GRAPHICS_GLYPH_CACHE_EDGE=48 -DPOCKETOS_GRAPHICS_LARGE_GLYPH_CACHE_SLOTS=16 -Wall -Wextra -Werror -pedantic -Isrc -Isrc/platform/linux_sdl
+FLAGS := -std=c++17 -O1 -DPOCKETOS_CONTRACT_BACKENDS=1 -DPOCKET_OS_APP_ALARM=1 -DPOCKETOS_GRAPHICS_RETAINED_REGIONS=1 -DPOCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS=64 -DPOCKETOS_GRAPHICS_GLYPH_CACHE_EDGE=48 -DPOCKETOS_GRAPHICS_LARGE_GLYPH_CACHE_SLOTS=16 -Wall -Wextra -Werror -pedantic -Isrc -Isrc/platform/linux_sdl
 OBJECTS := $(patsubst ./%,%,$(SOURCES))
 OBJECTS := $(addprefix $(OUT)/,$(OBJECTS:.cpp=.o))
 GRAPHICS_TESTS := native_graphics time_display clock_outlines pocketgui_components pocketgui_riddim_workspace
