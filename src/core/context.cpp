@@ -56,6 +56,9 @@ bool PocketOSAppContext::registry_write(const PocketOSRegistryRow& row,const Poc
 }
 uint32_t PocketOSAppContext::millis()const{auto a=abi_for(os_,app_id_);return a.system->millis(a.handle);}
 uint32_t PocketOSAppContext::micros()const{auto a=abi_for(os_,app_id_);return a.system->micros(a.handle);}
+void PocketOSAppContext::profile_render(PocketOSRenderStage stage,uint32_t elapsed_us){
+    if(os_->platform_.micros)os_->state_->render_profiler.note(stage,elapsed_us);
+}
 uint16_t PocketOSAppContext::width()const{auto a=abi_for(os_,app_id_);return a.system->width(a.handle);}
 uint16_t PocketOSAppContext::height()const{auto a=abi_for(os_,app_id_);return a.system->height(a.handle);}
 int PocketOSAppContext::text_width(const char*v,PocketOSTextSize s)const{return os_->state_->graphics.text_width(v,s);}
@@ -82,7 +85,13 @@ int PocketOSAppContext::text_width_at_height(const char* v,PocketOSTextSize s,in
 void PocketOSAppContext::ui_round_rect(int x,int y,int w,int h,int r,uint16_t c){os_->state_->graphics.ui_round_rect(x,y,w,h,r,c);}
 void PocketOSAppContext::ui_fill_circle(int x,int y,int r,uint16_t c){os_->state_->graphics.ui_fill_circle(x,y,r,c);}
 void PocketOSAppContext::ui_line(int x0,int y0,int x1,int y1,uint16_t c){os_->state_->graphics.ui_line(x0,y0,x1,y1,c);}
-void PocketOSAppContext::clear(uint16_t c){os_->state_->graphics.clear(c);}void PocketOSAppContext::pixel(int x,int y,uint16_t c){os_->state_->graphics.pixel(x,y,c);}void PocketOSAppContext::line(int x0,int y0,int x1,int y1,uint16_t c){os_->state_->graphics.line(x0,y0,x1,y1,c);}void PocketOSAppContext::rect(int x,int y,int w,int h,uint16_t c){os_->state_->graphics.rect(x,y,w,h,c);}void PocketOSAppContext::fill_rect(int x,int y,int w,int h,int r,uint16_t c){os_->state_->graphics.round_rect(x,y,w,h,r,c,true);}void PocketOSAppContext::circle(int x,int y,int r,uint16_t c){os_->state_->graphics.circle(x,y,r,c);}void PocketOSAppContext::fill_circle(int x,int y,int r,uint16_t c){os_->state_->graphics.fill_circle(x,y,r,c);}void PocketOSAppContext::triangle(int x0,int y0,int x1,int y1,int x2,int y2,uint16_t c){os_->state_->graphics.triangle(x0,y0,x1,y1,x2,y2,c);}void PocketOSAppContext::fill_triangle(int x0,int y0,int x1,int y1,int x2,int y2,uint16_t c){os_->state_->graphics.fill_triangle(x0,y0,x1,y1,x2,y2,c);}void PocketOSAppContext::text(int x,int y,PocketOSTextSize s,uint16_t c,const char*v){os_->state_->graphics.text(x,y,s,c,v);}void PocketOSAppContext::center_text(const char*v,int y,PocketOSTextSize s,uint16_t c){auto&g=os_->state_->graphics;g.text((g.width()-g.text_width(v,s))/2,y,s,c,v);}void PocketOSAppContext::draw_icon_chip(const PocketOSImage&i,int cx,int cy,int r,uint16_t bg,uint16_t fg,int size){fill_circle(cx,cy,r,bg);if(size<1)size=1;draw_image_scaled(i,cx-size/2,cy-size/2,size,size,fg);}void PocketOSAppContext::draw_image(const PocketOSImage&i,int x,int y,int s,uint16_t c){os_->state_->graphics.image(i,x,y,s,c);}void PocketOSAppContext::draw_image_scaled(const PocketOSImage&i,int x,int y,int w,int h,uint16_t c){os_->state_->graphics.image_scaled(i,x,y,w,h,c);}void PocketOSAppContext::draw_sprite(const PocketOSImage&i,int x,int y,int w,int h,uint16_t key,bool fx,bool fy,int rot){os_->state_->graphics.image_colorkey(i,x,y,w,h,key,fx,fy,rot);}
+void PocketOSAppContext::clear(uint16_t c){
+    auto& profiler=os_->state_->render_profiler;
+    if(!profiler.recording_app){os_->state_->graphics.clear(c);return;}
+    const uint32_t start=os_->clock_micros();
+    os_->state_->graphics.clear(c);
+    profile_render(PocketOSRenderStage::ClearCopy,os_->clock_micros()-start);
+}void PocketOSAppContext::pixel(int x,int y,uint16_t c){os_->state_->graphics.pixel(x,y,c);}void PocketOSAppContext::line(int x0,int y0,int x1,int y1,uint16_t c){os_->state_->graphics.line(x0,y0,x1,y1,c);}void PocketOSAppContext::rect(int x,int y,int w,int h,uint16_t c){os_->state_->graphics.rect(x,y,w,h,c);}void PocketOSAppContext::fill_rect(int x,int y,int w,int h,int r,uint16_t c){os_->state_->graphics.round_rect(x,y,w,h,r,c,true);}void PocketOSAppContext::circle(int x,int y,int r,uint16_t c){os_->state_->graphics.circle(x,y,r,c);}void PocketOSAppContext::fill_circle(int x,int y,int r,uint16_t c){os_->state_->graphics.fill_circle(x,y,r,c);}void PocketOSAppContext::triangle(int x0,int y0,int x1,int y1,int x2,int y2,uint16_t c){os_->state_->graphics.triangle(x0,y0,x1,y1,x2,y2,c);}void PocketOSAppContext::fill_triangle(int x0,int y0,int x1,int y1,int x2,int y2,uint16_t c){os_->state_->graphics.fill_triangle(x0,y0,x1,y1,x2,y2,c);}void PocketOSAppContext::text(int x,int y,PocketOSTextSize s,uint16_t c,const char*v){os_->state_->graphics.text(x,y,s,c,v);}void PocketOSAppContext::center_text(const char*v,int y,PocketOSTextSize s,uint16_t c){auto&g=os_->state_->graphics;g.text((g.width()-g.text_width(v,s))/2,y,s,c,v);}void PocketOSAppContext::draw_icon_chip(const PocketOSImage&i,int cx,int cy,int r,uint16_t bg,uint16_t fg,int size){fill_circle(cx,cy,r,bg);if(size<1)size=1;draw_image_scaled(i,cx-size/2,cy-size/2,size,size,fg);}void PocketOSAppContext::draw_image(const PocketOSImage&i,int x,int y,int s,uint16_t c){os_->state_->graphics.image(i,x,y,s,c);}void PocketOSAppContext::draw_image_scaled(const PocketOSImage&i,int x,int y,int w,int h,uint16_t c){os_->state_->graphics.image_scaled(i,x,y,w,h,c);}void PocketOSAppContext::draw_sprite(const PocketOSImage&i,int x,int y,int w,int h,uint16_t key,bool fx,bool fy,int rot){os_->state_->graphics.image_colorkey(i,x,y,w,h,key,fx,fy,rot);}
 uint16_t PocketOSAppContext::theme_color(PocketOSThemeColor s)const{
     const int slot=static_cast<int>(s);
     if(slot==pocketos::ThemeAccentLow||slot==pocketos::ThemeAccentHigh){
@@ -147,7 +156,12 @@ bool PocketOSAppContext::hidden() const {return os_->state_->graphics.covered();
 bool PocketOSAppContext::copy_rgb565_frame(uint16_t w,uint16_t h,uint16_t* out,size_t pixels) const {
     const auto& g=os_->state_->graphics;
     if(!out||!g.ready()||g.width()!=w||g.height()!=h||pixels<size_t(w)*h)return false;
-    pocketos::copy_pixels(out,g.pixels(),size_t(w)*h);
+    auto& profiler=os_->state_->render_profiler;
+    if(profiler.recording_app&&os_->platform_.micros){
+        const uint32_t start=os_->clock_micros();
+        pocketos::copy_pixels(out,g.pixels(),size_t(w)*h);
+        profiler.note(PocketOSRenderStage::ClearCopy,os_->clock_micros()-start);
+    }else pocketos::copy_pixels(out,g.pixels(),size_t(w)*h);
     return true;
 }
 
@@ -162,11 +176,11 @@ bool PocketOSAppContext::draw_rgb565_frame(uint16_t w,uint16_t h,
     // Hidden behind PULSE: the frame counts as drawn, so the app goes on.
     if(render&&g.covered()&&g.width()==w&&g.height()==h)return true;
     if (!render || !g.ready() || g.width()!=w || g.height()!=h) return false;
-    if(!writes_all_pixels)g.clear(0);
+    if(!writes_all_pixels)clear(0);
     // Record raw writes in damage AND preserved-clear history (including
     // failed callbacks). The next same-color clear must restore this region.
     g.mark_damage(0,0,w,h);
-    if (!render(user,writes_all_pixels?g.overwrite_pixels():g.pixels())) { g.clear(0); return false; }
+    if (!render(user,writes_all_pixels?g.overwrite_pixels():g.pixels())) { clear(0); return false; }
     return true;
 }
 

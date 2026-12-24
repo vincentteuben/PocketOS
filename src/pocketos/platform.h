@@ -155,6 +155,14 @@ inline constexpr int32_t pocket_os_storage_mib(uint64_t bytes) {
     return bytes / 1048576u > 2147483647u ? -1 : int32_t(bytes / 1048576u);
 }
 
+// Optional detail for the just-completed synchronous presentation. Each
+// bit identifies a measured, non-overlapping phase; absent bits mean unknown.
+// A zero with a set bit really was measured (e.g. no rotation or copy).
+struct PocketOSPresentProfile {
+    enum : uint32_t { Rotate=1u<<0, Copy=1u<<1, Cache=1u<<2, Submit=1u<<3, Fence=1u<<4 };
+    uint32_t valid_mask=0, rotate_us=0, copy_us=0, cache_us=0, submit_us=0, fence_us=0;
+    int32_t rotate_path=-1; // 0 none, 1 CPU, 2 PPA, -1 unknown
+};
 struct PocketOSPlatform {
     void* user = nullptr;
     uint16_t video_width = 368;
@@ -257,6 +265,10 @@ struct PocketOSPlatform {
     // Page-flipping provider: newly acquired page need not retain the last
     // frame. The submitted page remains readable until the next present.
     bool video_unpreserved_pages = false;
+    // Append-only optional callback, queried immediately after blit; false
+    // denotes failed presentation. Succeed with an empty mask if phase
+    // details are unavailable. Submit may include hardware cache maintenance.
+    bool (*video_present_profile)(void*, PocketOSPresentProfile*) = nullptr;
 };
 
 PocketOSPlatform pocket_os_platform_default();

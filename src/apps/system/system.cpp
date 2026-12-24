@@ -1,6 +1,7 @@
 #include "apps/app_state.h"
 #include "apps/system/runtime.h"
 #include "apps/system/layout.h"
+#include "apps/system/video_profile.h"
 #include "apps/registry/editor.h"
 
 #if POCKET_OS_APP_SYSTEM
@@ -15,7 +16,6 @@ using namespace pocketos_system;
 // +----------------------------------------------------------------------+
 constexpr uint16_t POWER_GREEN=0x2488;
 constexpr uint16_t WARNING_RED=0xB904;
-constexpr int HistoryLength=24;
 struct State {
     Page page=Page::Core;
     uint32_t page_mask=0;
@@ -23,9 +23,9 @@ struct State {
     pocketos_registry_ui::Editor editor{};
     bool registry_settings=false;
     bool core_detail=false;
-    uint16_t video_history[HistoryLength]={};
-    uint8_t video_head=0;
-    uint32_t video_ms=0;
+    VideoHistory video_history{};
+    VideoView video_view=VideoView::Overview;
+    VideoView previous_video_view=VideoView::Overview;
 };
 
 Capabilities available(PocketOSAppContext& c){
@@ -92,10 +92,22 @@ void label(PocketOSAppContext& c,Rect box,const char* text,int height,uint16_t c
     size_t n=strlen(fitted);
     // Avoid tiny type on long values. Reduce moderately, then clip to width.
     const int min_height=larger(1,height/2);
-    while(height>min_height&&c.text_width_at_height(fitted,size,height)>box.w)--height;
-    while(n&&c.text_width_at_height(fitted,size,height)>box.w)fitted[--n]=0;
+    // Width at a scaled height is monotonic for the Normal atlas. The
+    // binary search chooses exactly the same largest fitting height as the
+    // old decrement loop, without a long walk on high-resolution screens.
+    int width=c.text_width_at_height(fitted,size,height);
+    if(width>box.w&&height>min_height){
+        int low=min_height,high=height;
+        while(low<high){
+            const int mid=low+(high-low+1)/2;
+            if(c.text_width_at_height(fitted,size,mid)<=box.w)low=mid;
+            else high=mid-1;
+        }
+        height=low;width=c.text_width_at_height(fitted,size,height);
+    }
+    while(n&&width>box.w){fitted[--n]=0;width=c.text_width_at_height(fitted,size,height);}
     if(!n)return;
-    const int spare=box.w-c.text_width_at_height(fitted,size,height);
+    const int spare=box.w-width;
     const int x=box.x+(center?spare/2:right?spare:0);
     c.text_at_height(x,box.y+(box.h-height)/2,size,height,color,fitted);
 }
@@ -252,13 +264,52 @@ void storage(PocketOSAppContext& c,const Layout& l){
     if(ready&&percent<0&&total>0)snprintf(text,sizeof(text),"%d MiB | Free space unknown",total);
     meter(c,l,MeterKind::SD,percent,text,accent(c));
 }
-void video(PocketOSAppContext& c,const Layout& l,const State& s){
-    char value[40];snprintf(value,sizeof(value),"%.1f FPS",c.service_float("VIDEO","fps"));
+// A retained scene key is a collision-free description of every visible
+// value. No extra framebuffer, large app-local storage, or hardware dependency.
+// Per-page retention already invalidates on overlapping SILK overlays,
+// orientation changes, animation, and raw framebuffer access.
+struct VideoScene {
+    uint32_t fps=0,frame=0,scale=0;
+    int brightness=0,width=0,height=0,orientation=0;
+    uint16_t heights[VideoHistory::length]={};
+    uint32_t key[24]={};
+};
+
+VideoScene video_scene(PocketOSAppContext& c,const Layout& l,const State& s,
+                       int index,int count){
+    VideoScene v{};
+    v.fps=s.video_history.fps;v.frame=s.video_history.latest();
+    v.scale=s.video_history.scale();
+    v.brightness=c.service_int("VIDEO","brightness");
+    v.width=c.service_int("VIDEO","width",c.width());
+    v.height=c.service_int("VIDEO","height",c.height());
+    v.orientation=c.service_int("VIDEO","orientation");
+    const Rect plot=l.ref(18,136,324,67).inset(l.scale(6));
+    const int thickness=smaller(l.scale(3),larger(1,plot.h/4));
+    for(int i=0;i<VideoHistory::length;++i)
+        v.heights[i]=static_cast<uint16_t>(s.video_history.offset(i,plot.h-thickness,v.scale));
+    v.key[0]=0x5359564f; // "SYVO", distinct from other retained regions
+    v.key[1]=uint32_t(bg(c))|(uint32_t(surface(c))<<16);
+    v.key[2]=uint32_t(ink(c))|(uint32_t(muted(c))<<16);
+    v.key[3]=uint32_t(accent(c))|(uint32_t(index)<<16)|(uint32_t(count)<<24);
+    v.key[4]=v.fps;v.key[5]=v.frame;v.key[6]=v.scale;
+    v.key[7]=static_cast<uint32_t>(v.brightness);
+    v.key[8]=static_cast<uint32_t>(v.width);v.key[9]=static_cast<uint32_t>(v.height);
+    v.key[10]=static_cast<uint32_t>(v.orientation);
+    for(int i=0;i<VideoHistory::length;i+=2)
+        v.key[11+i/2]=uint32_t(v.heights[i])|(uint32_t(v.heights[i+1])<<16);
+    return v;
+}
+
+void video(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
+    char value[64];snprintf(value,sizeof(value),"%lu.%lu FPS",
+        (unsigned long)(v.fps/10),(unsigned long)(v.fps%10));
     label(c,l.ref(18,42,324,57),value,l.font(42),ink(c));
-    snprintf(value,sizeof(value),"%.1f ms | %d%% brightness",c.service_float("VIDEO","frame_ms"),
-        c.service_int("VIDEO","brightness"));
+    snprintf(value,sizeof(value),"%lu.%lu ms | %d%% brightness",
+        (unsigned long)(v.frame/10),(unsigned long)(v.frame%10),v.brightness);
     label(c,l.ref(18,99,324,19),value,l.font(13),muted(c));
-    snprintf(value,sizeof(value),"%dx%d | %d DEG",c.service_int("VIDEO","width",c.width()),c.service_int("VIDEO","height",c.height()),c.service_int("VIDEO","orientation"));
+    snprintf(value,sizeof(value),"%dx%d | %d DEG | 0-%lu ms",v.width,v.height,
+        v.orientation,(unsigned long)(v.scale/10));
     label(c,l.ref(18,118,324,14),value,l.font(10),muted(c));
     const Rect graph=l.ref(18,136,324,67);
     paint(c,graph,l.scale(6),surface(c));
@@ -270,24 +321,122 @@ void video(PocketOSAppContext& c,const Layout& l,const State& s){
     }
     const int thickness=smaller(l.scale(3),larger(1,plot.h/4));
     const int span=plot.h-thickness;
-    const auto point_y=[&](int i){
-        const int sample=s.video_history[(s.video_head+i)%HistoryLength];
-        return plot.y+span-1-span*clamp(sample,0,40000)/40000;
-    };
-    for(int i=1;i<HistoryLength;++i){
-        const int x0=plot.x+(i-1)*(plot.w-1)/(HistoryLength-1);
-        const int x1=plot.x+i*(plot.w-1)/(HistoryLength-1);
-        for(int t=0;t<thickness;++t)
-            c.ui_line(x0,larger(plot.y,point_y(i-1))+t,x1,larger(plot.y,point_y(i))+t,accent(c));
+    const auto point_y=[&](int i){return larger(plot.y,plot.y+span-1-v.heights[i]);};
+    for(int i=1;i<VideoHistory::length;++i){
+        const int x0=plot.x+(i-1)*(plot.w-1)/(VideoHistory::length-1);
+        const int x1=plot.x+i*(plot.w-1)/(VideoHistory::length-1);
+        for(int t=0;t<thickness;++t)c.ui_line(x0,point_y(i-1)+t,x1,point_y(i)+t,accent(c));
     }
 }
-void record_video(PocketOSAppContext& c,State& s){
-    const uint32_t now=c.millis();
-    if(s.video_ms&&now-s.video_ms<250)return;
-    s.video_ms=now;
-    const float sample=c.service_float("VIDEO","frame_ms");
-    s.video_history[s.video_head]=static_cast<uint16_t>(clamp(static_cast<int>(sample*1000.0f),0,40000));
-    s.video_head=static_cast<uint8_t>((s.video_head+1)%HistoryLength);
+
+struct TimingStage {const char* title;const char* key;};
+struct TimingTable {const char* title;const TimingStage* stages;int count;};
+constexpr TimingStage frame_stages[]={
+    {"Total","total"},{"App draw/update","app"},{"SILK","silk"},{"Present","present"},{"Other","other"}};
+constexpr TimingStage loop_stages[]={
+    {"Platform","platform"},{"Console","console"},{"Drivers","driver"},{"Services","service"},{"Pre-draw","pre_draw"}};
+constexpr TimingStage renderer_stages[]={
+    {"RASTA","rasta"},{"KEHMRA","kehmra"},{"FENIX","fenix"},{"Clear/copy","clear_copy"},{"App other","app_other"}};
+constexpr TimingStage present_stages[]={
+    {"Rotate","rotate"},{"Copy","copy"},{"Cache","cache"},{"Submit","submit"},{"DMA wait","dma_wait"},{"Present other","present_other"}};
+constexpr TimingTable timing_table(VideoView view){
+    switch(view){
+    case VideoView::Frame:return {"Frame (ms)",frame_stages,5};
+    case VideoView::Loop:return {"Loop (ms)",loop_stages,5};
+    case VideoView::Renderer:return {"App (ms)",renderer_stages,5};
+    case VideoView::Present:return {"Present (ms)",present_stages,6};
+    default:return {"",nullptr,0};
+    }
+}
+
+// Read the single VIDEO-service snapshot; unsupported stages remain -1, not
+// zero. Values are signed microseconds, formatted losslessly as milliseconds.
+struct ProfileScene {
+    uint32_t magic;
+    int32_t values[6][3];
+    int32_t samples,orientation;
+    char app[24];
+    uint16_t colors[5];
+    uint8_t view,index,count,mode;
+    int8_t path;
+};
+static_assert(sizeof(ProfileScene)<=128,"retained profiler scene key capacity");
+
+ProfileScene profile_scene(PocketOSAppContext& c,VideoView view,int index,int count){
+    ProfileScene scene;
+    memset(&scene,0,sizeof(scene));
+    scene.magic=0x53595650; // "SYVP"
+    scene.view=static_cast<uint8_t>(view);
+    scene.index=static_cast<uint8_t>(index);scene.count=static_cast<uint8_t>(count);
+    scene.mode=static_cast<uint8_t>(clamp(c.service_int("VIDEO","profile_mode"),0,2));
+    scene.samples=c.service_int("VIDEO","profile_samples",0);
+    // A user mode write precedes the next VIDEO service update. Never label
+    // an old mode's snapshot with the new mode during that short interval.
+    const int snapshot_mode=c.service_int("VIDEO","profile_snapshot_mode",-1);
+    if(snapshot_mode>=0&&snapshot_mode!=scene.mode)scene.samples=-1;
+    scene.orientation=c.service_int("VIDEO","profile_orientation",-1);
+    scene.path=static_cast<int8_t>(clamp(c.service_int("VIDEO","profile_rotate_path",-1),-1,2));
+    snprintf(scene.app,sizeof(scene.app),"%s",c.service_string("VIDEO","profile_app","--"));
+    scene.colors[0]=bg(c);scene.colors[1]=surface(c);scene.colors[2]=ink(c);
+    scene.colors[3]=muted(c);scene.colors[4]=accent(c);
+    const auto table=timing_table(view);
+    constexpr const char* suffixes[]={"_us","_avg_us","_peak_us"};
+    for(int i=0;i<table.count;++i)for(int j=0;j<3;++j){
+        char key[40];snprintf(key,sizeof(key),"profile_%s%s",table.stages[i].key,suffixes[j]);
+        scene.values[i][j]=scene.samples>0?c.service_int("VIDEO",key,-1):-1;
+    }
+    return scene;
+}
+
+Rect profile_column(Rect r,int index){
+    // Left 40% for stage, remaining 60% split into three equal values.
+    const int offsets[]={0,2,3,4,5};
+    const int x0=r.w*offsets[index]/5,x1=r.w*offsets[index+1]/5;
+    return {r.x+x0,r.y,x1-x0,r.h};
+}
+void video_profile(PocketOSAppContext& c,const Layout& l,const ProfileScene& scene){
+    const auto table=timing_table(static_cast<VideoView>(scene.view));
+    const char* modes[]={"Live","Last app","Launcher"};
+    char caption[80];
+    if(scene.samples<0)snprintf(caption,sizeof(caption),"%s | Waiting",modes[scene.mode]);
+    else if(scene.samples==0)snprintf(caption,sizeof(caption),"%s | No samples",modes[scene.mode]);
+    else if(scene.orientation<0)snprintf(caption,sizeof(caption),"%s | %s | %ld samples",
+        modes[scene.mode],scene.app,(long)scene.samples);
+    else snprintf(caption,sizeof(caption),"%s | %s | %ld DEG | %ld samples",
+        modes[scene.mode],scene.app,(long)scene.orientation,(long)scene.samples);
+    button(c,profile_source(l),caption,l.font(11),true);
+    const Rect head=l.ref(18,64,324,16);
+    const char* headings[]={table.title,"Last","Avg","Peak"};
+    for(int i=0;i<4;++i)
+        label(c,profile_column(head,i).inset(1),headings[i],l.font(11),muted(c),i!=0);
+    const Rect body=l.ref(18,82,324,121);
+    for(int i=0;i<table.count;++i){
+        const Rect r=row(body,i,table.count).inset(1);
+        flat(c,r,surface(c));
+        const char* name=table.stages[i].title;
+        if(scene.samples>0&&scene.view==static_cast<uint8_t>(VideoView::Present)&&i==0){
+            if(scene.path==1)name="Rotate CPU";
+            else if(scene.path==2)name="Rotate PPA";
+            else if(scene.path==0)name="Rotate (none)";
+        }
+        label(c,profile_column(r,0).inset(1),name,l.font(11),ink(c),false);
+        for(int j=0;j<3;++j){
+            char value[20];timing_value(value,sizeof(value),scene.values[i][j]);
+            label(c,profile_column(r,j+1).inset(1),value,l.font(11),
+                scene.values[i][j]<0?muted(c):ink(c));
+        }
+    }
+}
+
+const char* video_action(VideoView view){
+    switch(view){
+    case VideoView::Overview:return "Profiler >";
+    case VideoView::Frame:return "Loop >";
+    case VideoView::Loop:return "Renderer >";
+    case VideoView::Renderer:return "Present >";
+    case VideoView::Present:return "Overview";
+    default:return "Profiler >";
+    }
 }
 Rect audio_volume_bar(const Layout& l){return l.ref(36,86,288,18);}
 void audio(PocketOSAppContext& c,const Layout& l){
@@ -477,7 +626,8 @@ const char* action(Page page){
     default:return nullptr;
     }
 }
-void draw(PocketOSAppContext& c,const Layout& l,const Catalogue& pages,int index,const State& s,bool active){
+void draw(PocketOSAppContext& c,const Layout& l,const Catalogue& pages,int index,const State& s,
+          bool active,const VideoScene* overview=nullptr,const ProfileScene* profile=nullptr){
     const Page p=pages.at(index);
     if(p==Page::Registry&&active&&s.editor.spec>=0){pocketos_registry_ui::draw_editor(c,l,s.editor);return;}
     char heading[32];snprintf(heading,sizeof(heading),"%s  %d/%d",title(p),index+1,pages.count);
@@ -487,7 +637,13 @@ void draw(PocketOSAppContext& c,const Layout& l,const Catalogue& pages,int index
     case Page::Memory:memory(c,l);break;
     case Page::Power:power(c,l);break;
     case Page::Storage:storage(c,l);break;
-    case Page::Video:video(c,l,s);break;
+    case Page::Video:
+        if(s.video_view==VideoView::Overview){
+            if(overview)video(c,l,*overview);else video(c,l,video_scene(c,l,s,index,pages.count));
+        }else{
+            if(profile)video_profile(c,l,*profile);else video_profile(c,l,profile_scene(c,s.video_view,index,pages.count));
+        }
+        break;
     case Page::Audio:audio(c,l);break;
     case Page::Input:input(c,l);break;
     case Page::Orientation:orientation(c,l);break;
@@ -503,7 +659,8 @@ void draw(PocketOSAppContext& c,const Layout& l,const Catalogue& pages,int index
     }
     button(c,l.previous,"<",l.font(19),true);
     button(c,l.next,">",l.font(19),true);
-    if(const char* action_label=p==Page::Registry&&s.registry_settings?"All keys":p==Page::Core&&s.core_detail?"Overview":action(p)){
+    if(p==Page::Video)button(c,l.details,video_action(s.video_view),l.font(11),true);
+    else if(const char* action_label=p==Page::Registry&&s.registry_settings?"All keys":p==Page::Core&&s.core_detail?"Overview":action(p)){
         if(p==Page::Accelerometer)button(c,l.details,action_label,l.font(11),true);
         else label(c,l.details,action_label,l.font(11),ink(c));
     }
@@ -518,11 +675,30 @@ void update(PocketOSAppContext& c){
     const Catalogue pages=refresh(c,s.value);
     const int index=pages.index(s.value.page);
     if(index<0)return;
-    if(s.value.page==Page::Video)record_video(c,s.value);
-    c.clear(bg(c));
+    if(s.value.page==Page::Video)s.value.video_history.sample(
+        c.millis(),c.service_float("VIDEO","fps"),c.service_float("VIDEO","frame_ms"));
     const auto slide=c.page_slide(index,pages.count);
+    if(s.value.page==Page::Video&&!slide.active()){
+        const Layout layout(c.width(),c.height());
+        // Retention is an exact visual equality check; the logical snapshot
+        // updates normally on every sample, even when no new pixels are needed.
+        if(s.value.video_view==VideoView::Overview){
+            const auto v=video_scene(c,layout,s.value,index,pages.count);
+            if(c.reuse_opaque_region(0,0,c.width(),c.height(),bg(c),v.key,sizeof(v.key)))return;
+            c.clear(bg(c));draw(c,layout,pages,index,s.value,true,&v);
+            c.remember_opaque_region(0,0,c.width(),c.height(),v.key,sizeof(v.key));
+        }else{
+            const auto profile=profile_scene(c,s.value.video_view,index,pages.count);
+            if(c.reuse_opaque_region(0,0,c.width(),c.height(),bg(c),&profile,sizeof(profile)))return;
+            c.clear(bg(c));draw(c,layout,pages,index,s.value,true,nullptr,&profile);
+            c.remember_opaque_region(0,0,c.width(),c.height(),&profile,sizeof(profile));
+        }
+        return;
+    }
+    c.clear(bg(c));
     if(slide.active()){
         State outgoing=s.value;outgoing.list_start=larger(0,slide.source_focus);
+        if(pages.at(slide.source)==Page::Video)outgoing.video_view=s.value.previous_video_view;
         draw(c,Layout(c.width(),c.height(),slide.source_x),pages,slide.source,outgoing,false);
     }
     draw(c,Layout(c.width(),c.height(),slide.target_x),pages,index,s.value,true);
@@ -531,6 +707,7 @@ void move(PocketOSAppContext& c,State& s,const Catalogue& pages,int direction){
     const int previous=pages.index(s.page);
     const int next=(previous+direction+pages.count)%pages.count;
     const int old_list_start=s.list_start;
+    s.previous_video_view=s.video_view;s.video_view=VideoView::Overview;
     s.page=pages.at(next);s.list_start=0;s.editor={};s.registry_settings=false;s.core_detail=false;
     c.begin_page_slide(previous,next,old_list_start,direction,pages.count);
 #if POCKET_OS_SERVICE_AUDIO
@@ -542,6 +719,7 @@ void move(PocketOSAppContext& c,State& s,const Catalogue& pages,int direction){
 bool activate(PocketOSAppContext& c,State& s,const Layout& l){
     switch(s.page){
     case Page::Core:s.core_detail=!s.core_detail;return true;
+    case Page::Video:s.video_view=next_video_view(s.video_view);return true;
     case Page::Audio:if(!(pocket_os_target_capabilities()&PocketOSCapabilityAudioOut))return false;c.beep(880,120);return true;
     case Page::Orientation:c.service_set_bool("ORIENT","locked",!c.service_bool("ORIENT","locked"));return true;
     case Page::Accelerometer:return POCKET_OS_APP_LEVEL&&c.launch_app("LEVEL");
@@ -572,6 +750,10 @@ bool event(PocketOSAppContext& c,const PocketOSEvent& e){
         if(l.previous.contains(e.x,e.y)){move(c,s.value,pages,-1);return true;}
         if(l.next.contains(e.x,e.y)){move(c,s.value,pages,1);return true;}
         if(l.details.contains(e.x,e.y)){const bool handled=activate(c,s.value,l);if(handled)c.invalidate();return handled;}
+        if(s.value.page==Page::Video&&s.value.video_view!=VideoView::Overview&&profile_source(l).contains(e.x,e.y)){
+            c.service_set_int("VIDEO","profile_mode",next_profile_mode(c.service_int("VIDEO","profile_mode"),1));
+            c.invalidate();return true;
+        }
         if(s.value.page==Page::Registry&&l.body.contains(e.x,e.y)){
             const int rows=row_count(l);const int n=item_count(c,Page::Registry,s.value.registry_settings);
             const int start=clamp(s.value.list_start,0,larger(0,n-1));
@@ -602,6 +784,10 @@ bool event(PocketOSAppContext& c,const PocketOSEvent& e){
         }
     }
     if(e.type==PocketOSEventType::KeyUp||e.type==PocketOSEventType::KeyDown){
+        if(s.value.page==Page::Video&&s.value.video_view!=VideoView::Overview){
+            c.service_set_int("VIDEO","profile_mode",next_profile_mode(c.service_int("VIDEO","profile_mode"),e.type==PocketOSEventType::KeyUp?-1:1));
+            c.invalidate();return true;
+        }
         if(s.value.page==Page::Audio){
             c.service_set_int("AUDIO","volume",clamp(c.service_int("AUDIO","volume")+(e.type==PocketOSEventType::KeyUp?5:-5),0,100));
             c.invalidate();return true;

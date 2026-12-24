@@ -1,0 +1,131 @@
+#pragma once
+#include <stdint.h>
+#include "pocketos/platform.h"
+#include "pocketos/app.h"
+
+namespace pocketos {
+
+// Top-level stages partition a rendered interval. App and Present child
+// stages subdivide their parent, never add them again to the total.
+enum class ProfileStage : uint8_t {
+    Total, Platform, Console, Driver, Service, PreDraw, App, Silk, Present, Other,
+    Rasta, Kehmra, Fenix, ClearCopy, AppOther,
+    Rotate, Copy, Cache, Submit, DmaWait, PresentOther, Count
+};
+constexpr unsigned profile_stage_count=static_cast<unsigned>(ProfileStage::Count);
+constexpr unsigned profile_index(ProfileStage p){return static_cast<unsigned>(p);}
+inline constexpr const char* profile_names[]={
+    "total","platform","console","driver","service","pre_draw","app","silk","present","other",
+    "rasta","kehmra","fenix","clear_copy","app_other",
+    "rotate","copy","cache","submit","dma_wait","present_other"
+};
+static_assert(sizeof(profile_names)/sizeof(profile_names[0])==profile_stage_count,"profile names");
+inline int32_t profile_us(uint32_t value){return value<=uint32_t(INT32_MAX)?int32_t(value):-1;}
+
+struct ProfileSample {
+    int32_t us[profile_stage_count];
+    int32_t rotate_path=-1;
+    ProfileSample(){for(auto& x:us)x=-1;}
+    int32_t& operator[](ProfileStage p){return us[profile_index(p)];}
+    int32_t operator[](ProfileStage p)const{return us[profile_index(p)];}
+    // Unknown children are not counted. Residual time includes them and
+    // instrumentation/adapter overhead; invalid child splits stay unknown.
+    void split(ProfileStage parent,ProfileStage first,ProfileStage last,ProfileStage residual,bool allow_unknown=false) {
+        uint64_t sum=0;bool known=false;
+        for(unsigned i=profile_index(first);i<=profile_index(last);++i)
+            if(us[i]>=0){sum+=uint32_t(us[i]);known=true;}
+        if((*this)[parent]>=0&&sum<=uint32_t((*this)[parent])&&(known||allow_unknown))
+            (*this)[residual]=(*this)[parent]-static_cast<int32_t>(sum);
+        else {
+            for(unsigned i=profile_index(first);i<=profile_index(last);++i)us[i]=-1;
+            (*this)[residual]=-1;
+        }
+    }
+    void present(const PocketOSPresentProfile& p) {
+        if(p.valid_mask&PocketOSPresentProfile::Rotate)(*this)[ProfileStage::Rotate]=profile_us(p.rotate_us);
+        if(p.valid_mask&PocketOSPresentProfile::Copy)(*this)[ProfileStage::Copy]=profile_us(p.copy_us);
+        if(p.valid_mask&PocketOSPresentProfile::Cache)(*this)[ProfileStage::Cache]=profile_us(p.cache_us);
+        if(p.valid_mask&PocketOSPresentProfile::Submit)(*this)[ProfileStage::Submit]=profile_us(p.submit_us);
+        if(p.valid_mask&PocketOSPresentProfile::Fence)(*this)[ProfileStage::DmaWait]=profile_us(p.fence_us);
+        if(p.rotate_path>=0&&p.rotate_path<=2)rotate_path=p.rotate_path;
+        split(ProfileStage::Present,ProfileStage::Rotate,ProfileStage::DmaWait,ProfileStage::PresentOther);
+    }
+};
+struct ProfileStat {
+    uint64_t sum=0;
+    int32_t last=-1,peak=-1;
+    void add(int32_t value){
+        last=value;
+        if(value>=0){sum+=uint32_t(value);if(value>peak)peak=value;}
+    }
+    // A stage not measured on the latest sample is unavailable, rather than
+    // returning an old timing for a different render path.
+    int32_t average(uint32_t samples)const{return last>=0&&samples?static_cast<int32_t>(sum/samples):-1;}
+    int32_t maximum()const{return last>=0?peak:-1;}
+};
+
+struct ProfileWindow {
+    static constexpr uint32_t WindowMs=1000;
+    const char* app=nullptr; // stable built-in descriptor ID, never allocated
+    int orientation=-1,rotate_path=-1;
+    uint32_t started_ms=0,samples=0,valid_mask=0,revision=0;
+    ProfileStat stages[profile_stage_count]{};
+    void add(const char* app_id,int rotation,uint32_t now,const ProfileSample& sample,bool reset,uint32_t sequence){
+        uint32_t mask=0;
+        for(unsigned i=0;i<profile_stage_count;++i)if(sample.us[i]>=0)mask|=uint32_t(1)<<i;
+        if(reset||app!=app_id||orientation!=rotation||rotate_path!=sample.rotate_path||
+           valid_mask!=mask||now-started_ms>=WindowMs){
+            *this={};app=app_id;orientation=rotation;started_ms=now;valid_mask=mask;
+        }
+        rotate_path=sample.rotate_path;revision=sequence;++samples;
+        for(unsigned i=0;i<profile_stage_count;++i)stages[i].add(sample.us[i]);
+    }
+};
+
+struct RenderProfiler {
+    // Live selects whichever bucket was rendered most recently. Other apps
+    // are not overwritten on the way through HOME and into System.
+    enum Slot : unsigned { SystemOrBoot, LastApp, Launcher, Slots };
+    ProfileWindow windows[Slots]{};
+    unsigned active=SystemOrBoot;
+    bool started=false,recording_app=false;
+    uint32_t interval_start=0;
+    ProfileSample pending{},app_notes{};
+    PocketOSPresentProfile present{};
+    uint32_t published_ms=0,published_revision=0,sequence=0;
+    int published_mode=-1;
+    void begin(uint32_t now){
+        if(!started){started=true;interval_start=now;}
+    }
+    void accumulate(ProfileStage stage,uint32_t elapsed){
+        auto& current=pending[stage];
+        const uint64_t sum=uint64_t(current<0?0:current)+elapsed;
+        current=sum<=uint32_t(INT32_MAX)?static_cast<int32_t>(sum):-1;
+    }
+    void begin_app(){app_notes={};recording_app=true;}
+    void note(PocketOSRenderStage stage,uint32_t elapsed){
+        if(!recording_app)return;
+        if(static_cast<unsigned>(stage)>static_cast<unsigned>(PocketOSRenderStage::ClearCopy))return;
+        auto& value=app_notes[static_cast<ProfileStage>(profile_index(ProfileStage::Rasta)+static_cast<unsigned>(stage))];
+        uint64_t sum=uint64_t(value<0?0:value)+elapsed;
+        value=sum<=uint32_t(INT32_MAX)?static_cast<int32_t>(sum):-1;
+    }
+    void complete(unsigned slot,const char* app,int orientation,uint32_t now_ms,uint32_t end_us){
+        recording_app=false;
+        pending[ProfileStage::Total]=profile_us(end_us-interval_start);
+        // All top level work except Other is explicitly measured. Other is
+        // the residual (idle/sleep, untimed bridge, scheduler and overhead).
+        pending.split(ProfileStage::Total,ProfileStage::Platform,ProfileStage::Present,ProfileStage::Other);
+        for(unsigned i=profile_index(ProfileStage::Rasta);i<=profile_index(ProfileStage::ClearCopy);++i)
+            pending.us[i]=app_notes.us[i];
+        pending.split(ProfileStage::App,ProfileStage::Rasta,ProfileStage::ClearCopy,ProfileStage::AppOther,true);
+        pending.present(present);
+        windows[slot].add(app,orientation,now_ms,pending,active!=slot,++sequence);
+        active=slot;interval_start=end_us;pending={};
+    }
+    const ProfileWindow& selected(int mode)const{
+        return windows[mode==1?LastApp:mode==2?Launcher:active];
+    }
+};
+
+} // namespace pocketos

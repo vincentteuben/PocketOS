@@ -1,4 +1,5 @@
 #include "tab5_logic.h"
+#include "tab5_present_profile.h"
 #include <vector>
 #include <cassert>
 #include <chrono>
@@ -85,6 +86,55 @@ static bool mock_rotate(void* user,uint16_t* dst,const uint16_t* src,int r){
     if(m.mode==1){dst[0]=0xffff;return false;}
     if(m.mode==2){std::fill(dst,dst+Pixels,0);return true;}
     Rect out{};return copy_damage(dst,Pixels,r,{0,0,width(r),height(r)},src,Pixels,width(r),out);
+}
+static void tiled_partial_rotation(){
+    // Odd dimensions and padding exercise both transpose tile edges. A
+    // separately written inverse mapping is the oracle for every pixel;
+    // untouched pixels and both end canaries must remain unchanged.
+    constexpr int sw=19,sh=21,stride=25;
+    constexpr uint16_t guard=0xa55a;
+    uint16_t src[stride*sh];
+    for(int y=0;y<sh;++y)for(int x=0;x<stride;++x)
+        src[y*stride+x]=uint16_t(y*stride+x+1);
+    Rect a{37,43,sw,sh};
+    for(int r:{0,90,180,270}){
+        std::vector<uint16_t> dst(Pixels+2,guard);Rect out{};
+        CHECK(copy_damage(dst.data()+1,Pixels,r,a,src,stride*sh,stride,out));
+        for(int py=0;py<PH;++py)for(int px=0;px<PW;++px){
+            int lx=px,ly=py;
+            if(r==90){lx=py;ly=719-px;}
+            if(r==180){lx=719-px;ly=1279-py;}
+            if(r==270){lx=1279-py;ly=px;}
+            int x=lx-a.x,y=ly-a.y;
+            bool covered=x>=0&&x<sw&&y>=0&&y<sh;
+            CHECK(dst[1+size_t(py)*PW+px]==(covered?uint16_t(y*stride+x+1):guard));
+            CHECK(covered==(px>=out.x&&px<out.x+out.w&&py>=out.y&&py<out.y+out.h));
+        }
+        CHECK(dst.front()==guard&&dst.back()==guard);
+    }
+}
+static void present_telemetry(){
+    using P=PocketOSPresentProfile;
+    PresentTelemetry telemetry;P value{};
+    CHECK(!telemetry.take(&value));
+    telemetry.finish(true,0,PresentPath::Software,999,14,3000);
+    CHECK(telemetry.take(&value));
+    CHECK(value.valid_mask==(P::Rotate|P::Copy|P::Submit|P::Fence));
+    CHECK(value.rotate_path==0&&value.rotate_us==0&&value.copy_us==0&&value.submit_us==14&&value.fence_us==3000);
+    CHECK(!telemetry.take(&value));
+    telemetry.finish(true,90,PresentPath::Accelerated,31000,600,7000);
+    CHECK(telemetry.take(&value));
+    CHECK(value.rotate_path==2&&value.rotate_us==31000&&value.submit_us==600&&value.fence_us==7000);
+    telemetry.finish(false,270,PresentPath::Software,40000,800,0);
+    CHECK(telemetry.take(&value));
+    CHECK(value.valid_mask==(P::Rotate|P::Submit));
+    CHECK(value.rotate_path==1&&value.rotate_us==40000&&value.submit_us==800);
+    telemetry.finish(true,180,PresentPath::Accelerated,10,20,30);
+    telemetry.begin(); // next presentation fails before completion
+    CHECK(!telemetry.take(&value));
+    telemetry.finish(true,0,PresentPath::Software,10,20,30);
+    telemetry.finish(true,90,PresentPath::Rejected,10,20,30);
+    CHECK(!telemetry.take(&value));
 }
 static void acceleration(){
     std::vector<uint16_t> src(Pixels),dst(Pixels),ref(Pixels);
@@ -202,7 +252,7 @@ static void board_orientation(){
     }
 }
 int main(){
-    touch_poll_policy();rotations();acceleration();rtc_power();storage();audio_shared();radio_gate();board_orientation();
+    touch_poll_policy();rotations();tiled_partial_rotation();present_telemetry();acceleration();rtc_power();storage();audio_shared();radio_gate();board_orientation();
     printf("Tab5 host logic: PASS (%d assertions)\n",checks);
     // Host-only CPU copy estimate. No ESP32-P4 performance claim.
     std::vector<uint16_t> src(Pixels,123),dst(Pixels);Rect out{};

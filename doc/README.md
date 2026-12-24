@@ -23,6 +23,7 @@
 - [Application design sheets and review workflow](APP_DESIGN.md).
 - [Native Store and Chronicles](STORE_NATIVE.md) — offline snapshot, compatibility and update procedure.
 - [Graphical unit-test standard (Testnators)](GRAPHICS_TESTS.md).
+- [Render pipeline profiler and TAB5 performance acceptance](RENDER_PROFILER.md).
 - [Display and design standard](PocketOS_Dispay_and_Design_Standard.md) (legacy filename retained).
 - [Hardware contracts (all interfaces)](CONTRACTS.md).
 - [Filesystem and resource contracts](FILESYSTEM_RESOURCES.md).

@@ -1031,6 +1031,30 @@ void Graphics::line_aa(int x0,int y0,int x1,int y1,uint16_t color) {
     const int first=x0<0?0:x0,last=x1>=w?w-1:x1;
     preserve();
     const SmoothTarget out{pixels_,width_,height_};
+    if(dy==0){
+        // For an axis-aligned half-pixel-radius stroke the 8x8 sample
+        // grid covers every interior pixel completely, and no neighbours.
+        // Each endpoint has 32 interior samples plus 26 disk samples;
+        // a zero-length segment is just the 52-sample disk. Preserve the
+        // same exact AA caps, even when clipped; fill the interior as spans.
+        const auto cap=[&](int along,unsigned coverage){
+            if(steep)out.blend(y0,along,color,coverage);
+            else out.blend(along,y0,color,coverage);
+        };
+        if(!dx)cap(x0,52);
+        else {
+            if(first==x0)cap(x0,58);
+            const int a=first==x0?first+1:first;
+            const int b=last==x1?last-1:last;
+            if(steep){
+                for(int along=a;along<=b;++along)out.blend(y0,along,color,64);
+            }else out.span(a,b,y0,color);
+            if(last==x1)cap(x1,58);
+        }
+        if(steep)damage(y0,first,1,last-first+1);
+        else damage(first,y0,last-first+1,1);
+        return;
+    }
     int left=width_,right=-1,top=height_,bottom=-1;
     for(int x=first;x<=last;++x){
         const int u=x-x0;
@@ -1245,7 +1269,7 @@ void Graphics::text_at_height(int x,int y,PocketOSTextSize size,int h,uint16_t c
     // used is the frame that last drew the glyph. The ink fields bound the
     // part of the coverage that is not empty: the columns from ink_left up
     // to ink_right and the rows from ink_top up to ink_bottom. Only that part
-    // is drawn. A slot is at most 64 pixels wide and high, so each fits a byte.
+    // is drawn. Both cache tiers have dimensions that fit in a byte.
     struct FilteredGlyph {
         const PocketOSFont* font=nullptr;
         uint32_t used=0;
@@ -1254,7 +1278,17 @@ void Graphics::text_at_height(int x,int y,PocketOSTextSize size,int h,uint16_t c
         uint8_t ink_left=0, ink_top=0, ink_right=0, ink_bottom=0;
     };
     static FilteredGlyph glyph_cache[cache_slots];
-    static POCKETOS_LARGE_BSS uint8_t glyph_alpha[cache_slots][cache_edge*cache_edge];
+    static POCKETOS_LARGE_BSS uint8_t glyph_alpha[cache_slots*cache_edge*cache_edge];
+#if defined(POCKETOS_GRAPHICS_LARGE_GLYPH_CACHE_SLOTS) && POCKETOS_GRAPHICS_LARGE_GLYPH_CACHE_SLOTS > 0
+    // Independent bounded tier for the large telemetry/clock digits on high
+    // resolution displays. Keep small UI glyphs hot; only opt in on targets
+    // with suitable memory. Coverage, not coloured pixels, is cached.
+    static constexpr unsigned large_slots=POCKETOS_GRAPHICS_LARGE_GLYPH_CACHE_SLOTS;
+    static constexpr unsigned large_edge=128;
+    static_assert(large_slots<=16,"bounded large glyph cache");
+    static FilteredGlyph large_cache[large_slots];
+    static POCKETOS_LARGE_BSS uint8_t large_alpha[large_slots*large_edge*large_edge];
+#endif
     // Text mostly lies on a single background colour. For an ink on a
     // background, the blend for a coverage value is kept once it has been
     // worked out, so that a partly covered pixel on that background costs a
@@ -1288,16 +1322,25 @@ void Graphics::text_at_height(int x,int y,PocketOSTextSize size,int h,uint16_t c
             bool hit=false;
 #if defined(POCKETOS_RAITH_LINUX) || (defined(POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS) && POCKETOS_GRAPHICS_GLYPH_CACHE_SLOTS > 0)
             FilteredGlyph* cached=nullptr;
-            if(w<=int(cache_edge) && h<=int(cache_edge)){
+            FilteredGlyph* entries=glyph_cache;
+            unsigned slots=cache_slots, edge=cache_edge;
+            uint8_t* masks=glyph_alpha;
+#if defined(POCKETOS_GRAPHICS_LARGE_GLYPH_CACHE_SLOTS) && POCKETOS_GRAPHICS_LARGE_GLYPH_CACHE_SLOTS > 0
+            if(w>int(edge)||h>int(edge)){
+                entries=large_cache;slots=large_slots;edge=large_edge;
+                masks=large_alpha;
+            }
+#endif
+            if(w<=int(edge) && h<=int(edge)){
                 const auto holds=[&](const FilteredGlyph& glyph){
                     return glyph.font==&f && glyph.height==h && glyph.character==ch;
                 };
-                cached=&glyph_cache[(unsigned(ch)*37u+unsigned(h)*17u+unsigned(f.cell_height))%cache_slots];
+                cached=&entries[(unsigned(ch)*37u+unsigned(h)*17u+unsigned(f.cell_height))%slots];
                 hit=holds(*cached);
                 if(!hit){
                     // Another glyph has the usual slot. This one may have
                     // taken a different slot before.
-                    for(auto& other:glyph_cache) if(holds(other)){cached=&other;hit=true;break;}
+                    for(unsigned n=0;n<slots;++n) if(holds(entries[n])){cached=&entries[n];hit=true;break;}
                 }
                 if(!hit){
                     // A new glyph takes its usual slot, unless the glyph there
@@ -1310,13 +1353,13 @@ void Graphics::text_at_height(int x,int y,PocketOSTextSize size,int h,uint16_t c
                     };
                     if(idle(*cached)<2){
                         FilteredGlyph* longest=cached;
-                        for(auto& other:glyph_cache) if(idle(other)>idle(*longest))longest=&other;
+                        for(unsigned n=0;n<slots;++n) if(idle(entries[n])>idle(*longest))longest=&entries[n];
                         if(idle(*longest)>=2)cached=longest;
                     }
                     cached->font=&f;cached->height=static_cast<uint8_t>(h);cached->character=ch;
                 }
                 cached->used=frames_begun;
-                coverage=glyph_alpha[cached-glyph_cache];
+                coverage=masks+static_cast<size_t>(cached-entries)*edge*edge;
             }
 #endif
             // The glyph box is clipped once, not per pixel: these are the

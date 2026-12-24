@@ -19,6 +19,9 @@ compile_guest() {
     # Keep the 1 MiB BOOT contract, complete app catalogue and fast renderer.
     # Size-optimize UI/diagnostic orchestration, console and cold boot code;
     # graphics, SILK, animation, games and RIDDIM retain existing -O2.
+    # Strip the guest and compact padded WASM code relocations at link time.
+    # This saves storage without changing instructions, resource assets or
+    # optimization levels. The same pinned boot budget applies to both sizes.
     objects=""
     hot_sources=""
     mkdir -p "$destination/app-objects"
@@ -43,7 +46,7 @@ compile_guest() {
      $POCKETOS_RUNTIME_SOURCES $objects \
     src/drivers/video.cpp src/drivers/input.cpp src/drivers/audio.cpp src/drivers/storage.cpp src/drivers/sensors.cpp src/drivers/network.cpp src/drivers/register.cpp \
     src/services/video.cpp src/services/input.cpp src/services/audio.cpp src/services/storage.cpp src/services/theme.cpp src/services/logging.cpp src/services/datetime.cpp src/services/orientation.cpp src/services/power.cpp src/services/network.cpp src/services/register.cpp \
-    "$TARGET/pocketos.cpp" "$TARGET/allocator.cpp" "$WEB/runtime.cpp" -Wl,--no-entry -Wl,-z,stack-size=262144 -Wl,--export-memory -Wl,--strip-all \
+    "$TARGET/pocketos.cpp" "$TARGET/allocator.cpp" "$WEB/runtime.cpp" -Wl,--no-entry -Wl,-z,stack-size=262144 -Wl,--export-memory -Wl,--strip-all -Wl,--compress-relocations \
     -Wl,--export=__wasm_call_ctors -Wl,--export=kernel -Wl,--export=pocket_frame \
     -Wl,--export=pocket_suspend_audio -Wl,--export=pocket_width -Wl,--export=pocket_height -Wl,--export=pocket_pixels -Wl,--export=pocket_blits -Wl,--export=pocket_active \
     -Wl,--export=pocket_keyboard_present -Wl,--export=pocket_text_focus -Wl,--export=pocket_text_key -Wl,--export=pocket_keys -Wl,--export=pocket_action -Wl,--export=pocket_input_probe -Wl,--export=pocket_touch -Wl,--export=pocket_count -Wl,--export=pocket_alert -Wl,--export=pocket_transition_active \

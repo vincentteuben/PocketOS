@@ -30,7 +30,11 @@ private:
 #endif
     struct State;
 #ifndef POCKETOS_STATE_STORAGE_BYTES
+#if POCKET_OS_SERVICE_VIDEO
+#define POCKETOS_STATE_STORAGE_BYTES 100352
+#else
 #define POCKETOS_STATE_STORAGE_BYTES 90112
+#endif
 #endif
     static constexpr size_t STATE_STORAGE_BYTES = POCKETOS_STATE_STORAGE_BYTES;
     alignas(max_align_t) uint8_t state_storage_[STATE_STORAGE_BYTES] = {};

@@ -79,6 +79,11 @@ cannot expose both pages or a refresh callback, the existing copy path is
 retained. A runtime fence failure quarantines the pages until restart.
 The PlatformIO wrapper migrates an existing single-page generated config.
 
+The in-OS [render pipeline profiler](../../../doc/RENDER_PROFILER.md) exposes the
+actual frame interval and the adapter’s available presentation stages, including
+CPU/PPA and DMA refresh-fence wait. The serial monitor is no longer required
+to inspect these measurements.
+
 On-device `VIDEO` logs separately report `draw_us` and `blit_us`; `PRESENT`
 reports mean preparation, panel submission and fence wait (`avg_fence_us`),
 plus the number of page flips. Verify stable VIDEO history over several
@@ -93,8 +98,8 @@ PocketOS continues to run the application, SILK, platform polling and
 presentation in the CPU0 app_main task. No additional rendering task is
 used. The existing ESP-IDF and peripheral worker tasks are unchanged.
 
-The two writable pages each retain metadata for one opaque region. VIDEO
-uses the exact quantized graph heights and colors as its key; the launcher
+The two writable pages each retain metadata for one opaque region. Standalone
+VIDEO uses the exact quantized graph heights and colors as its key; the launcher
 uses the generation of its exact scene. After a match the surrounding
 background is cleared, without touching or copying the retained region.
 Overlapping writes (including SILK overlays), explicit framebuffer

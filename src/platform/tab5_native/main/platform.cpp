@@ -1,6 +1,7 @@
 // PocketOS native Tab5 adapter. ESP-IDF and board drivers are confined here.
 #include "pocketos/pocket_os.h"
 #include "tab5_logic.h"
+#include "tab5_present_profile.h"
 #include "tab5_extended_logic.h"
 #include "sdkconfig.h"
 #include "bsp/m5stack_tab5.h"
@@ -129,6 +130,7 @@ struct Board {
     RadioGate radio;
     uint16_t *frame=nullptr,*stage=nullptr,*scratch=nullptr;
     ScanoutPages scanout;
+    PresentTelemetry present_telemetry;
     SemaphoreHandle_t refresh_done=nullptr;
     uint32_t flip_count=0;uint64_t fence_us=0;
     int rotation=0;
@@ -575,6 +577,7 @@ void update(void*,PocketOSPlatformState* s){
 }
 uint16_t* fb(void*,size_t* n){if(n)*n=b.frame?Pixels:0;return b.frame;}
 void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
+    b.present_telemetry.begin();
     if(!b.ready.video||b.video_fault||!b.frame||!b.stage||!p||!logical_valid(b.rotation,{x,y,w,h})||stride!=width(b.rotation))return;
     // The Core contract passes a pointer into its own registered framebuffer.
     size_t off=size_t(y)*stride+x;
@@ -588,9 +591,12 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
         uint16_t* page=b.scanout.writable();
         if(!page)return;
         auto route=PresentPath::Software;
+        uint32_t rotate_us=0;
         if(b.rotation!=0){
+            const uint32_t rotate_start=us(nullptr);
             route=present(b.accelerator,page,Pixels,b.rotation,
                 {0,0,width(b.rotation),height(b.rotation)},b.frame,Pixels,width(b.rotation),physical_damage);
+            rotate_us=us(nullptr)-rotate_start;
             if(route==PresentPath::Rejected)return;
             damage={0,0,width(b.rotation),height(b.rotation)};
         }else if(page!=b.frame)return;
@@ -609,6 +615,7 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             ESP_LOGE(TAG,"SCANOUT fence failed; pages quarantined, restart to recover");return;
         }
         const uint32_t end=us(nullptr);
+        b.present_telemetry.finish(true,b.rotation,route,rotate_us,submitted-submit_start,end-submitted);
         if(b.rotation==0)b.frame=b.scanout.writable();
         ++b.flip_count;b.fence_us+=end-submitted;
         const bool full=b.force_full||size_t(damage.w)*damage.h==Pixels;
@@ -633,8 +640,11 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
     const uint16_t* band=portrait_band(b.frame,Pixels,b.rotation,damage,physical_damage);
     const bool direct=band!=nullptr;
     auto route=PresentPath::Software;
+    uint32_t rotate_us=0;
     if(!direct){
+        const uint32_t rotate_start=us(nullptr);
         route=present(b.accelerator,b.stage,Pixels,b.rotation,damage,p,Pixels-off,stride,physical_damage);
+        rotate_us=us(nullptr)-rotate_start;
         if(route==PresentPath::Rejected)return;
         band=b.stage+size_t(physical_damage.y)*PW;
     }
@@ -649,6 +659,7 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
     }
     b.force_full=false;
     const uint32_t end=us(nullptr),elapsed=end-start;
+    b.present_telemetry.finish(false,b.rotation,route,rotate_us,end-submit_start,0);
     b.prepare_us+=submit_start-start;b.submit_us+=end-submit_start;
     if(direct)++b.direct_count;
     if(route==PresentPath::Accelerated)++b.ppa_count;
@@ -664,6 +675,7 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
           (unsigned long long)(b.submit_us/(uint64_t(b.full_count)+b.partial_count)));
     }
 }
+bool present_profile(void*,PocketOSPresentProfile* out){return b.present_telemetry.take(out);}
 void orientation(void*,int r){
     if(!rotation_ok(r))return;
     const int panel=panel_rotation(r);
@@ -728,6 +740,7 @@ PocketOSPlatform pocket_os_platform_default(){
     PocketOSPlatform p{};p.user=&b;p.video_width=tab5::PW;p.video_height=tab5::PH;p.button_count=0;
     p.init=init;p.update=update;p.millis=ms;p.micros=us;p.delay_ms=delay_ms;p.video_framebuffer=fb;p.video_unpreserved_pages=true;
     p.video_blit_rgb565=blit;p.video_orientation=orientation;p.video_brightness=brightness;
+    p.video_present_profile=present_profile;
     p.storage_read=storage_read;p.storage_write=storage_write;p.audio_tone=tone;p.audio_volume=volume;
     p.network_scan=scan;p.network_http=network_http;p.serial_write=serial_write;p.console_write=serial_write;p.restart=restart;return p;
 }

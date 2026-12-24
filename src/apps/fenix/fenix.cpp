@@ -11,15 +11,28 @@ float x=0.9f,y=3.14f/4.f;
 uint32_t last=0;
 enum class View:uint8_t {Cube,Paths,Island};
 View view=View::Cube;
+pocketos_fenix::RenderProbe render_probe(PocketOSAppContext& c){
+    return {&c,[](void* user){return static_cast<PocketOSAppContext*>(user)->micros();},
+        [](void* user,pocketos_fenix::RenderStage stage,uint32_t elapsed){
+            auto& context=*static_cast<PocketOSAppContext*>(user);
+            using S=pocketos_fenix::RenderStage;
+            switch(stage){
+                case S::Rasta:context.profile_render(PocketOSRenderStage::Rasta,elapsed);break;
+                case S::Kehmra:context.profile_render(PocketOSRenderStage::Kehmra,elapsed);break;
+                case S::Fenix:context.profile_render(PocketOSRenderStage::Fenix,elapsed);break;
+                case S::ClearCopy:context.profile_render(PocketOSRenderStage::ClearCopy,elapsed);break;
+            }
+        }};
+}
 #if POCKET_OS_FENIX_ISLAND
 POCKETOS_LARGE_BSS pocketos_fenix::Island island;
 uint32_t turned=0; // time of last drag end
 bool dragging=false, recently_turned=false;
 int travel=0;      // pixels moved since the finger came down
-struct IslandFrame {int w,h;};
+struct IslandFrame {int w,h;pocketos_fenix::RenderProbe probe;};
 bool render_island(void* user,uint16_t* pixels){
     const auto& frame=*static_cast<IslandFrame*>(user);
-    return island.render(pixels,frame.w,frame.h);
+    return island.render(pixels,frame.w,frame.h,frame.probe);
 }
 #endif
 void init(PocketOSAppContext& c){
@@ -34,7 +47,7 @@ void update(PocketOSAppContext& c){
     const float dt=c.animations_enabled()?float(elapsed>100?100:elapsed)*.001f:0.0f;
 #if POCKET_OS_FENIX_ISLAND
     if(view==View::Island){
-        IslandFrame frame{c.width(),c.height()};
+        IslandFrame frame{c.width(),c.height(),render_probe(c)};
         if(!c.draw_rgb565_frame(c.width(),c.height(),render_island,&frame,true))return;
         island.advance(dt);
         // Hold still while a finger turns the island, and briefly afterwards.
@@ -45,7 +58,7 @@ void update(PocketOSAppContext& c){
         return;
     }
 #endif
-    pocketos_fenix::Scene scene{c.width(),c.height(),x,y,view==View::Paths};
+    pocketos_fenix::Scene scene{c.width(),c.height(),x,y,view==View::Paths,render_probe(c)};
     if(!c.draw_rgb565_frame(c.width(),c.height(),pocketos_fenix::render,&scene,true))return;
     if(view==View::Cube){
         x+=1.1f*dt;y+=1.1f*dt;

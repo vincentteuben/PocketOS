@@ -64,6 +64,44 @@ TEST(Graphics_RastaRoundedTileAndLineExactPixels) {
     f.reset();g.line_aa(3,2,1,2,RED);f.expect(stroke);
 }
 
+TEST(Graphics_RastaAxisAlignedStrokeCapsClippingAndPoint) {
+    // Red channel: interior 31, 58/64 cap rounds to 28, 52/64 disk to 25.
+    // These are independently counted from the 8x8 subpixel grid.
+    PrimitiveFrame<5,5> f;
+    auto& g=f.graphics;
+    constexpr uint16_t CAP=0xe000, POINT=0xc800;
+    const uint16_t vertical[]={
+        BLACK,BLACK,RED,BLACK,BLACK,
+        BLACK,BLACK,RED,BLACK,BLACK,
+        BLACK,BLACK,CAP,BLACK,BLACK,
+        BLACK,BLACK,BLACK,BLACK,BLACK,
+        BLACK,BLACK,BLACK,BLACK,BLACK
+    };
+    g.line_aa(2,2,2,-1,RED);f.expect(vertical);
+    EXPECT_EQ(g.damage().x,2);EXPECT_EQ(g.damage().y,0);
+    EXPECT_EQ(g.damage().w,1);EXPECT_EQ(g.damage().h,3);
+    f.reset();
+    const uint16_t horizontal[]={
+        BLACK,BLACK,BLACK,BLACK,BLACK,
+        BLACK,BLACK,BLACK,BLACK,BLACK,
+        BLACK,CAP,RED,RED,RED,
+        BLACK,BLACK,BLACK,BLACK,BLACK,
+        BLACK,BLACK,BLACK,BLACK,BLACK
+    };
+    g.line_aa(1,2,6,2,RED);f.expect(horizontal);
+    EXPECT_EQ(g.damage().x,1);EXPECT_EQ(g.damage().w,4);
+    f.reset();
+    const uint16_t point[]={
+        BLACK,BLACK,BLACK,BLACK,BLACK,
+        BLACK,BLACK,BLACK,BLACK,BLACK,
+        BLACK,BLACK,POINT,BLACK,BLACK,
+        BLACK,BLACK,BLACK,BLACK,BLACK,
+        BLACK,BLACK,BLACK,BLACK,BLACK
+    };
+    g.line_aa(2,2,2,2,RED);f.expect(point);
+    EXPECT_EQ(g.damage().w,1);EXPECT_EQ(g.damage().h,1);
+}
+
 TEST(Graphics_SmoothPolicyPreservesCompactPrimitives) {
     PrimitiveFrame<48,32> a,b;
     a.graphics.ui_round_rect(1,1,16,16,4,BLUE);

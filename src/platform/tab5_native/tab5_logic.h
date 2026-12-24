@@ -60,9 +60,38 @@ inline Rect physical_rect(int r,Rect a){switch(r){case 90:return {PW-a.y-a.h,a.x
 inline bool copy_damage(uint16_t* dst,size_t dn,int r,Rect a,const uint16_t* src,size_t sn,int stride,Rect& out){
     if(!dst||!src||dn<Pixels||!logical_valid(r,a)||stride<a.w||stride>width(r))return false;
     if(sn<size_t(a.h-1)*size_t(stride)+size_t(a.w))return false;
-    for(int y=0;y<a.h;++y){
-        if(r==0){memcpy(dst+size_t(a.y+y)*PW+a.x,src+size_t(y)*stride,size_t(a.w)*2);continue;}
-        for(int x=0;x<a.w;++x){const Point p=physical(r,{a.x+x,a.y+y});dst[size_t(p.y)*PW+p.x]=src[size_t(y)*stride+x];}
+    if(r==0){
+        for(int y=0;y<a.h;++y)
+            memcpy(dst+size_t(a.y+y)*PW+a.x,src+size_t(y)*stride,size_t(a.w)*2);
+    }else if(r==180){
+        // Reverse a complete row, avoiding a per-pixel transform.
+        for(int y=0;y<a.h;++y){
+            uint16_t* out=dst+size_t(PH-1-a.y-y)*PW+PW-a.x-a.w;
+            const uint16_t* in=src+size_t(y)*stride;
+            for(int x=a.w;x>0;--x)*out++=in[x-1];
+        }
+    }else{
+        // Tile the transpose: the destination rows are written contiguously,
+        // and successive rows reuse the source cache lines. In particular,
+        // the PSRAM-backed CPU fallback avoids one strided write per pixel.
+        constexpr int Tile=16;
+        for(int y0=0;y0<a.h;y0+=Tile){
+            const int y1=y0+Tile<a.h?y0+Tile:a.h;
+            for(int x0=0;x0<a.w;x0+=Tile){
+                const int x1=x0+Tile<a.w?x0+Tile:a.w;
+                if(r==90){
+                    for(int x=x0;x<x1;++x){
+                        uint16_t* out=dst+size_t(a.x+x)*PW+PW-a.y-y1;
+                        for(int y=y1;y>y0;--y)*out++=src[size_t(y-1)*stride+x];
+                    }
+                }else{ // 270 degrees
+                    for(int x=x0;x<x1;++x){
+                        uint16_t* out=dst+size_t(PH-1-a.x-x)*PW+a.y+y0;
+                        for(int y=y0;y<y1;++y)*out++=src[size_t(y)*stride+x];
+                    }
+                }
+            }
+        }
     }
     out=physical_rect(r,a);return true;
 }

@@ -224,6 +224,10 @@ struct PocketOSIPCMessage {
 
 // Applications see services + PocketGUI/graphics. They never see drivers or
 // the platform ABI directly.
+// Scoped, exclusive render work reported by app-owned engine boundaries.
+// The core ignores notes outside the measured app-update interval.
+enum class PocketOSRenderStage : uint8_t { Rasta, Kehmra, Fenix, ClearCopy };
+
 class PocketOSAppContext {
 public:
     PocketOSAppContext(PocketOS* os, const char* app_id);
@@ -246,6 +250,7 @@ public:
 
     uint32_t millis() const;
     uint32_t micros() const;
+    void profile_render(PocketOSRenderStage stage,uint32_t elapsed_us);
     uint16_t width() const;
     uint16_t height() const;
     int text_width(const char* value,PocketOSTextSize size) const;
