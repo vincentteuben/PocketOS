@@ -1,3 +1,14 @@
+//
+//   ###  ####  ####   ####
+//  #   # #   # #   # #
+//  ##### ####  ####   ###
+//  #   # #     #         #
+//  #   # #     #     ####
+//
+//  PocketOS - apps - pocket os apps
+//
+
+// Includes
 #include "apps/app_support.h"
 #include "apps/air/runtime.h"
 #include "apps/alarm/runtime.h"
@@ -40,51 +51,72 @@
 // The target-selected catalogue owns descriptors, not application implementations.
 namespace {
 
-[[maybe_unused]] bool app_id_is(const char* left, const char* right) {
-    if (!left || !right) return false;
-    while (*left && *right && *left == *right) { ++left; ++right; }
+[[maybe_unused]] bool app_id_is( const char* left, const char* right ) {
+    if ( !left || !right ) return false;
+    while ( *left && *right && *left == *right ) {
+        ++left;
+        ++right;
+    }
     return *left == *right;
 }
 
-[[maybe_unused]] void apply_manifest(PocketOSApp& app) {
+[[maybe_unused]] void apply_manifest( PocketOSApp& app ) {
     const char* display_name = app.id;
-    if (app_id_is(app.id, "APPSTORE")) display_name = "Store";
-    else if (app_id_is(app.id, "FULLSCREEN")) display_name = "Full Screen";
-    else if (app_id_is(app.id, "GYROACCEL")) display_name = "Gyro + Accel";
-    else if (app_id_is(app.id, "EVENTTX")) display_name = "Event Sender";
-    else if (app_id_is(app.id, "EVENTRX")) display_name = "Event Receiver";
-    else if (app_id_is(app.id, "TODO")) display_name = "TODO";
-    else if (app_id_is(app.id, "POCKETCUBE")) display_name = "PocketCube";
-    else if (app_id_is(app.id, "GROVEGUARD")) display_name = "Groveguard";
-    else if (app_id_is(app.id, "SYSTEM")) display_name = "System";
-    else if (app_id_is(app.id, "HARDWARE")) display_name = "Hardware";
-    else if (app_id_is(app.id, "CONSOLE")) display_name = "Console";
-    else if (app_id_is(app.id, "SPECTACLE")) display_name = "Spectacle";
+    if ( app_id_is( app.id, "APPSTORE" ) )
+        display_name = "Store";
+    else if ( app_id_is( app.id, "FULLSCREEN" ) )
+        display_name = "Full Screen";
+    else if ( app_id_is( app.id, "GYROACCEL" ) )
+        display_name = "Gyro + Accel";
+    else if ( app_id_is( app.id, "EVENTTX" ) )
+        display_name = "Event Sender";
+    else if ( app_id_is( app.id, "EVENTRX" ) )
+        display_name = "Event Receiver";
+    else if ( app_id_is( app.id, "TODO" ) )
+        display_name = "TODO";
+    else if ( app_id_is( app.id, "POCKETCUBE" ) )
+        display_name = "PocketCube";
+    else if ( app_id_is( app.id, "GROVEGUARD" ) )
+        display_name = "Groveguard";
+    else if ( app_id_is( app.id, "SYSTEM" ) )
+        display_name = "System";
+    else if ( app_id_is( app.id, "HARDWARE" ) )
+        display_name = "Hardware";
+    else if ( app_id_is( app.id, "CONSOLE" ) )
+        display_name = "Console";
+    else if ( app_id_is( app.id, "SPECTACLE" ) )
+        display_name = "Spectacle";
 
     uint32_t required = PocketOSCapabilityVideo;
     uint32_t optional = PocketOSCapabilityTouch | PocketOSCapabilityButtons;
-    if (app_id_is(app.id, "AUDIO") || app_id_is(app.id, "RIDDIM")) required |= PocketOSCapabilityAudioOut;
-    if (app_id_is(app.id, "STORAGE")) required |= PocketOSCapabilityStorage;
-    if (app_id_is(app.id, "ALARM")) { display_name = "Alarm"; required |= PocketOSCapabilityRTC | PocketOSCapabilityAudioOut | PocketOSCapabilityStorage; }
-    if (app_id_is(app.id, "TIME")) { display_name = "Time"; required |= PocketOSCapabilityRTC; }
-    if (app_id_is(app.id, "LEVEL") || app_id_is(app.id, "GYROACCEL") ||
-        app_id_is(app.id, "ORIENTATION")) required |= PocketOSCapabilityOrientation;
-    if (app_id_is(app.id, "POWER")) required |= PocketOSCapabilityPower;
-    if (app_id_is(app.id, "AIR") || app_id_is(app.id, "DOMOTICA"))
+    if ( app_id_is( app.id, "AUDIO" ) || app_id_is( app.id, "RIDDIM" ) )
+        required |= PocketOSCapabilityAudioOut;
+    if ( app_id_is( app.id, "STORAGE" ) ) required |= PocketOSCapabilityStorage;
+    if ( app_id_is( app.id, "ALARM" ) ) {
+        display_name = "Alarm";
+        required |= PocketOSCapabilityRTC | PocketOSCapabilityAudioOut | PocketOSCapabilityStorage;
+    }
+    if ( app_id_is( app.id, "TIME" ) ) {
+        display_name = "Time";
+        required |= PocketOSCapabilityRTC;
+    }
+    if ( app_id_is( app.id, "LEVEL" ) || app_id_is( app.id, "GYROACCEL" ) ||
+        app_id_is( app.id, "ORIENTATION" ) )
+        required |= PocketOSCapabilityOrientation;
+    if ( app_id_is( app.id, "POWER" ) ) required |= PocketOSCapabilityPower;
+    if ( app_id_is( app.id, "AIR" ) || app_id_is( app.id, "DOMOTICA" ) )
         required |= PocketOSCapabilityNetwork;
-    if (app_id_is(app.id, "APPSTORE"))
-        required |= PocketOSCapabilityNetwork | PocketOSCapabilityStorage;
-    if (app_id_is(app.id, "TODO") || app_id_is(app.id, "RIDDIM")) required |= PocketOSCapabilityStorage;
-    if (app_id_is(app.id, "POCKETCUBE")) optional |= PocketOSCapabilityStorage;
-    if (app_id_is(app.id, "CONSOLE")) optional |= PocketOSCapabilitySerial;
-    app.manifest = {display_name, POCKETOS_VERSION, POCKETOS_VERSION,
-                    required, optional};
+    if ( app_id_is( app.id, "APPSTORE" ) ) required |= PocketOSCapabilityNetwork | PocketOSCapabilityStorage;
+    if ( app_id_is( app.id, "TODO" ) || app_id_is( app.id, "RIDDIM" ) ) required |= PocketOSCapabilityStorage;
+    if ( app_id_is( app.id, "POCKETCUBE" ) ) optional |= PocketOSCapabilityStorage;
+    if ( app_id_is( app.id, "CONSOLE" ) ) optional |= PocketOSCapabilitySerial;
+    app.manifest = { display_name, POCKETOS_VERSION, POCKETOS_VERSION, required, optional };
 }
 
 } // namespace
 
 #if POCKET_OS_HAS_APPS
-PocketOSApp* pocket_os_default_apps(size_t& count) {
+PocketOSApp* pocket_os_default_apps( size_t& count ) {
     static PocketOSApp APPS[] = {
 #if POCKET_OS_APP_LAUNCHER
         pocket_os_launcher_app(),
@@ -198,54 +230,59 @@ PocketOSApp* pocket_os_default_apps(size_t& count) {
         pocket_os_system_app(),
 #endif
     };
-    count = sizeof(APPS) / sizeof(APPS[0]);
+    count = sizeof( APPS ) / sizeof( APPS[0] );
     // Stable app identity, independent of catalogue order and theme.
-    static constexpr struct {const char* id;uint16_t color;} palette[]={
-        {"SPECTACLE",0x7a98},
-        {"GROVEGUARD",0x342a},
-        {"CORE",0x532f},
-        {"SYSTEM",0x2cbd},
-        {"VIDEO",0x23d9},
-        {"INPUT",0x0473},
-        {"AUDIO",0xdbc6},
-        {"RIDDIM",0xba32},
-        {"STORAGE",0x5336},
-        {"ALARM",0xda8a},
-        {"TIME",0x3bf7},
-        {"LEVEL",0x53e8},
-        {"GYROACCEL",0x7395},
-        {"ORIENTATION",0x3bf2},
-        {"POWER",0xa3c4},
-        {"AIR",0x33f5},
-        {"PERF",0x2470},
-        {"REGISTRY",0x7329},
-        {"LOG",0x82ee},
-        {"APPMGR",0x4b75},
-        {"THEME",0x9ab3},
-        {"ANIMATION",0xbaee},
-        {"FOUNTAIN",0x3455},
-        {"CONSOLE",0x31c8},
-        {"HELLO",0x53f3},
-        {"RAM",0x6352},
-        {"FULLSCREEN",0x42ee},
-        {"DOMOTICA",0xa366},
-        {"APPSTORE",0x2cbd},
-        {"FLAPPY",0x6c47},
-        {"POCKETCUBE",0xc327},
-        {"TODO",0x35DF},
-        {"EVENTTX",0x8ab0},
-        {"EVENTRX",0x5b74},
+    static constexpr struct {
+        const char* id;
+        uint16_t color;
+    } palette[] = {
+        { "SPECTACLE", 0x7a98 },
+        { "GROVEGUARD", 0x342a },
+        { "CORE", 0x532f },
+        { "SYSTEM", 0x2cbd },
+        { "VIDEO", 0x23d9 },
+        { "INPUT", 0x0473 },
+        { "AUDIO", 0xdbc6 },
+        { "RIDDIM", 0xba32 },
+        { "STORAGE", 0x5336 },
+        { "ALARM", 0xda8a },
+        { "TIME", 0x3bf7 },
+        { "LEVEL", 0x53e8 },
+        { "GYROACCEL", 0x7395 },
+        { "ORIENTATION", 0x3bf2 },
+        { "POWER", 0xa3c4 },
+        { "AIR", 0x33f5 },
+        { "PERF", 0x2470 },
+        { "REGISTRY", 0x7329 },
+        { "LOG", 0x82ee },
+        { "APPMGR", 0x4b75 },
+        { "THEME", 0x9ab3 },
+        { "ANIMATION", 0xbaee },
+        { "FOUNTAIN", 0x3455 },
+        { "CONSOLE", 0x31c8 },
+        { "HELLO", 0x53f3 },
+        { "RAM", 0x6352 },
+        { "FULLSCREEN", 0x42ee },
+        { "DOMOTICA", 0xa366 },
+        { "APPSTORE", 0x2cbd },
+        { "FLAPPY", 0x6c47 },
+        { "POCKETCUBE", 0xc327 },
+        { "TODO", 0x35DF },
+        { "EVENTTX", 0x8ab0 },
+        { "EVENTRX", 0x5b74 },
     };
-    for (size_t i = 0; i < count; ++i) {
-        apply_manifest(APPS[i]);
-        for(const auto& entry:palette) if(strcmp(APPS[i].id,entry.id)==0){
-            APPS[i].accent=entry.color;break;
-        }
+    for ( size_t i = 0; i < count; ++i ) {
+        apply_manifest( APPS[i] );
+        for ( const auto& entry : palette )
+            if ( strcmp( APPS[i].id, entry.id ) == 0 ) {
+                APPS[i].accent = entry.color;
+                break;
+            }
     }
     return APPS;
 }
 #else
-PocketOSApp* pocket_os_default_apps(size_t& count) {
+PocketOSApp* pocket_os_default_apps( size_t& count ) {
     count = 0;
     return nullptr;
 }

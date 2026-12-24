@@ -1,3 +1,13 @@
+//
+//  #####  ###  ####  ##### #   #  ###  ##### ##### #   # #####
+//    #   #   # #   # #     ##  # #   #   #     #   #   # #
+//    #   ##### ####  ####  # # # #####   #     #   #   # ####
+//    #   #   # #   #     # #  ## #   #   #     #    # #  #
+//    #   #   # ####  ####  #   # #   #   #   #####   #   #####
+//
+//  PocketOS - tab5 native - pocket os settings
+//
+
 #pragma once
 
 // PocketOS target settings: tab5_native
@@ -67,6 +77,7 @@
 // Keep the full native-density vector caches out of scarce internal SRAM.
 // Host integration tests use ordinary static storage.
 #ifdef ESP_PLATFORM
+// Includes
 #include "sdkconfig.h"
 #include "esp_attr.h"
 #if !CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY

@@ -1,5 +1,16 @@
+//
+//  ####   ###   #### #   # ##### #####  ###   ####
+//  #   # #   # #     #  #  #       #   #   # #
+//  ####  #   # #     ###   ####    #   #   #  ###
+//  #     #   # #     #  #  #       #   #   #     #
+//  #      ###   #### #   # #####   #    ###  ####
+//
+//  PocketOS - pocketos - platform
+//
+
 #pragma once
 
+// Includes
 #include <stddef.h>
 #include <stdint.h>
 #include "pocketos/storage_result.h"
@@ -20,26 +31,40 @@ constexpr size_t POCKETOS_MAX_BUTTONS = 32;
 // acceleration and degrees/second for angular velocity on every platform.
 // ============================================================================
 
-enum class PocketOSPixelFormat : uint8_t {
-    None = 0,
-    Mono1 = 1,
-    Gray2 = 2,
-    RGB565 = 16,
-    RGB888 = 24
-};
+enum class PocketOSPixelFormat : uint8_t { None = 0, Mono1 = 1, Gray2 = 2, RGB565 = 16, RGB888 = 24 };
 
 // Ordered text keys, independent of the CONSOLE and navigation queues.
 // Printable ASCII uses its character value.
-enum PocketOSTextKey : uint16_t { TextKeyErase=256, TextKeySubmit, TextKeyCancel, TextKeyLeft, TextKeyRight };
+enum PocketOSTextKey : uint16_t {
+    TextKeyErase = 256,
+    TextKeySubmit,
+    TextKeyCancel,
+    TextKeyLeft,
+    TextKeyRight
+};
 
 // US boot keyboard fallback for HID/scancode transports. Layout-aware hosts
 // should supply their translated printable characters instead.
-inline uint16_t pocket_os_hid_text_key(uint16_t usage,bool shift=false) {
-    if(usage>=4&&usage<=29)return uint16_t((shift?'A':'a')+usage-4);
-    if(usage>=30&&usage<=39)return (shift?"!@#$%^&*()":"1234567890")[usage-30];
-    if(usage>=45&&usage<=56)return (shift?"_+{}|~:\"~<>?":"-=[]\\#;'`,./")[usage-45];
-    switch(usage){case 40:return TextKeySubmit;case 41:return TextKeyCancel;case 42:return TextKeyErase;
-    case 44:return ' ';case 79:return TextKeyRight;case 80:return TextKeyLeft;default:return 0;}
+inline uint16_t pocket_os_hid_text_key( uint16_t usage, bool shift = false ) {
+    if ( usage >= 4 && usage <= 29 ) return uint16_t( ( shift ? 'A' : 'a' ) + usage - 4 );
+    if ( usage >= 30 && usage <= 39 ) return ( shift ? "!@#$%^&*()" : "1234567890" )[usage - 30];
+    if ( usage >= 45 && usage <= 56 ) return ( shift ? "_+{}|~:\"~<>?" : "-=[]\\#;'`,./" )[usage - 45];
+    switch ( usage ) {
+    case 40:
+        return TextKeySubmit;
+    case 41:
+        return TextKeyCancel;
+    case 42:
+        return TextKeyErase;
+    case 44:
+        return ' ';
+    case 79:
+        return TextKeyRight;
+    case 80:
+        return TextKeyLeft;
+    default:
+        return 0;
+    }
 }
 
 struct PocketOSPlatformState {
@@ -146,27 +171,36 @@ struct PocketOSPlatformState {
     int32_t heap_total_bytes = -1;
     int32_t heap_free_bytes = -1;
 
-    bool enqueue_text_key(uint16_t key) {
-        if(text_key_count >= sizeof(text_keys)/sizeof(text_keys[0])) return false;
-        text_keys[text_key_count++] = key; return true;
+    bool enqueue_text_key( uint16_t key ) {
+        if ( text_key_count >= sizeof( text_keys ) / sizeof( text_keys[0] ) ) return false;
+        text_keys[text_key_count++] = key;
+        return true;
     }
 };
 
 // MiB fits the signed registry value without wrapping very large media.
-inline constexpr int32_t pocket_os_storage_mib(uint64_t bytes) {
-    return bytes / 1048576u > 2147483647u ? -1 : int32_t(bytes / 1048576u);
+inline constexpr int32_t pocket_os_storage_mib( uint64_t bytes ) {
+    return bytes / 1048576u > 2147483647u ? -1 : int32_t( bytes / 1048576u );
 }
 
 // Optional detail for the just-completed synchronous presentation. Each
 // bit identifies a measured, non-overlapping phase; absent bits mean unknown.
 // A zero with a set bit really was measured (e.g. no rotation or copy).
 struct PocketOSPresentProfile {
-    enum : uint32_t { Rotate=1u<<0, Copy=1u<<1, Cache=1u<<2, Submit=1u<<3, Fence=1u<<4, Diff=1u<<5, Shadow=1u<<6 };
-    uint32_t valid_mask=0, rotate_us=0, copy_us=0, cache_us=0, submit_us=0, fence_us=0;
-    int32_t rotate_path=-1; // 0 none, 1 CPU, 2 PPA, -1 unknown
-    uint32_t diff_us=0, shadow_us=0;
-    int32_t changed_permille=-1, rotated_permille=-1; // fraction of screen, -1 unknown
-    bool skipped=false; // measured identical content, no hardware presentation
+    enum : uint32_t {
+        Rotate = 1u << 0,
+        Copy = 1u << 1,
+        Cache = 1u << 2,
+        Submit = 1u << 3,
+        Fence = 1u << 4,
+        Diff = 1u << 5,
+        Shadow = 1u << 6
+    };
+    uint32_t valid_mask = 0, rotate_us = 0, copy_us = 0, cache_us = 0, submit_us = 0, fence_us = 0;
+    int32_t rotate_path = -1; // 0 none, 1 CPU, 2 PPA, -1 unknown
+    uint32_t diff_us = 0, shadow_us = 0;
+    int32_t changed_permille = -1, rotated_permille = -1; // fraction of screen, -1 unknown
+    bool skipped = false; // measured identical content, no hardware presentation
 };
 struct PocketOSPlatform {
     void* user = nullptr;
@@ -178,146 +212,138 @@ struct PocketOSPlatform {
     // Optional early reservation hook for memory-constrained targets. The
     // dynamic embedded entry point calls this before allocating Core state.
     // Implementations must be idempotent.
-    bool (*reserve_memory)(void* user) = nullptr;
-    bool (*init)(void* user, PocketOSPlatformState* state) = nullptr;
-    void (*shutdown)(void* user) = nullptr;
-    void (*update)(void* user, PocketOSPlatformState* state) = nullptr;
-    uint32_t (*millis)(void* user) = nullptr;
-    uint32_t (*micros)(void* user) = nullptr;
-    void (*delay_ms)(void* user, uint32_t ms) = nullptr;
+    bool ( *reserve_memory )( void* user ) = nullptr;
+    bool ( *init )( void* user, PocketOSPlatformState* state ) = nullptr;
+    void ( *shutdown )( void* user ) = nullptr;
+    void ( *update )( void* user, PocketOSPlatformState* state ) = nullptr;
+    uint32_t ( *millis )( void* user ) = nullptr;
+    uint32_t ( *micros )( void* user ) = nullptr;
+    void ( *delay_ms )( void* user, uint32_t ms ) = nullptr;
 
     // Core always renders RGB565. The platform converts each blit to the
     // declared native format when the physical display is 1BPP, 2BPP or RGB888.
     // Core queries this again after each blit. Page-flipping targets can return
     // their next writable buffer; single-buffer targets return the same one.
-    uint16_t* (*video_framebuffer)(void* user, size_t* pixel_capacity) = nullptr;
-    void (*video_blit_rgb565)(void* user,
-                              int x, int y, int w, int h,
-                              const uint16_t* pixels,
-                              int stride_pixels) = nullptr;
-    void (*video_brightness)(void* user, int percent) = nullptr;
-    void (*video_orientation)(void* user, int degrees) = nullptr;
+    uint16_t* ( *video_framebuffer )( void* user, size_t* pixel_capacity ) = nullptr;
+    void ( *video_blit_rgb565 )(
+        void* user, int x, int y, int w, int h, const uint16_t* pixels, int stride_pixels ) = nullptr;
+    void ( *video_brightness )( void* user, int percent ) = nullptr;
+    void ( *video_orientation )( void* user, int degrees ) = nullptr;
 
     // Optional auxiliary display used by hosted targets for the kernel CONSOLE.
     // Core renders this framebuffer with the same graphics/font engine as the
     // device display. A platform only allocates and presents the RGB565 pixels.
     uint16_t console_width = 0;
     uint16_t console_height = 0;
-    uint16_t* (*console_framebuffer)(void* user,
-                                  size_t* pixel_capacity) = nullptr;
-    void (*console_blit_rgb565)(void* user,
-                             const uint16_t* pixels,
-                             int width, int height) = nullptr;
-    void (*console_write)(void* user, const char* text) = nullptr;
-    void (*virtual_keyboard)(void* user, bool visible) = nullptr;
+    uint16_t* ( *console_framebuffer )( void* user, size_t* pixel_capacity ) = nullptr;
+    void ( *console_blit_rgb565 )( void* user, const uint16_t* pixels, int width, int height ) = nullptr;
+    void ( *console_write )( void* user, const char* text ) = nullptr;
+    void ( *virtual_keyboard )( void* user, bool visible ) = nullptr;
 
-    void (*audio_tone)(void* user, int hz, int duration_ms) = nullptr;
+    void ( *audio_tone )( void* user, int hz, int duration_ms ) = nullptr;
     // Starts playback of signed interleaved PCM without blocking Core. The
     // sample storage remains valid for the duration of playback.
-    bool (*audio_play_pcm_s16)(void* user, const int16_t* samples,
-                               size_t frame_count, uint32_t sample_rate,
-                               uint8_t channels) = nullptr;
-    void (*audio_volume)(void* user, int percent) = nullptr;
-    void (*network_scan)(void* user) = nullptr;
+    bool ( *audio_play_pcm_s16 )( void* user, const int16_t* samples, size_t frame_count,
+        uint32_t sample_rate, uint8_t channels ) = nullptr;
+    void ( *audio_volume )( void* user, int percent ) = nullptr;
+    void ( *network_scan )( void* user ) = nullptr;
     // Synchronous, bounded REST primitive. Implementations return the HTTP
     // status (or a negative transport error) and always NUL-terminate output.
-    int (*network_http)(void* user,const char* method,const char* url,
-                        const char* body,char* output,size_t capacity) = nullptr;
-    bool (*storage_read)(void* user,const char* path,void* output,
-                         size_t capacity,size_t* size) = nullptr;
-    bool (*storage_write)(void* user,const char* path,const void* data,
-                          size_t size) = nullptr;
-    void (*serial_write)(void* user, const char* text) = nullptr;
-    void (*restart)(void* user) = nullptr;
+    int ( *network_http )( void* user, const char* method, const char* url, const char* body, char* output,
+        size_t capacity ) = nullptr;
+    bool ( *storage_read )(
+        void* user, const char* path, void* output, size_t capacity, size_t* size ) = nullptr;
+    bool ( *storage_write )( void* user, const char* path, const void* data, size_t size ) = nullptr;
+    void ( *serial_write )( void* user, const char* text ) = nullptr;
+    void ( *restart )( void* user ) = nullptr;
 
     // Process-lifecycle hint for hosted targets. Embedded targets leave this
     // null and keep running forever.
-    bool (*should_quit)(void* user) = nullptr;
+    bool ( *should_quit )( void* user ) = nullptr;
 
     // Optional repeating PCM clip. Starts/replaces immediately; nullptr and
     // zero frames stop the loop source. Pending device frames may drain.
     // Caller owns immutable samples until replacement or stop returns.
-    bool (*audio_loop_pcm_s16)(void* user,const int16_t* samples,size_t frames,
-                               uint32_t rate,uint8_t channels) = nullptr;
+    bool ( *audio_loop_pcm_s16 )(
+        void* user, const int16_t* samples, size_t frames, uint32_t rate, uint8_t channels ) = nullptr;
     // Copy a replacement clip for the next loop boundary. Latest request wins.
     // The backend owns the copy; caller may reuse its buffer after return.
-    bool (*audio_queue_loop_pcm_s16)(void* user,const int16_t* samples,size_t frames,
-                                     uint32_t rate,uint8_t channels) = nullptr;
+    bool ( *audio_queue_loop_pcm_s16 )(
+        void* user, const int16_t* samples, size_t frames, uint32_t rate, uint8_t channels ) = nullptr;
 
     // Optional extension provider for non-system resource IDs. The kernel
     // resolves built-in resources itself before invoking this callback.
-    const Resource* (*resource_retrieve)(void* user,uint32_t id) = nullptr;
+    const Resource* ( *resource_retrieve )( void* user, uint32_t id ) = nullptr;
 
     // File::Mode/Result wire values; successful handle is a File* converted
     // to void*. On failure the backend returns a null handle. Kept opaque
     // here to avoid collisions with native SDKs that also declare File.
-    uint8_t (*storage_open)(void* user,const char* path,uint8_t mode,void*& handle) = nullptr;
+    uint8_t ( *storage_open )( void* user, const char* path, uint8_t mode, void*& handle ) = nullptr;
 
     // Optional native PCM pull source, 44100 Hz stereo signed PCM16. Callback
     // receives at most 256 frames, must overwrite both channels, never block.
     // nullptr synchronously detaches the source; queued device frames may drain.
     // The adapter must keep at most a bounded block if a write is partial.
     // Source and context remain alive until successful detach.
-    bool (*audio_stream_pcm_s16)(void* user,void (*render)(void*,int16_t*,size_t),void* render_user) = nullptr;
+    bool ( *audio_stream_pcm_s16 )(
+        void* user, void ( *render )( void*, int16_t*, size_t ), void* render_user ) = nullptr;
 
     // Optional explicit mono PCM16 capture. Callback receives borrowed samples
     // and the actual sample rate (constant throughout one recording).
     // Start can fail (device/permission unavailable). Null synchronously
     // stops delivery and releases capture; no callback after detach.
-    bool (*audio_capture_pcm_s16)(void* user,void (*receive)(void*,const int16_t*,size_t,uint32_t),void* receive_user) = nullptr;
+    bool ( *audio_capture_pcm_s16 )( void* user, void ( *receive )( void*, const int16_t*, size_t, uint32_t ),
+        void* receive_user ) = nullptr;
     // Optional precise whole-file read, without changing the existing bool API.
-    PocketOSStorageReadResult (*storage_read_checked)(void*,const char*,void*,size_t,size_t*) = nullptr;
+    PocketOSStorageReadResult ( *storage_read_checked )(
+        void*, const char*, void*, size_t, size_t* ) = nullptr;
     // Page-flipping provider: newly acquired page need not retain the last
     // frame. The submitted page remains readable until the next present.
     bool video_unpreserved_pages = false;
     // Append-only optional callback, queried immediately after blit; false
     // denotes failed presentation. Succeed with an empty mask if phase
     // details are unavailable. Submit may include hardware cache maintenance.
-    bool (*video_present_profile)(void*, PocketOSPresentProfile*) = nullptr;
+    bool ( *video_present_profile )( void*, PocketOSPresentProfile* ) = nullptr;
     // Exact monotonic microseconds since provider startup. Optional: never
     // manufacture this by widening a wrapping uint32_t callback.
-    uint64_t (*monotonic_micros)(void* user) = nullptr;
+    uint64_t ( *monotonic_micros )( void* user ) = nullptr;
     // Optional refresh-locked frame-start deadline in the micros() domain.
     // rate=0 disables it; begin commits the currently planned attempt.
     // False means Core must use its ordinary software deadline.
-    bool (*video_frame_pacing)(void*,uint32_t now,unsigned rate,bool begin,uint32_t* deadline) = nullptr;
+    bool ( *video_frame_pacing )(
+        void*, uint32_t now, unsigned rate, bool begin, uint32_t* deadline ) = nullptr;
     // Optional conservative per-frame tile hint, borrowed for the immediately
     // following synchronous video_blit_rgb565. Null means use its bounding rect.
-    void (*video_damage_tiles)(void*,const PocketOSDamageTiles*) = nullptr;
+    void ( *video_damage_tiles )( void*, const PocketOSDamageTiles* ) = nullptr;
     // Opt-in runtime telemetry. Providers with this hook boot quiet; normal
     // console input/output and explicit serial driver messages still work.
-    void (*diagnostic_enable)(void*,bool) = nullptr;
+    void ( *diagnostic_enable )( void*, bool ) = nullptr;
     const PocketOSContractBackends* contract_backends = nullptr;
-
 };
 
 PocketOSPlatform pocket_os_platform_default();
 PocketOSPlatform pocket_os_platform_null();
 
-#if defined(POCKET_OS_PLATFORM_GTEST)
+#if defined( POCKET_OS_PLATFORM_GTEST )
 struct PocketOSGTestHooks {
     void* user = nullptr;
-    uint32_t (*millis)(void*) = nullptr;
-    uint32_t (*micros)(void*) = nullptr;
-    void (*on_update)(void*, PocketOSPlatformState*) = nullptr;
-    void (*on_blit)(void*, int x, int y, int w, int h,
-                    const uint16_t* pixels, int stride) = nullptr;
-    void (*on_serial)(void*, const char*) = nullptr;
-    void (*on_tone)(void*, int hz, int duration_ms) = nullptr;
-    bool (*on_play_pcm_s16)(void*, const int16_t* samples,
-                            size_t frame_count, uint32_t sample_rate,
-                            uint8_t channels) = nullptr;
-    void (*on_volume)(void*, int percent) = nullptr;
-    void (*on_brightness)(void*, int percent) = nullptr;
-    void (*on_orientation)(void*, int degrees) = nullptr;
-    void (*on_console_blit)(void*, const uint16_t* pixels,
-                         int width, int height) = nullptr;
-    void (*on_console_write)(void*, const char*) = nullptr;
-    void (*on_network_scan)(void*) = nullptr;
-    void (*on_restart)(void*) = nullptr;
+    uint32_t ( *millis )( void* ) = nullptr;
+    uint32_t ( *micros )( void* ) = nullptr;
+    void ( *on_update )( void*, PocketOSPlatformState* ) = nullptr;
+    void ( *on_blit )( void*, int x, int y, int w, int h, const uint16_t* pixels, int stride ) = nullptr;
+    void ( *on_serial )( void*, const char* ) = nullptr;
+    void ( *on_tone )( void*, int hz, int duration_ms ) = nullptr;
+    bool ( *on_play_pcm_s16 )(
+        void*, const int16_t* samples, size_t frame_count, uint32_t sample_rate, uint8_t channels ) = nullptr;
+    void ( *on_volume )( void*, int percent ) = nullptr;
+    void ( *on_brightness )( void*, int percent ) = nullptr;
+    void ( *on_orientation )( void*, int degrees ) = nullptr;
+    void ( *on_console_blit )( void*, const uint16_t* pixels, int width, int height ) = nullptr;
+    void ( *on_console_write )( void*, const char* ) = nullptr;
+    void ( *on_network_scan )( void* ) = nullptr;
+    void ( *on_restart )( void* ) = nullptr;
 };
 
-void pocket_os_platform_gtest_set_hooks(const PocketOSGTestHooks& hooks);
+void pocket_os_platform_gtest_set_hooks( const PocketOSGTestHooks& hooks );
 PocketOSPlatform pocket_os_platform_gtest();
 #endif
-

@@ -1,3 +1,13 @@
+//
+//   ###  ##### #   # #   #
+//  #   #   #   #   # ## ##
+//  #####   #   #   # # # #
+//  #   #   #   #   # #   #
+//  #   #   #    ###  #   #
+//
+//  PocketOS - atum - interactive - pocket os settings
+//
+
 #pragma once
 #define POCKET_OS_TARGET_NAME "atum_web_interactive"
 // Fit the full app catalog within ATUM's pinned 1 MiB boot storage.

@@ -1,5 +1,16 @@
+//
+//  ####  #   # #   # ##### ##### #   # #####
+//  #   # #   # ##  #   #     #   ## ## #
+//  ####  #   # # # #   #     #   # # # ####
+//  #  #  #   # #  ##   #     #   #   # #
+//  #   #  ###  #   #   #   ##### #   # #####
+//
+//  PocketOS - runtime - vm instance
+//
+
 #pragma once
 
+// Includes
 #include "runtime/app_instance.h"
 #include "runtime/contract_file_scope.h"
 #include "vm/vm.h"
@@ -16,10 +27,10 @@ class PocketOSVmInstance final {
 public:
     PocketOSVmInstance() = default;
     ~PocketOSVmInstance();
-    PocketOSVmInstance(const PocketOSVmInstance&) = delete;
-    PocketOSVmInstance& operator=(const PocketOSVmInstance&) = delete;
-    PocketOSVmInstance(PocketOSVmInstance&&) = delete;
-    PocketOSVmInstance& operator=(PocketOSVmInstance&&) = delete;
+    PocketOSVmInstance( const PocketOSVmInstance& ) = delete;
+    PocketOSVmInstance& operator=( const PocketOSVmInstance& ) = delete;
+    PocketOSVmInstance( PocketOSVmInstance&& ) = delete;
+    PocketOSVmInstance& operator=( PocketOSVmInstance&& ) = delete;
 
     // Only the trusted native integrator supplies the registered application ID
     // and optional explicit service policy. The default admits only selected
@@ -28,12 +39,12 @@ public:
     // contract policy may authorize specific operations, never privileged ones.
     // Reject replacement while active. Any failed inactive load leaves no
     // previously loaded executable instance.
-    bool load(PocketOS& os, const char* registered_app_id, const void* package, size_t size,
-              PocketOSVmServicePolicy policy = nullptr, void* policy_user = nullptr,
-              PocketOSVmContractPolicy contract_policy = nullptr, void* contract_user = nullptr);
+    bool load( PocketOS& os, const char* registered_app_id, const void* package, size_t size,
+        PocketOSVmServicePolicy policy = nullptr, void* policy_user = nullptr,
+        PocketOSVmContractPolicy contract_policy = nullptr, void* contract_user = nullptr );
     bool start();
     bool update();
-    bool event(const PocketOSAbiEvent& event);
+    bool event( const PocketOSAbiEvent& event );
     bool stop();
 
     PocketOSVmInstanceState state() const { return state_; }
@@ -47,13 +58,13 @@ public:
 private:
     void release_file_scope();
     bool active_identity() const;
-    bool run(PocketOSVmLifecycle lifecycle, const PocketOSAbiEvent* event = nullptr);
-    bool matches(const PocketOSAppInstance& instance, const PocketOSApplicationAbi& host) const;
-    static PocketOSVmInstance* checked(PocketOSAppInstance& instance, const PocketOSApplicationAbi& host);
-    static bool init_callback(PocketOSAppInstance&, PocketOSApplicationAbi&);
-    static bool tick_callback(PocketOSAppInstance&, PocketOSApplicationAbi&);
-    static bool event_callback(PocketOSAppInstance&, PocketOSApplicationAbi&, const PocketOSAbiEvent&);
-    static void exit_callback(PocketOSAppInstance&, PocketOSApplicationAbi&);
+    bool run( PocketOSVmLifecycle lifecycle, const PocketOSAbiEvent* event = nullptr );
+    bool matches( const PocketOSAppInstance& instance, const PocketOSApplicationAbi& host ) const;
+    static PocketOSVmInstance* checked( PocketOSAppInstance& instance, const PocketOSApplicationAbi& host );
+    static bool init_callback( PocketOSAppInstance&, PocketOSApplicationAbi& );
+    static bool tick_callback( PocketOSAppInstance&, PocketOSApplicationAbi& );
+    static bool event_callback( PocketOSAppInstance&, PocketOSApplicationAbi&, const PocketOSAbiEvent& );
+    static void exit_callback( PocketOSAppInstance&, PocketOSApplicationAbi& );
 
     PocketOSContractFileScope file_scope_{};
     PocketOSVm vm_{};

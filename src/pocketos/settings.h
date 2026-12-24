@@ -1,3 +1,13 @@
+//
+//  ####   ###   #### #   # ##### #####  ###   ####
+//  #   # #   # #     #  #  #       #   #   # #
+//  ####  #   # #     ###   ####    #   #   #  ###
+//  #     #   # #     #  #  #       #   #   #     #
+//  #      ###   #### #   # #####   #    ###  ####
+//
+//  PocketOS - pocketos - settings
+//
+
 #pragma once
 
 // ============================================================================
@@ -22,6 +32,7 @@
 #define POCKETOS_CAP_NETWORK     (1u << 9)
 #define POCKETOS_CAP_SERIAL      (1u << 10)
 
+// Includes
 #include "pocket_os_settings.h"
 #ifndef POCKET_OS_TARGET_NAME
 #define POCKET_OS_TARGET_NAME "unknown"
@@ -63,10 +74,8 @@
 #define POCKETOS_DEFAULT_ORIENTATION 0
 #endif
 
-#if POCKETOS_DEFAULT_ORIENTATION != 0 && \
-    POCKETOS_DEFAULT_ORIENTATION != 90 && \
-    POCKETOS_DEFAULT_ORIENTATION != 180 && \
-    POCKETOS_DEFAULT_ORIENTATION != 270
+#if POCKETOS_DEFAULT_ORIENTATION != 0 && POCKETOS_DEFAULT_ORIENTATION != 90 &&                               \
+    POCKETOS_DEFAULT_ORIENTATION != 180 && POCKETOS_DEFAULT_ORIENTATION != 270
 #error "POCKETOS_DEFAULT_ORIENTATION must be 0, 90, 180, or 270"
 #endif
 
@@ -321,8 +330,7 @@
       POCKET_OS_APP_EVENTTX || POCKET_OS_APP_EVENTRX || \
       POCKET_OS_APP_TODO || POCKET_OS_APP_FENIX || POCKET_OS_APP_POCKETCUBE || POCKET_OS_APP_SPECTACLE || POCKET_OS_APP_RIDDIM)
 
-#if (POCKET_OS_APP_DOMOTICA || POCKET_OS_APP_APPSTORE) && \
-    !POCKET_OS_SERVICE_NETWORK
+#if ( POCKET_OS_APP_DOMOTICA || POCKET_OS_APP_APPSTORE ) && !POCKET_OS_SERVICE_NETWORK
 #error "DOMOTICA and APPSTORE require POCKET_OS_SERVICE_NETWORK"
 #endif
 
@@ -342,7 +350,8 @@
 #error "POCKET_OS_APP_VIDEO quick actions require POCKET_OS_SERVICE_THEME"
 #endif
 
-#if POCKET_OS_APP_ALARM && (!POCKET_OS_SERVICE_DATETIME || !POCKET_OS_SERVICE_AUDIO || !POCKET_OS_SERVICE_STORAGE)
+#if POCKET_OS_APP_ALARM &&                                                                                   \
+    ( !POCKET_OS_SERVICE_DATETIME || !POCKET_OS_SERVICE_AUDIO || !POCKET_OS_SERVICE_STORAGE )
 #error "POCKET_OS_APP_ALARM requires DATETIME, AUDIO and STORAGE services"
 #endif
 
@@ -354,8 +363,7 @@
 #error "POCKET_OS_APP_LEVEL requires POCKET_OS_SERVICE_ORIENTATION"
 #endif
 
-#if (POCKET_OS_APP_GYROACCEL || POCKET_OS_APP_ORIENTATION) && \
-    !POCKET_OS_SERVICE_ORIENTATION
+#if ( POCKET_OS_APP_GYROACCEL || POCKET_OS_APP_ORIENTATION ) && !POCKET_OS_SERVICE_ORIENTATION
 #error "GYROACCEL and ORIENTATION apps require POCKET_OS_SERVICE_ORIENTATION"
 #endif
 
@@ -391,8 +399,8 @@
 #error "POCKET_OS_SERVICE_VIDEO requires POCKET_OS_DRIVER_VIDEO"
 #endif
 
-#if (POCKET_OS_SERVICE_DATETIME || POCKET_OS_SERVICE_ORIENTATION || \
-     POCKET_OS_SERVICE_POWER) && !POCKET_OS_DRIVER_SENSORS
+#if ( POCKET_OS_SERVICE_DATETIME || POCKET_OS_SERVICE_ORIENTATION || POCKET_OS_SERVICE_POWER ) &&            \
+    !POCKET_OS_DRIVER_SENSORS
 #error "DATETIME, ORIENTATION and POWER services require POCKET_OS_DRIVER_SENSORS"
 #endif
 

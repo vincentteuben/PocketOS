@@ -1,3 +1,13 @@
+//
+//   ####  ###  ####  ####  ####  #   # ##### ##### ####
+//  #     #   # #   # #   # #   # #   #   #   #     #   #
+//  #     ##### ####  #   # ####  #   #   #   ####  ####
+//  #     #   # #  #  #   # #     #   #   #   #     #  #
+//   #### #   # #   # ####  #      ###    #   ##### #   #
+//
+//  PocketOS - cardputer adv - pocket os settings
+//
+
 #pragma once
 #define POCKET_OS_TARGET_NAME "cardputer_adv"
 #define POCKETOS_DEFAULT_ORIENTATION 90

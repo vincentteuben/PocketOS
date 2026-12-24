@@ -125,7 +125,7 @@ def read_palettes(root: Path):
     names = [name.removeprefix("Theme") for name in names]
     palettes = []
     for mode in ("light", "dark"):
-        pattern = rf"\bpocketos::Theme\s+{mode}\s*=\s*\{{\{{(.*?)\}}\}}\s*;"
+        pattern = rf"\bpocketos::Theme\s+{mode}\s*=\s*\{{\s*\{{(.*?)\}}\s*\}}\s*;"
         table = re.search(pattern, source, re.S)
         if not table:
             raise ValueError(f"default {mode} theme palette not found")

@@ -17,6 +17,7 @@
 
 ## Develop and test
 
+- [Vincent coding style and zZz review](CODING_STYLE.md).
 - [Build and targets (former technical README, historical)](BUILD_AND_TARGETS.md).
 - [Target matrix](TARGET_MATRIX.md), [controls](../CONTROLS.md), [display](Display.md).
 - [PocketGUI reusable components](PocketGUI.md).

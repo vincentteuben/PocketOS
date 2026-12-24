@@ -1,5 +1,16 @@
+//
+//  ####   ###   #### #   # ##### #####  ###   ####
+//  #   # #   # #     #  #  #       #   #   # #
+//  ####  #   # #     ###   ####    #   #   #  ###
+//  #     #   # #     #  #  #       #   #   #     #
+//  #      ###   #### #   # #####   #    ###  ####
+//
+//  PocketOS - pocketos - performance
+//
+
 #pragma once
 
+// Includes
 #include <stddef.h>
 #include <stdint.h>
 
@@ -18,7 +29,7 @@
 // interval. The suite's only intentional heap use is the allocator benchmark.
 // ============================================================================
 
-using PocketOSPerformanceClock = uint32_t (*)(void* user);
+using PocketOSPerformanceClock = uint32_t ( * )( void* user );
 
 struct PocketOSPerformanceResult {
     const char* category = nullptr;
@@ -34,12 +45,12 @@ public:
     static constexpr size_t WORKSPACE_PIXELS = 64u * 64u;
 
     void reset();
-    bool run_next(PocketOSPerformanceClock clock, void* user = nullptr);
+    bool run_next( PocketOSPerformanceClock clock, void* user = nullptr );
 
     bool finished() const;
     size_t total_count() const;
     size_t result_count() const { return result_count_; }
-    const PocketOSPerformanceResult* result(size_t index) const;
+    const PocketOSPerformanceResult* result( size_t index ) const;
 
 private:
     PocketOSPerformanceResult results_[MAX_RESULTS] = {};
@@ -50,5 +61,4 @@ private:
 
 // Produces the report row shared by serial/CONSOLE and the hosted target:
 //       draw_pixel                     12345.678 / sec.
-void pocket_os_performance_format(const PocketOSPerformanceResult& result,
-                                  char* output, size_t capacity);
+void pocket_os_performance_format( const PocketOSPerformanceResult& result, char* output, size_t capacity );

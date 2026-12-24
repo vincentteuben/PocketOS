@@ -16,3 +16,9 @@ build/
 /src/platform/tab5_native/dependencies.lock
 /src/platform/tab5_native/managed_components/
 /src/platform/tab5_native/build-rc4-*/
+
+# Local coding-style formatter environment
+.venv-style/
+
+# Python build/check caches
+__pycache__/

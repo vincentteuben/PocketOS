@@ -1,3 +1,13 @@
+//
+//   ###  #   #  ###  #     ##### ####
+//  #   # ## ## #   # #     #     #   #
+//  ##### # # # #   # #     ####  #   #
+//  #   # #   # #   # #     #     #   #
+//  #   # #   #  ###  ##### ##### ####
+//
+//  PocketOS - waveshare amoled 18 - pocket os settings
+//
+
 #pragma once
 #define POCKET_OS_TARGET_NAME "waveshare_amoled_18"
 #define POCKETOS_DEFAULT_ORIENTATION 0
