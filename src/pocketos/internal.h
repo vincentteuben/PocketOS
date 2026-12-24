@@ -65,46 +65,61 @@ namespace pocketos {
 inline int clamp_int( int v, int lo, int hi ) {
     return v < lo ? lo : ( v > hi ? hi : v );
 }
+
 inline float clamp_float( float v, float lo, float hi ) {
     return v < lo ? lo : ( v > hi ? hi : v );
 }
+
 inline int str_len( const char* s ) {
     int n = 0;
+
     while ( s && *s++ ) {
         ++n;
     }
+
     return n;
 }
+
 inline bool str_eq( const char* a, const char* b ) {
     if ( !a ) a = "";
     if ( !b ) b = "";
+
     while ( *a && *b && *a == *b ) {
         ++a;
         ++b;
     }
+
     return *a == *b;
 }
+
 inline void str_copy( char* d, size_t n, const char* s ) {
     if ( !d || !n ) return;
     if ( !s ) s = "";
+
     size_t i = 0;
+
     for ( ; i + 1 < n && s[i]; ++i )
         d[i] = s[i];
+
     d[i] = 0;
 }
+
 inline uint16_t rgb565( uint8_t r, uint8_t g, uint8_t b ) {
     return (uint16_t)( ( ( r & 0xF8u ) << 8 ) | ( ( g & 0xFCu ) << 3 ) | ( b >> 3 ) );
 }
+
 // Copy a block of pixels. The ESP32-P4 ROM memmove moves one byte per step
 // in either direction; memcpy moves words. Keep memmove for real overlap.
 inline void copy_pixels( uint16_t* to, const uint16_t* from, size_t count ) {
     const uintptr_t a = reinterpret_cast<uintptr_t>( to ), b = reinterpret_cast<uintptr_t>( from );
     const size_t bytes = count * sizeof( uint16_t );
+
     if ( a + bytes <= b || b + bytes <= a )
         memcpy( to, from, bytes );
     else
         memmove( to, from, bytes );
 }
+
 inline void make_path( char* out, size_t n, const char* owner, const char* key ) {
     snprintf( out, n, "/%s/%s", owner ? owner : "", key ? key : "" );
 }
@@ -121,15 +136,21 @@ bool value_equal( const PocketOSValue& a, const PocketOSValue& b );
 
 template <size_t N> class FixedRegistry {
 public:
+
     bool set( const char* path, const PocketOSValue& value, uint32_t now ) {
         if ( !path || !path[0] ) return reject();
+
         size_t length = 0;
+
         while ( length < sizeof( RegistryEntry::path ) && path[length] )
             ++length;
+
         if ( length == sizeof( RegistryEntry::path ) ) return reject();
+
         const uint32_t h = registry_hash( path );
         size_t slot = 0;
         const size_t found = find_entry( path, h, slot );
+
         if ( found != N ) {
             RegistryEntry& e = entries_[found];
             if ( e.value.type != value.type ) return reject();
@@ -138,7 +159,9 @@ public:
             e.changed_ms = now;
             return true;
         }
+
         if ( count_ >= N ) return reject();
+
         RegistryEntry& e = entries_[count_];
         e.hash = h;
         str_copy( e.path, sizeof( e.path ), path );
@@ -150,14 +173,18 @@ public:
         ++count_;
         return true;
     }
+
     bool get( const char* path, PocketOSValue& out ) const {
         if ( !path ) return false;
+
         size_t slot = 0;
         const size_t found = find_entry( path, registry_hash( path ), slot );
+
         if ( found == N ) return false;
         out = entries_[found].value;
         return true;
     }
+
     bool get_bool( const char* p, bool fb = false ) const {
         PocketOSValue v;
         if ( !get( p, v ) ) return fb;
@@ -165,6 +192,7 @@ public:
         if ( v.type == PocketOSValueType::Int ) return v.i != 0;
         return fb;
     }
+
     int get_int( const char* p, int fb = 0 ) const {
         PocketOSValue v;
         if ( !get( p, v ) ) return fb;
@@ -173,6 +201,7 @@ public:
         if ( v.type == PocketOSValueType::Float ) return (int)v.f;
         return fb;
     }
+
     float get_float( const char* p, float fb = 0 ) const {
         PocketOSValue v;
         if ( !get( p, v ) ) return fb;
@@ -180,20 +209,27 @@ public:
         if ( v.type == PocketOSValueType::Int ) return (float)v.i;
         return fb;
     }
+
     const char* get_string( const char* p, const char* fb = "" ) const {
         PocketOSValue v;
         if ( !get( p, v ) || v.type != PocketOSValueType::String ) return fb;
+
         static char scratch[4][40];
         static uint8_t slot = 0;
+
         slot = ( slot + 1 ) & 3;
         str_copy( scratch[slot], sizeof( scratch[slot] ), v.s );
         return scratch[slot];
     }
+
     size_t size() const { return count_; }
+
     uint32_t rejected_writes() const { return rejected_; }
+
     const RegistryEntry* nth( size_t n ) const { return n < count_ ? &entries_[n] : nullptr; }
 
 private:
+
     bool reject() {
         if ( rejected_ < INT32_MAX ) ++rejected_;
         return false;
@@ -202,9 +238,11 @@ private:
     // The optional append-only index holds entry number + 1 (0 = empty).
 #if defined( POCKETOS_REGISTRY_HASH_INDEX ) && POCKETOS_REGISTRY_HASH_INDEX
     static_assert( N > 0 && N < 65535, "Registry index requires 16-bit entry IDs" );
+
     static constexpr size_t index_capacity( size_t n, size_t v = 1 ) {
         return v >= n * 2 ? v : index_capacity( n, v * 2 );
     }
+
     static constexpr size_t IndexCapacity = index_capacity( N );
     uint16_t index_[IndexCapacity] = {};
 #endif
@@ -216,6 +254,7 @@ private:
         while ( index_[slot] ) {
             const size_t i = index_[slot] - 1;
             const RegistryEntry& e = entries_[i];
+
             if ( e.hash == h && str_eq( e.path, path ) ) return i;
             slot = ( slot + 1 ) & ( IndexCapacity - 1 );
         }
@@ -228,6 +267,7 @@ private:
 #endif
         return N;
     }
+
     RegistryEntry entries_[N] = {};
     size_t count_ = 0;
     uint32_t rejected_ = 0;
@@ -240,34 +280,45 @@ struct DamageRect {
 
 class Graphics {
 public:
+
     Graphics() = default;
+
     void attach( uint16_t* buffer, size_t capacity, int width, int height );
     // A provider-owned back page may still hold the previous image. Keep the
     // displayed page read-only until a partial draw needs its pixels.
     void attach_next( uint16_t* buffer, size_t capacity );
+
     bool ready() const { return pixels_ && capacity_ >= (size_t)width_ * height_; }
+
     int width() const { return width_; }
+
     int height() const { return height_; }
+
     const uint16_t* pixels() const { return previous_ ? previous_ : pixels_; }
+
     uint16_t* pixels() {
         preserve();
         invalidate_retained();
         return pixels_;
     }
+
     // The provider reads the complete writable page, never modifies it.
     const uint16_t* present_pixels() {
         preserve();
         return pixels_;
     }
+
     // For a compositor which explicitly promises to replace every pixel.
     uint16_t* overwrite_pixels() {
         previous_ = nullptr;
         invalidate_retained();
         return pixels_;
     }
+
     int stride() const { return width_; }
 
     void begin_frame();
+
     // From cover() to uncover() there is no surface, so every drawing call
     // returns at once. For a layer that an opaque one hides completely in the
     // same frame: it still runs and keeps its state, but writes no pixels
@@ -279,8 +330,11 @@ public:
             pixels_ = nullptr;
         }
     }
+
     void uncover();
+
     bool covered() const { return covered_ != nullptr; }
+
     DamageRect damage() const { return damage_; }
 #ifdef POCKETOS_NATIVE_DAMAGE_TILES
     const PocketOSDamageTiles* damage_tiles() const {
@@ -291,6 +345,7 @@ public:
 #endif
     // Native RGB565 compositors writing through pixels() must report their clipped bounds.
     void mark_damage( int x, int y, int w, int h ) { damage( x, y, w, h ); }
+
     void clear( uint16_t c );
     // Move the existing RGB565 frame upward; exposed pixels become background.
     void slide_up( int rows, uint16_t background );
@@ -303,6 +358,7 @@ public:
     bool clear_retaining_prefix( int x, int y, int w, int h, uint16_t bg, const void* key, size_t bytes,
         size_t prefix, void* previous_key );
     void remember_region( int x, int y, int w, int h, const void* key, size_t bytes );
+
     uint32_t retained_hits() const {
 #if defined( POCKETOS_GRAPHICS_RETAINED_REGIONS ) && POCKETOS_GRAPHICS_RETAINED_REGIONS
         return retained_hits_;
@@ -310,6 +366,7 @@ public:
         return 0;
 #endif
     }
+
     void pixel( int x, int y, uint16_t c );
     void line( int x0, int y0, int x1, int y1, uint16_t c );
     void graph_gradient( int x0, int y0, int x1, int y1, int floor, const uint16_t ( &palette )[71] );
@@ -318,6 +375,7 @@ public:
     void update_graph_delta( int left, int right, int bottom, const uint16_t* old_heights,
         const uint16_t* new_heights, int count, uint16_t panel, uint16_t accent,
         const uint16_t ( &palette )[71] );
+
     uint32_t graph_delta_updates() const {
 #if defined( POCKETOS_GRAPHICS_RETAINED_REGIONS ) && POCKETOS_GRAPHICS_RETAINED_REGIONS
         return graph_delta_updates_;
@@ -325,6 +383,7 @@ public:
         return 0;
 #endif
     }
+
     uint32_t graph_delta_pixels() const {
 #if defined( POCKETOS_GRAPHICS_RETAINED_REGIONS ) && POCKETOS_GRAPHICS_RETAINED_REGIONS
         return graph_delta_pixels_;
@@ -332,6 +391,7 @@ public:
         return 0;
 #endif
     }
+
     void rect( int x, int y, int w, int h, uint16_t c );
     void fill_rect( int x, int y, int w, int h, uint16_t c );
     void round_rect( int x, int y, int w, int h, int r, uint16_t c, bool fill );
@@ -361,32 +421,38 @@ public:
     void fade_to( uint16_t color, uint8_t amount );
 
 private:
+
     void preserve() {
         if ( previous_ ) restore_previous();
     }
+
     void restore_previous();
     void bind_surface( uint16_t*, size_t, int, int );
     void invalidate_retained();
 #if defined( POCKETOS_GRAPHICS_RETAINED_REGIONS ) && POCKETOS_GRAPHICS_RETAINED_REGIONS
     static constexpr size_t RetainedKeyBytes = 128;
+
     struct RetainedRegion {
         uint16_t* page = nullptr;
         DamageRect rect{};
         size_t bytes = 0;
         uint8_t key[RetainedKeyBytes]{};
     };
+
     RetainedRegion retained_[2]{};
     unsigned next_retained_ = 0;
     uint32_t retained_hits_ = 0, graph_delta_updates_ = 0, graph_delta_pixels_ = 0;
     RetainedRegion* retained_page();
 #endif
     void damage( int x, int y, int w, int h );
+
     void reset_damage() {
         damage_ = {};
 #ifdef POCKETOS_NATIVE_DAMAGE_TILES
         damage_tiles_ = {};
 #endif
     }
+
     void full_damage() {
         damage_ = { 0, 0, width_, height_, true };
 #ifdef POCKETOS_NATIVE_DAMAGE_TILES
@@ -395,6 +461,7 @@ private:
             damage_tiles_.mark( 0, 0, width_, height_ );
 #endif
     }
+
     void glyph( const PocketOSFont& font, int x, int y, int scale, uint16_t c, uint8_t ch );
     static uint8_t mask_sample( const PocketOSSurface& surface, int x, int y );
     uint16_t* pixels_ = nullptr;
@@ -411,6 +478,7 @@ private:
     // only regions changed on that particular page's previous use.
     static constexpr int ClearHistoryCount = 3;
     static constexpr int ClearRegionCapacity = 48;
+
     struct ClearHistory {
         uint16_t* pixels = nullptr;
         int width = 0, height = 0;
@@ -420,6 +488,7 @@ private:
         int region_count = 0;
         DamageRect region[ClearRegionCapacity] = {};
     };
+
     ClearHistory clear_history_[ClearHistoryCount] = {};
     int clear_history_index_ = -1;
     int next_clear_history_ = 0;
@@ -435,6 +504,7 @@ enum ThemeSlot : uint8_t {
     ThemeAccentHigh,
     ThemeSlotCount
 };
+
 struct Theme {
     uint16_t color[ThemeSlotCount] = {};
 };
@@ -449,6 +519,7 @@ struct Animation {
 };
 
 enum class LogLevel : uint8_t { Trace, Debug, Info, Warn, Error };
+
 struct LogRecord {
     uint32_t seq = 0, ms = 0;
     LogLevel level = LogLevel::Info;
@@ -474,6 +545,7 @@ enum class ConsoleDrawType : uint8_t {
     Button,
     Progress
 };
+
 struct ConsoleDrawOp {
     ConsoleDrawType type = ConsoleDrawType::Pixel;
     int16_t a = 0, b = 0, c = 0, d = 0, e = 0, f = 0;
@@ -483,6 +555,7 @@ struct ConsoleDrawOp {
 };
 
 } // namespace pocketos
+
 
 struct PocketOSAbiAppHandle {
     PocketOS* os;
@@ -606,6 +679,7 @@ namespace pocketos {
 inline PocketOS::State* S( PocketOS* os ) {
     return os->state_;
 }
+
 inline const LogRecord* log_at_age( const PocketOS::State& state, unsigned age ) {
     if ( age >= state.log_count || age >= PocketOS::State::LOG_CAPACITY ) return nullptr;
     constexpr unsigned capacity = PocketOS::State::LOG_CAPACITY;

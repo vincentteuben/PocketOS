@@ -15,7 +15,9 @@ namespace pocketos {
 
 void animate( PocketOS& os, float* property, float target, uint32_t duration_ms, uint32_t delay_ms ) {
     if ( !property ) return;
+
     auto* state = S( &os );
+
     if ( duration_ms == 0 || !state->animations ) {
         for ( auto& animation : state->animation_slots ) {
             if ( animation.active && animation.property == property ) {
@@ -23,11 +25,14 @@ void animate( PocketOS& os, float* property, float target, uint32_t duration_ms,
                 animation.property = nullptr;
             }
         }
+
         *property = target;
         os.invalidate();
         return;
     }
+
     Animation* slot = nullptr;
+
     for ( auto& animation : state->animation_slots ) {
         if ( animation.active && animation.property == property ) {
             slot = &animation;
@@ -35,6 +40,7 @@ void animate( PocketOS& os, float* property, float target, uint32_t duration_ms,
         }
         if ( !slot && !animation.active ) slot = &animation;
     }
+
     if ( !slot ) {
         *property = target;
         os.invalidate();
@@ -53,8 +59,10 @@ void animate( PocketOS& os, float* property, float target, uint32_t duration_ms,
 void update_animations( PocketOS& os ) {
     auto* state = S( &os );
     const uint32_t now = os.clock_millis();
+
     for ( auto& animation : state->animation_slots ) {
         if ( !animation.active || !animation.property ) continue;
+
         // Disabling motion must settle even delayed or previously active slots.
         if ( !state->animations ) {
             *animation.property = animation.to;
@@ -63,10 +71,12 @@ void update_animations( PocketOS& os ) {
             os.invalidate();
             continue;
         }
+
         if ( static_cast<int32_t>( now - animation.starts_ms ) < 0 ) continue;
 
         const uint32_t elapsed = now - animation.starts_ms;
         float progress = elapsed / static_cast<float>( animation.duration_ms );
+
         if ( progress >= 1.0f ) progress = 1.0f;
         *animation.property = animation.from + ( animation.to - animation.from ) * progress;
         os.invalidate();
@@ -75,6 +85,7 @@ void update_animations( PocketOS& os ) {
 }
 
 } // namespace pocketos
+
 
 void PocketOS::app_animate( float* property, float target, uint32_t duration_ms, uint32_t delay_ms ) {
     pocketos::animate( *this, property, target, duration_ms, delay_ms );

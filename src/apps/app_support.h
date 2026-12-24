@@ -32,6 +32,7 @@ inline constexpr PocketOSThemeColor ACC1 = PocketOSThemeColor::AccentBright;
 inline float clamp_unit( float value ) {
     return fmaxf( 0.0f, fminf( 1.0f, value ) );
 }
+
 // Construct a descriptor using explicit members. In particular, Xtensa GCC 8
 // rejects some brace-initialized returns containing the fixed char ID array.
 // Preserve the public aggregate and the same descriptor field ordering.
@@ -41,8 +42,10 @@ inline PocketOSApp make_descriptor( const char* id, const char* description, Poc
     uint8_t setting_count, uint16_t accent, bool favourite, bool fullscreen = false,
     uint16_t permissions = 0 ) {
     PocketOSApp app{};
+
     for ( size_t i = 0; id && id[i] && i + 1 < sizeof( app.id ); ++i )
         app.id[i] = id[i];
+
     app.description = description;
     app.icon = icon;
     app.init = init;

@@ -38,9 +38,11 @@ void setup() {
     if ( platform.reserve_memory && !platform.reserve_memory( platform.user ) ) {
         return;
     }
+
     pocket_os = new PocketOS( platform );
     if ( pocket_os ) pocket_os->init();
 }
+
 void loop() {
     if ( pocket_os )
         pocket_os->loop();
@@ -51,6 +53,7 @@ void loop() {
 void setup() {
     pocket_os.init();
 }
+
 void loop() {
     pocket_os.loop();
 }
@@ -68,6 +71,7 @@ int main() {
         pocket_os.loop();
         if ( platform.delay_ms ) platform.delay_ms( platform.user, 1 );
     }
+
     if ( platform.shutdown ) platform.shutdown( platform.user );
     return 0;
 }

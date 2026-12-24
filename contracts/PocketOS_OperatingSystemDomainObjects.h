@@ -59,9 +59,11 @@ struct Status {
     Error error{ Error::none };
 
     constexpr bool ok() const { return error == Error::none; }
+
     constexpr explicit operator bool() const { return ok(); }
 
     static constexpr Status success() { return {}; }
+
     static constexpr Status failure( Error error ) { return { error }; }
 };
 
@@ -70,9 +72,11 @@ template <typename T> struct Result {
     Error error{ Error::none };
 
     constexpr bool ok() const { return error == Error::none; }
+
     constexpr explicit operator bool() const { return ok(); }
 
     static constexpr Result success( T value ) { return { value, Error::none }; }
+
     static constexpr Result failure( Error error ) { return { T{}, error }; }
 };
 
@@ -131,6 +135,7 @@ struct Bytes {
     std::size_t size{ 0 };
 
     constexpr bool valid() const { return data != nullptr || size == 0; }
+
     constexpr bool empty() const { return size == 0; }
 };
 
@@ -139,6 +144,7 @@ struct ConstBytes {
     std::size_t size{ 0 };
 
     constexpr bool valid() const { return data != nullptr || size == 0; }
+
     constexpr bool empty() const { return size == 0; }
 };
 
@@ -147,6 +153,7 @@ struct Text {
     std::size_t size{ 0 };
 
     constexpr bool valid() const { return data != nullptr || size == 0; }
+
     constexpr bool empty() const { return size == 0; }
 };
 
@@ -156,10 +163,13 @@ struct Text {
 
 class Service {
 public:
+
     Service() = default;
+
     virtual ~Service() = default;
 
     Service( const Service& ) = delete;
+
     Service& operator=( const Service& ) = delete;
 };
 
@@ -169,6 +179,7 @@ public:
 
 class Clock : public Service {
 public:
+
     Result<Timestamp> now() { return sample_time(); }
 
 protected:
@@ -177,6 +188,7 @@ protected:
 
 class EntropySource : public Service {
 public:
+
     Status fill( Bytes destination ) {
         if ( !destination.valid() || destination.empty() ) {
             return Status::failure( Error::invalid_argument );
@@ -192,11 +204,13 @@ enum class TimerState : std::uint8_t { idle, armed, expired };
 
 class Timer : public Service {
 public:
+
     TimerState state() const { return state_; }
 
     Status start( Duration duration ) {
         if ( !duration.positive() ) return Status::failure( Error::invalid_argument );
         if ( state_ == TimerState::armed ) return Status::failure( Error::busy );
+
         const Status status = arm( duration );
         if ( status ) state_ = TimerState::armed;
         return status;
@@ -206,6 +220,7 @@ public:
         if ( state_ != TimerState::armed ) {
             return Status::failure( Error::invalid_state );
         }
+
         const Status status = disarm();
         if ( status ) state_ = TimerState::idle;
         return status;
@@ -237,6 +252,7 @@ struct ButtonEvent {
 
 class Buttons : public Service {
 public:
+
     Result<ButtonEvent> read() { return sample_button(); }
 
 protected:
@@ -253,6 +269,7 @@ struct KeyEvent {
 
 class Keyboard : public Service {
 public:
+
     Result<KeyEvent> read() { return receive_key(); }
 
 protected:
@@ -267,6 +284,7 @@ struct TouchPoint {
 
 class Touch : public Service {
 public:
+
     explicit Touch( Size surface ) : surface_( surface ) {}
 
     Size surface() const { return surface_; }
@@ -278,6 +296,7 @@ public:
         if ( !inside( result.value.position ) ) {
             return Result<TouchPoint>::failure( Error::out_of_range );
         }
+
         return result;
     }
 
@@ -285,6 +304,7 @@ protected:
     virtual Result<TouchPoint> sample_touch() = 0;
 
 private:
+
     bool inside( Point point ) const {
         return point.x >= 0 && point.y >= 0 && static_cast<std::uint16_t>( point.x ) < surface_.width &&
             static_cast<std::uint16_t>( point.y ) < surface_.height;
@@ -307,9 +327,11 @@ struct Frame {
 
 class Display : public Service {
 public:
+
     Display( Size size, PixelFormat format ) : size_( size ), format_( format ) {}
 
     Size size() const { return size_; }
+
     PixelFormat format() const { return format_; }
 
     Status show( const Frame& frame ) {
@@ -348,6 +370,7 @@ struct AudioFrame {
 
 class AudioOutput : public Service {
 public:
+
     explicit AudioOutput( AudioFormat format ) : format_( format ) {}
 
     AudioFormat format() const { return format_; }
@@ -379,6 +402,7 @@ struct BlockGeometry {
 
 class BlockDevice : public Service {
 public:
+
     explicit BlockDevice( BlockGeometry geometry ) : geometry_( geometry ) {}
 
     BlockGeometry geometry() const { return geometry_; }
@@ -390,6 +414,7 @@ public:
         if ( !valid_transfer( block, destination.size ) ) {
             return Status::failure( Error::out_of_range );
         }
+
         return read_block( block, destination );
     }
 
@@ -400,6 +425,7 @@ public:
         if ( !valid_transfer( block, source.size ) ) {
             return Status::failure( Error::out_of_range );
         }
+
         return write_block( block, source );
     }
 
@@ -411,6 +437,7 @@ protected:
     virtual Status flush_blocks() = 0;
 
 private:
+
     bool valid_transfer( std::uint32_t block, std::size_t size ) const {
         return geometry_.valid() && block < geometry_.block_count && size == geometry_.block_size;
     }
@@ -432,6 +459,7 @@ enum class OpenMode : std::uint8_t { read, write, read_write, append };
 
 class FileSystem : public Service {
 public:
+
     Result<FileDescriptor> open( Text path, OpenMode mode ) {
         if ( !path.valid() || path.empty() ) {
             return Result<FileDescriptor>::failure( Error::invalid_argument );
@@ -496,9 +524,11 @@ enum class PinDirection : std::uint8_t { input, output };
 
 class GpioPin : public Service {
 public:
+
     GpioPin( std::uint16_t number, PinDirection direction ) : number_( number ), direction_( direction ) {}
 
     std::uint16_t number() const { return number_; }
+
     PinDirection direction() const { return direction_; }
 
     Result<bool> read() {
@@ -533,6 +563,7 @@ struct I2cAddress {
 
 class I2cBus : public Service {
 public:
+
     Status transfer( I2cAddress address, ConstBytes transmit, Bytes receive ) {
         if ( !address.valid() || !transmit.valid() || !receive.valid() ||
             ( transmit.empty() && receive.empty() ) ) {
@@ -547,6 +578,7 @@ protected:
 
 class SpiBus : public Service {
 public:
+
     Status transfer( ConstBytes transmit, Bytes receive ) {
         if ( !transmit.valid() || !receive.valid() || ( transmit.empty() && receive.empty() ) ) {
             return Status::failure( Error::invalid_argument );
@@ -560,6 +592,7 @@ protected:
 
 class SerialPort : public Service {
 public:
+
     Result<std::size_t> send( ConstBytes data ) {
         if ( !data.valid() || data.empty() ) {
             return Result<std::size_t>::failure( Error::invalid_argument );
@@ -599,6 +632,7 @@ enum class LinkState : std::uint8_t { down, connecting, up };
 
 class NetworkInterface : public Service {
 public:
+
     LinkState state() const { return state_; }
 
     Status send( const Packet& packet ) {
@@ -606,11 +640,14 @@ public:
         if ( !packet.destination.valid() || !packet.payload.valid() || packet.payload.empty() ) {
             return Status::failure( Error::invalid_argument );
         }
+
         return transmit( packet );
     }
 
 protected:
+
     void link_state( LinkState state ) { state_ = state; }
+
     virtual Status transmit( const Packet& packet ) = 0;
 
 private:
@@ -636,6 +673,7 @@ struct Message {
 
 class MessageBus : public Service {
 public:
+
     Status send( const Message& message ) {
         if ( !message.source.valid() || !message.destination.valid() ||
             message.source == message.destination || !message.payload.valid() || message.payload.empty() ) {
@@ -660,6 +698,7 @@ struct Capability {
 
 class AccessControl : public Service {
 public:
+
     Result<bool> allows( Identity subject, Capability capability ) {
         if ( !subject.valid() || !capability.valid() ) {
             return Result<bool>::failure( Error::invalid_argument );
@@ -673,6 +712,7 @@ protected:
 
 class SecureStorage : public Service {
 public:
+
     Status store( Identity key, ConstBytes value ) {
         if ( !key.valid() || !value.valid() || value.empty() ) {
             return Status::failure( Error::invalid_argument );
@@ -697,16 +737,20 @@ protected:
 // ----------------------------------------------------------------------------
 
 enum class Priority : std::uint8_t { idle, low, normal, high, realtime };
+
 enum class TaskState : std::uint8_t { created, ready, running, blocked, stopped };
 
 // A Task is one-shot. Returning from execute() ends this task instance.
 // Repeating work owns its loop inside execute(); later work uses a new Task.
 class Task : public Service {
 public:
+
     Task( Identity identity, Priority priority ) : identity_( identity ), priority_( priority ) {}
 
     Identity identity() const { return identity_; }
+
     Priority priority() const { return priority_; }
+
     TaskState state() const { return state_; }
 
     Status run() {
@@ -714,8 +758,11 @@ public:
         if ( state_ != TaskState::created && state_ != TaskState::ready ) {
             return Status::failure( Error::invalid_state );
         }
+
         state_ = TaskState::running;
+
         const Status status = execute();
+
         // Failure describes how the task ended; it does not resurrect the task.
         state_ = TaskState::stopped;
         return status;
@@ -732,11 +779,13 @@ private:
 
 class Scheduler : public Service {
 public:
+
     Status schedule( Task& task ) {
         if ( !task.identity().valid() ) return Status::failure( Error::invalid_argument );
         if ( task.state() == TaskState::running || task.state() == TaskState::stopped ) {
             return Status::failure( Error::invalid_state );
         }
+
         return enqueue( task );
     }
 
@@ -761,10 +810,13 @@ enum class ApplicationState : std::uint8_t {
 
 class Application : public Service {
 public:
+
     Application( Identity identity, Version version ) : identity_( identity ), version_( version ) {}
 
     Identity identity() const { return identity_; }
+
     Version version() const { return version_; }
+
     ApplicationState state() const { return state_; }
 
     Status launch() {
@@ -772,6 +824,7 @@ public:
         if ( state_ == ApplicationState::running ) {
             return Status::failure( Error::invalid_state );
         }
+
         const Status status = start_runtime();
         if ( status ) state_ = ApplicationState::running;
         return status;
@@ -781,6 +834,7 @@ public:
         if ( state_ != ApplicationState::running && state_ != ApplicationState::suspended ) {
             return Status::failure( Error::invalid_state );
         }
+
         const Status status = stop_runtime();
         if ( status ) state_ = ApplicationState::stopped;
         return status;
@@ -804,10 +858,12 @@ enum class PowerMode : std::uint8_t { active, idle, sleep, deep_sleep, off };
 
 class PowerManager : public Service {
 public:
+
     PowerMode mode() const { return mode_; }
 
     Status enter( PowerMode requested ) {
         if ( requested == mode_ ) return Status::failure( Error::invalid_state );
+
         const Status status = enter_mode( requested );
         if ( status ) mode_ = requested;
         return status;
@@ -822,11 +878,13 @@ private:
 
 class Watchdog : public Service {
 public:
+
     bool armed() const { return armed_; }
 
     Status start( Duration timeout ) {
         if ( !timeout.positive() ) return Status::failure( Error::invalid_argument );
         if ( armed_ ) return Status::failure( Error::busy );
+
         const Status status = arm_watchdog( timeout );
         if ( status ) armed_ = true;
         return status;
@@ -839,6 +897,7 @@ public:
 
     Status stop() {
         if ( !armed_ ) return Status::failure( Error::invalid_state );
+
         const Status status = disarm_watchdog();
         if ( status ) armed_ = false;
         return status;
@@ -863,18 +922,22 @@ struct LogEntry {
 
 class Logger : public Service {
 public:
+
     explicit Logger( Severity threshold ) : threshold_( threshold ) {}
 
     Severity threshold() const { return threshold_; }
+
     void threshold( Severity value ) { threshold_ = value; }
 
     Status write( const LogEntry& entry ) {
         if ( !entry.message.valid() || entry.message.empty() ) {
             return Status::failure( Error::invalid_argument );
         }
+
         if ( static_cast<std::uint8_t>( entry.severity ) < static_cast<std::uint8_t>( threshold_ ) ) {
             return Status::success(); // Filtering is intentional, not a failure.
         }
+
         return emit( entry );
     }
 
@@ -892,6 +955,7 @@ struct BootImage {
 
 class BootManager : public Service {
 public:
+
     Status boot( const BootImage& image ) {
         if ( !image.bytes.valid() || image.bytes.empty() || !image.signature.valid() ||
             image.signature.empty() ) {

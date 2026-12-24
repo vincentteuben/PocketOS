@@ -124,6 +124,7 @@ static PocketCubeRuntime PC;
 static void pc_zero_storage( void* destination, size_t bytes ) {
     memset( destination, 0, bytes );
 }
+
 static PocketOSSurface PC_FRAME_SURFACE = { PocketOSSurfaceFormat::RGB565,
     static_cast<uint16_t>( PC_RENDER_W ), static_cast<uint16_t>( PC_RENDER_H ), sizeof( PC.frame ),
     PC.frame };
@@ -184,19 +185,23 @@ static uint32_t pc_hash( int x, int y, int z ) {
 
 static int pc_surface_height( int x, int z ) {
     if ( x < 0 || x >= PC_WORLD_X || z < 0 || z >= PC_WORLD_Z ) return 0;
+
     for ( int y = PC_WORLD_Y - 1; y >= 0; --y ) {
         const uint8_t block = pc_block( x, y, z );
         if ( block != PC_AIR && block != PC_LEAVES && block != PC_WOOD ) return y;
     }
+
     return 0;
 }
 
 static uint32_t pc_world_checksum( const PocketCubeSave& save ) {
     uint32_t hash = 2166136261u ^ save.seed;
+
     for ( int i = 0; i < PC_WORLD_CELLS; ++i ) {
         hash ^= save.blocks[i];
         hash *= 16777619u;
     }
+
     return hash;
 }
 
@@ -204,11 +209,15 @@ static void pc_add_tree( int x, int ground_y, int z ) {
     if ( x < 3 || x >= PC_WORLD_X - 3 || z < 3 || z >= PC_WORLD_Z - 3 || ground_y < 5 ||
         ground_y + 6 >= PC_WORLD_Y )
         return;
+
     const int trunk_height = 3 + static_cast<int>( pc_hash( x, ground_y, z ) & 1u );
+
     for ( int y = 1; y <= trunk_height; ++y ) {
         pc_set_block( x, ground_y + y, z, PC_WOOD );
     }
+
     const int crown_y = ground_y + trunk_height;
+
     for ( int dy = -1; dy <= 2; ++dy ) {
         const int radius = dy == 2 ? 1 : 2;
         for ( int dz = -radius; dz <= radius; ++dz ) {
@@ -242,8 +251,10 @@ static void pc_generate_world( uint32_t seed ) {
                 0, 2 );
             const int top = pc_clamp_int( 7 + static_cast<int>( waves ) - edge, 3, 11 );
             const bool beach = top <= 5;
+
             for ( int y = 0; y <= top; ++y ) {
                 uint8_t block = PC_STONE;
+
                 if ( y == 0 )
                     block = PC_BEDROCK;
                 else if ( beach && y >= top - 2 )
@@ -252,6 +263,7 @@ static void pc_generate_world( uint32_t seed ) {
                     block = PC_GRASS;
                 else if ( y >= top - 2 )
                     block = PC_DIRT;
+
                 pc_set_block( x, y, z, block );
             }
         }
@@ -271,12 +283,14 @@ static void pc_generate_world( uint32_t seed ) {
     const int ruin_x = 29;
     const int ruin_z = 29;
     const int ruin_y = pc_surface_height( ruin_x, ruin_z ) + 1;
+
     for ( int y = 0; y < 5; ++y ) {
         pc_set_block( ruin_x, ruin_y + y, ruin_z, PC_BRICK );
         pc_set_block( ruin_x + 4, ruin_y + y, ruin_z, PC_BRICK );
         pc_set_block( ruin_x, ruin_y + y, ruin_z + 4, PC_BRICK );
         pc_set_block( ruin_x + 4, ruin_y + y, ruin_z + 4, PC_BRICK );
     }
+
     for ( int x = ruin_x; x <= ruin_x + 4; ++x ) {
         pc_set_block( x, ruin_y + 4, ruin_z, PC_BRICK );
         pc_set_block( x, ruin_y + 4, ruin_z + 4, PC_BRICK );
@@ -285,9 +299,11 @@ static void pc_generate_world( uint32_t seed ) {
     const int spawn_x = PC_WORLD_X / 2;
     const int spawn_z = PC_WORLD_Z / 2;
     const int spawn_y = pc_surface_height( spawn_x, spawn_z ) + 1;
+
     for ( int y = spawn_y; y < spawn_y + 3; ++y ) {
         pc_set_block( spawn_x, y, spawn_z, PC_AIR );
     }
+
     PC.save.player_x = spawn_x + 0.5f;
     PC.save.player_y = spawn_y + 0.01f;
     PC.save.player_z = spawn_z + 0.5f;
@@ -309,6 +325,7 @@ static bool pc_save_valid( const PocketCubeSave& save, size_t bytes ) {
 static void pc_save_world( PocketOSAppContext& c ) {
     if ( !PC.dirty ) return;
     PC.save.checksum = pc_world_checksum( PC.save );
+
     if ( c.write_file( "apps/pocketcube.world", &PC.save, sizeof( PC.save ) ) ) {
         PC.dirty = false;
     }
@@ -319,12 +336,14 @@ static bool pc_collides( float x, float feet, float z ) {
         z - PC_PLAYER_RADIUS < 1.0f || z + PC_PLAYER_RADIUS >= PC_WORLD_Z - 1 || feet < 1.0f ||
         feet + PC_PLAYER_HEIGHT >= PC_WORLD_Y - 1 )
         return true;
+
     const int x0 = static_cast<int>( floorf( x - PC_PLAYER_RADIUS ) );
     const int x1 = static_cast<int>( floorf( x + PC_PLAYER_RADIUS ) );
     const int y0 = static_cast<int>( floorf( feet + 0.001f ) );
     const int y1 = static_cast<int>( floorf( feet + PC_PLAYER_HEIGHT - 0.001f ) );
     const int z0 = static_cast<int>( floorf( z - PC_PLAYER_RADIUS ) );
     const int z1 = static_cast<int>( floorf( z + PC_PLAYER_RADIUS ) );
+
     for ( int y = y0; y <= y1; ++y ) {
         for ( int zc = z0; zc <= z1; ++zc ) {
             for ( int xc = x0; xc <= x1; ++xc ) {
@@ -332,6 +351,7 @@ static bool pc_collides( float x, float feet, float z ) {
             }
         }
     }
+
     return false;
 }
 
@@ -339,16 +359,20 @@ static void pc_move_player( float dx, float dy, float dz ) {
     float maximum = pc_abs( dx );
     if ( pc_abs( dy ) > maximum ) maximum = pc_abs( dy );
     if ( pc_abs( dz ) > maximum ) maximum = pc_abs( dz );
+
     int steps = 1 + static_cast<int>( maximum / 0.16f );
     dx /= steps;
     dy /= steps;
     dz /= steps;
     PC.grounded = false;
+
     for ( int step = 0; step < steps; ++step ) {
         if ( !pc_collides( PC.save.player_x + dx, PC.save.player_y, PC.save.player_z ) )
             PC.save.player_x += dx;
+
         if ( !pc_collides( PC.save.player_x, PC.save.player_y, PC.save.player_z + dz ) )
             PC.save.player_z += dz;
+
         if ( !pc_collides( PC.save.player_x, PC.save.player_y + dy, PC.save.player_z ) ) {
             PC.save.player_y += dy;
         } else {
@@ -356,6 +380,7 @@ static void pc_move_player( float dx, float dy, float dz ) {
             PC.vertical_velocity = 0.0f;
         }
     }
+
     if ( pc_collides( PC.save.player_x, PC.save.player_y - 0.035f, PC.save.player_z ) ) PC.grounded = true;
 }
 
@@ -387,6 +412,7 @@ static PocketCubeRayHit pc_cast_ray(
         const int previous_z = z;
         int normal_x = 0, normal_y = 0, normal_z = 0;
         float distance = 0.0f;
+
         if ( max_x < max_y && max_x < max_z ) {
             distance = max_x;
             max_x += delta_x;
@@ -403,7 +429,9 @@ static PocketCubeRayHit pc_cast_ray(
             z += step_z;
             normal_z = -step_z;
         }
+
         if ( distance > maximum_distance ) break;
+
         if ( !pc_inside( x, y, z ) ) {
             if ( ( x < 0 && step_x < 0 ) || ( x >= PC_WORLD_X && step_x > 0 ) || ( y < 0 && step_y < 0 ) ||
                 ( y >= PC_WORLD_Y && step_y > 0 ) || ( z < 0 && step_z < 0 ) ||
@@ -411,6 +439,7 @@ static PocketCubeRayHit pc_cast_ray(
                 break;
             continue;
         }
+
         const uint8_t block = pc_block( x, y, z );
         if ( block == PC_AIR ) continue;
         hit.hit = true;
@@ -425,9 +454,11 @@ static PocketCubeRayHit pc_cast_ray(
         hit.normal_z = normal_z;
         hit.block = block;
         hit.distance = distance;
+
         const float hx = origin.x + direction.x * distance;
         const float hy = origin.y + direction.y * distance;
         const float hz = origin.z + direction.z * distance;
+
         if ( normal_x ) {
             hit.u = hz - floorf( hz );
             hit.v = hy - floorf( hy );
@@ -438,8 +469,10 @@ static PocketCubeRayHit pc_cast_ray(
             hit.u = hx - floorf( hx );
             hit.v = hy - floorf( hy );
         }
+
         return hit;
     }
+
     return hit;
 }
 
@@ -452,6 +485,7 @@ static uint16_t pc_pack_rgb( int red, int green, int blue ) {
 
 static uint16_t pc_mix( uint16_t from, uint16_t to, int amount ) {
     amount = pc_clamp_int( amount, 0, 255 );
+
     const int inverse = 255 - amount;
     const int fr = ( from >> 11 ) & 31;
     const int fg = ( from >> 5 ) & 63;
@@ -459,6 +493,7 @@ static uint16_t pc_mix( uint16_t from, uint16_t to, int amount ) {
     const int tr = ( to >> 11 ) & 31;
     const int tg = ( to >> 5 ) & 63;
     const int tb = to & 31;
+
     return static_cast<uint16_t>( ( ( ( fr * inverse + tr * amount ) / 255 ) << 11 ) |
         ( ( ( fg * inverse + tg * amount ) / 255 ) << 5 ) | ( ( fb * inverse + tb * amount ) / 255 ) );
 }
@@ -468,6 +503,7 @@ static uint16_t pc_sky( const PocketCubeVec3& direction, int screen_y ) {
     int red = 66 + horizon / 5;
     int green = 118 + horizon / 4;
     int blue = 180 + horizon / 3;
+
     if ( direction.y > 0.08f ) {
         const float cloud_distance = ( 19.0f - ( PC.save.player_y + PC_EYE_HEIGHT ) ) / direction.y;
         if ( cloud_distance > 0.0f && cloud_distance < 90.0f ) {
@@ -475,6 +511,7 @@ static uint16_t pc_sky( const PocketCubeVec3& direction, int screen_y ) {
                 static_cast<int>( floorf( ( PC.save.player_x + direction.x * cloud_distance ) * 0.38f ) );
             const int cloud_z =
                 static_cast<int>( floorf( ( PC.save.player_z + direction.z * cloud_distance ) * 0.38f ) );
+
             if ( ( pc_hash( cloud_x, 19, cloud_z ) & 15u ) < 5u ) {
                 red = 232;
                 green = 239;
@@ -482,6 +519,7 @@ static uint16_t pc_sky( const PocketCubeVec3& direction, int screen_y ) {
             }
         }
     }
+
     return pc_pack_rgb( red, green, blue );
 }
 
@@ -542,6 +580,7 @@ static uint16_t pc_texture( const PocketCubeRayHit& hit, uint16_t sky_color ) {
         const bool mortar_y = ( iv & 3 ) == 0;
         const bool offset = ( ( iv >> 2 ) & 1 ) != 0;
         const bool mortar_x = ( ( iu + ( offset ? 4 : 0 ) ) & 7 ) == 0;
+
         if ( mortar_x || mortar_y ) {
             red = 188;
             green = 170;
@@ -551,6 +590,7 @@ static uint16_t pc_texture( const PocketCubeRayHit& hit, uint16_t sky_color ) {
             green = 71 + noise / 3;
             blue = 52 + noise / 4;
         }
+
         break;
     }
     case PC_BEDROCK:
@@ -565,16 +605,19 @@ static uint16_t pc_texture( const PocketCubeRayHit& hit, uint16_t sky_color ) {
     red = red * light / 255;
     green = green * light / 255;
     blue = blue * light / 255;
+
     uint16_t color = pc_pack_rgb( red, green, blue );
     const int fog = pc_clamp_int(
         static_cast<int>( ( hit.distance - 17.0f ) * 255.0f / ( POCKETCUBE_VIEW_DISTANCE - 17.0f ) ), 0,
         220 );
+
     color = pc_mix( color, sky_color, fog );
 
     if ( PC.target.hit && hit.x == PC.target.x && hit.y == PC.target.y && hit.z == PC.target.z &&
         ( hit.u < 0.045f || hit.u > 0.955f || hit.v < 0.045f || hit.v > 0.955f ) ) {
         color = pc_mix( color, 0xFFFF, 190 );
     }
+
     return color;
 }
 
@@ -597,6 +640,7 @@ static void pc_render_world( PocketOSAppContext& c ) {
         const float camera_y = ( 1.0f - ( 2.0f * y + 1.0f ) / PC_RENDER_H ) * field;
         const PocketCubeVec3 row = {
             forward.x + up.x * camera_y, forward.y + up.y * camera_y, forward.z + up.z * camera_y };
+
         for ( int x = 0; x < PC_RENDER_W; ++x ) {
             const float camera_x = ( ( 2.0f * x + 1.0f ) / PC_RENDER_W - 1.0f ) * field * aspect;
             const PocketCubeVec3 direction = {
@@ -604,9 +648,11 @@ static void pc_render_world( PocketOSAppContext& c ) {
             const uint16_t sky = pc_sky( direction, y );
             const PocketCubeRayHit hit =
                 pc_cast_ray( origin, direction, static_cast<float>( POCKETCUBE_VIEW_DISTANCE ) );
+
             PC.frame[y * PC_RENDER_W + x] = hit.hit ? pc_texture( hit, sky ) : sky;
         }
     }
+
     PC.rays = static_cast<uint32_t>( PC_RENDER_W * PC_RENDER_H );
     PC.render_us = c.micros() - started;
 }
@@ -639,6 +685,7 @@ static void pc_draw_hud( PocketOSAppContext& c ) {
     const uint16_t dim = c.rgb565( 113, 137, 142 );
     const int center_x = c.width() / 2;
     const int center_y = c.height() / 2;
+
     c.line( center_x - 8, center_y, center_x - 2, center_y, dark );
     c.line( center_x + 2, center_y, center_x + 8, center_y, dark );
     c.line( center_x, center_y - 8, center_x, center_y - 2, dark );
@@ -663,6 +710,7 @@ static void pc_draw_hud( PocketOSAppContext& c ) {
     const int move_y = c.height() - 104;
     const int look_x = c.width() - 86;
     const int look_y = c.height() - 230;
+
     c.circle( move_x, move_y, 42, dim );
     c.circle( move_x, move_y, 24, dim );
     c.fill_circle( move_x + static_cast<int>( PC.touch_move_x * 20.0f ),
@@ -671,9 +719,11 @@ static void pc_draw_hud( PocketOSAppContext& c ) {
     c.circle( look_x, look_y, 24, dim );
     c.fill_circle( look_x + static_cast<int>( PC.touch_look_x * 20.0f ),
         look_y + static_cast<int>( PC.touch_look_y * 20.0f ), 7, white );
+
     const int action_x = c.width() - 49;
     const int action_y[3] = { c.height() - 163, c.height() - 113, c.height() - 63 };
     const char* action_label[3] = { "J", "-", "+" };
+
     for ( int i = 0; i < 3; ++i ) {
         c.fill_circle( action_x, action_y[i], 20, dark );
         c.circle( action_x, action_y[i], 20, white );
@@ -683,15 +733,19 @@ static void pc_draw_hud( PocketOSAppContext& c ) {
 
     const int bar_y = c.height() - 41;
     const int slot_w = c.width() / 6;
+
     for ( int slot = 0; slot < 6; ++slot ) {
         const int x = slot * slot_w + 3;
         const int width = slot_w - 6;
         const bool selected = slot == PC.save.selected;
+
         c.fill_rect( x, bar_y, width, 38, 7, selected ? white : dark );
         c.fill_rect( x + 4, bar_y + 4, width - 8, 30, 4, pc_block_swatch( PC_HOTBAR[slot] ) );
+
         char digit[2] = { static_cast<char>( '1' + slot ), 0 };
         c.text( x + 6, bar_y + 8, PocketOSTextSize::Small, selected ? dark : white, digit );
     }
+
     const char* selected_name = PC_BLOCK_NAMES[PC.save.selected];
     c.fill_rect( ( c.width() - 92 ) / 2, bar_y - 24, 92, 21, 7, dark );
     c.text( ( c.width() - c.text_width( selected_name, PocketOSTextSize::Small ) ) / 2, bar_y - 22,
@@ -718,6 +772,7 @@ static void pc_place_block( PocketOSAppContext& c ) {
         pc_block( PC.target.previous_x, PC.target.previous_y, PC.target.previous_z ) != PC_AIR ||
         pc_player_overlaps_cell( PC.target.previous_x, PC.target.previous_y, PC.target.previous_z ) )
         return;
+
     pc_set_block(
         PC.target.previous_x, PC.target.previous_y, PC.target.previous_z, PC_HOTBAR[PC.save.selected] );
     ++PC.save.blocks_changed;
@@ -729,15 +784,18 @@ static void pc_place_block( PocketOSAppContext& c ) {
 static void pocketcube_init( PocketOSAppContext& c ) {
     const PocketOSCoreMode old_mode = c.core_mode();
     const int old_fps = c.target_fps();
+
     // PocketCubeRuntime is roughly 75 KiB. Clearing its static storage in
     // place is essential on ESP32; aggregate assignment can create a giant
     // temporary on loopTask's stack and corrupt the return address.
     pc_zero_storage( &PC, sizeof( PC ) );
     PC.old_core_mode = old_mode;
     PC.old_target_fps = old_fps;
+
     size_t loaded_bytes = 0;
     const bool loaded = c.read_file( "apps/pocketcube.world", &PC.save, sizeof( PC.save ), loaded_bytes ) &&
         pc_save_valid( PC.save, loaded_bytes );
+
     if ( !loaded ) pc_generate_world( 0xC0FEBABEu );
     PC.save.selected = static_cast<uint8_t>( pc_clamp_int( PC.save.selected, 0, 5 ) );
     PC.last_ms = c.millis();
@@ -761,18 +819,22 @@ static void pocketcube_exit( PocketOSAppContext& c ) {
 static void pocketcube_update( PocketOSAppContext& c ) {
     const uint32_t now = c.millis();
     float dt = ( now - PC.last_ms ) * 0.001f;
+
     PC.last_ms = now;
     dt = pc_clamp_float( dt, 0.001f, 0.05f );
 
     PC.save.yaw += c.service_float( "INPUT", "look_x" ) * 1.7f * dt;
     PC.save.pitch -= c.service_float( "INPUT", "look_y" ) * 1.45f * dt;
+
     const uint32_t look_sequence = static_cast<uint32_t>( c.service_int( "INPUT", "look_sequence" ) );
     const bool look_changed = look_sequence != PC.last_look_sequence;
+
     if ( look_changed ) {
         PC.last_look_sequence = look_sequence;
         PC.save.yaw += c.service_int( "INPUT", "look_dx" ) * 0.0045f;
         PC.save.pitch -= c.service_int( "INPUT", "look_dy" ) * 0.0045f;
     }
+
     PC.save.pitch = pc_clamp_float( PC.save.pitch, -1.35f, 1.35f );
     if ( PC.save.yaw > 6.2831853f ) PC.save.yaw -= 6.2831853f;
     if ( PC.save.yaw < 0.0f ) PC.save.yaw += 6.2831853f;
@@ -780,44 +842,56 @@ static void pocketcube_update( PocketOSAppContext& c ) {
     float move_x = c.service_float( "INPUT", "move_x" ) + PC.touch_move_x;
     float move_y = c.service_float( "INPUT", "move_y" ) + PC.touch_move_y;
     const float magnitude = sqrtf( move_x * move_x + move_y * move_y );
+
     if ( magnitude > 1.0f ) {
         move_x /= magnitude;
         move_y /= magnitude;
     }
+
     const float sine = sinf( PC.save.yaw );
     const float cosine = cosf( PC.save.yaw );
     const float speed = 4.4f;
     const float dx = ( cosine * move_x + sine * move_y ) * speed * dt;
     const float dz = ( -sine * move_x + cosine * move_y ) * speed * dt;
+
     if ( magnitude > 0.001f || c.service_float( "INPUT", "look_x" ) != 0.0f ||
         c.service_float( "INPUT", "look_y" ) != 0.0f || look_changed )
         PC.dirty = true;
 
     const uint32_t jump_count = static_cast<uint32_t>( c.service_int( "INPUT", "jump_count" ) );
+
     if ( jump_count != PC.last_jump_count ) {
         PC.last_jump_count = jump_count;
         if ( PC.grounded ) PC.vertical_velocity = 7.1f;
     }
+
     PC.vertical_velocity -= 18.5f * dt;
     pc_move_player( dx, PC.vertical_velocity * dt, dz );
 
     const uint32_t primary_count = static_cast<uint32_t>( c.service_int( "INPUT", "primary_count" ) );
+
     if ( primary_count != PC.last_primary_count ) {
         PC.last_primary_count = primary_count;
         pc_break_block( c );
     }
+
     const uint32_t secondary_count = static_cast<uint32_t>( c.service_int( "INPUT", "secondary_count" ) );
+
     if ( secondary_count != PC.last_secondary_count ) {
         PC.last_secondary_count = secondary_count;
         pc_place_block( c );
     }
+
     const uint32_t reset_count = static_cast<uint32_t>( c.service_int( "INPUT", "reset_count" ) );
+
     if ( reset_count != PC.last_reset_count ) {
         PC.last_reset_count = reset_count;
         pc_generate_world( PC.save.seed + 0x9e3779b9u );
         c.alert( "POCKETCUBE", "New world generated", 1400, POCKETCUBE_ACCENT );
     }
+
     const uint32_t select_count = static_cast<uint32_t>( c.service_int( "INPUT", "select_count" ) );
+
     if ( select_count != PC.last_select_count ) {
         PC.last_select_count = select_count;
         PC.save.selected =
@@ -827,8 +901,10 @@ static void pocketcube_update( PocketOSAppContext& c ) {
 
     pc_update_target();
     pc_render_world( c );
+
     const int scale_x = c.width() / PC_RENDER_W;
     const int scale_y = c.height() / PC_RENDER_H;
+
     if ( scale_x >= 1 && scale_x == scale_y && PC_RENDER_W * scale_x == c.width() &&
         PC_RENDER_H * scale_y == c.height() ) {
         // Integer scaling avoids a division for every destination pixel.
@@ -836,6 +912,7 @@ static void pocketcube_update( PocketOSAppContext& c ) {
     } else {
         c.draw_image_scaled( PC_FRAME_IMAGE, 0, 0, c.width(), c.height() );
     }
+
     pc_draw_hud( c );
     c.invalidate();
 }
@@ -868,18 +945,22 @@ static bool pocketcube_event( PocketOSAppContext& c, const PocketOSEvent& event 
         }
         return true;
     }
+
     if ( event.type == PocketOSEventType::DragStart ) {
         PC.touch_origin_x = event.x;
         PC.touch_origin_y = event.y;
+
         const int move_x = 62;
         const int move_y = c.height() - 104;
         const int look_x = c.width() - 86;
         const int look_y = c.height() - 230;
+
         PC.touch_zone = pc_in_circle( event.x, event.y, move_x, move_y, 58 )
             ? 1
             : ( pc_in_circle( event.x, event.y, look_x, look_y, 58 ) ? 2 : 0 );
         return PC.touch_zone != 0;
     }
+
     if ( event.type == PocketOSEventType::Drag ) {
         if ( PC.touch_zone == 1 ) {
             PC.touch_move_x = pc_clamp_float( ( event.x - PC.touch_origin_x ) / 42.0f, -1.0f, 1.0f );
@@ -894,6 +975,7 @@ static bool pocketcube_event( PocketOSAppContext& c, const PocketOSEvent& event 
             return true;
         }
     }
+
     if ( event.type == PocketOSEventType::DragEnd ) {
         PC.touch_move_x = 0.0f;
         PC.touch_move_y = 0.0f;
@@ -902,14 +984,17 @@ static bool pocketcube_event( PocketOSAppContext& c, const PocketOSEvent& event 
         PC.touch_zone = 0;
         return true;
     }
+
     if ( event.type == PocketOSEventType::SwipeLeft || event.type == PocketOSEventType::SwipeRight ||
         event.type == PocketOSEventType::SwipeUp || event.type == PocketOSEventType::SwipeDown )
         return PC.touch_zone != 0;
+
     return false;
 }
 
 
 } // namespace
+
 
 PocketOSApp pocket_os_pocket_cube_app() {
     return POCKET_OS_POCKET_CUBE_CATALOGUE_ENTRY;

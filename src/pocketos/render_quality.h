@@ -26,13 +26,17 @@ using raster::line_samples;
 using curves::Point;
 using curves::middle;
 using curves::flat;
+
 inline bool ui_enabled( int width, int height ) {
     return width >= 320 && height >= 320;
 }
+
 inline uint16_t blend64( uint16_t dst, uint16_t src, unsigned coverage ) {
     return raster::blend565( dst, src, coverage );
 }
+
 constexpr unsigned max_curve_depth = 10;
+
 template <class Emit> void quadratic( Point a, Point c, Point b, const Emit& emit, unsigned depth = 0 ) {
     curves::quadratic(
         a, c, b, .125f, max_curve_depth, true,
@@ -42,6 +46,7 @@ template <class Emit> void quadratic( Point a, Point c, Point b, const Emit& emi
         },
         depth );
 }
+
 template <class Emit>
 void cubic( Point a, Point c1, Point c2, Point b, const Emit& emit, unsigned depth = 0 ) {
     curves::cubic(

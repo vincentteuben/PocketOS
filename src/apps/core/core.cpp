@@ -52,11 +52,13 @@ static void core_update( PocketOSAppContext& c ) {
     if ( pocketos::display_profile( c.width(), c.height() ) == pocketos::DisplayProfile::XS ) {
         const auto tokens = pocketos::display_tokens( c.width(), c.height() );
         c.clear( c.theme_color( BG0 ) );
+
         [[maybe_unused]] char line[64];
         auto row = [&]( const char* value, int i ) {
             c.center_text( value, tokens.titlebar + tokens.gap + i * ( tokens.normal_font + tokens.gap ),
                 PocketOSTextSize::Normal, c.theme_color( STD1 ) );
         };
+
         snprintf( line, sizeof( line ), "Drivers %d  Services %d", c.service_int( "SYSINFO", "driver_count" ),
             c.service_int( "SYSINFO", "service_count" ) );
         row( line, 0 );
@@ -67,7 +69,9 @@ static void core_update( PocketOSAppContext& c ) {
         row( line, 2 );
         return;
     }
+
     c.gui_page( "CORE", "KERNEL" );
+
     const int drivers = c.service_int( "SYSINFO", "driver_count" );
     const int services = c.service_int( "SYSINFO", "service_count" );
     const int apps = c.service_int( "SYSINFO", "app_count" );
@@ -78,6 +82,7 @@ static void core_update( PocketOSAppContext& c ) {
 
     char driver_text[8], service_text[8], app_text[8];
     char workload_text[16], target_text[12], state_text[24], framebuffer_text[20];
+
     snprintf( driver_text, sizeof( driver_text ), "%d", drivers );
     snprintf( service_text, sizeof( service_text ), "%d", services );
     snprintf( app_text, sizeof( app_text ), "%d", apps );
@@ -97,6 +102,7 @@ static void core_update( PocketOSAppContext& c ) {
 }
 
 } // namespace
+
 
 PocketOSApp pocket_os_core_app() {
     return pocketos_app::make_descriptor( "CORE", "Kernel monitor and controls", pocket_os_app_icon( "CORE" ),

@@ -40,16 +40,20 @@ bool active( PocketOS& os, const char* app ) {
 bool capture( PocketOS& os, const char* path ) {
     auto& g = pocketos::S( &os )->graphics;
     if ( !g.ready() || g.width() != 800 || g.height() != 480 ) return false;
+
     std::ofstream out( path, std::ios::binary );
     out << "P6\n800 480\n255\n";
+
     for ( size_t i = 0; i < 800u * 480u; ++i ) {
         const uint16_t p = g.pixels()[i];
         const unsigned r = ( p >> 11 ) & 31u, b = p & 31u, green = ( p >> 5 ) & 63u;
         const unsigned char rgb[] = { static_cast<unsigned char>( ( r << 3 ) | ( r >> 2 ) ),
             static_cast<unsigned char>( ( green << 2 ) | ( green >> 4 ) ),
             static_cast<unsigned char>( ( b << 3 ) | ( b >> 2 ) ) };
+
         out.write( reinterpret_cast<const char*>( rgb ), sizeof rgb );
     }
+
     out.close();
     return out.good();
 }
@@ -57,12 +61,16 @@ bool capture( PocketOS& os, const char* path ) {
 int32_t run( void* opaque ) {
     auto& context = *static_cast<Context*>( opaque );
     ++context.calls;
+
     auto p = pocket_os_platform_default();
     p.network_scan = nullptr;
     p.network_http = nullptr;
+
     if ( p.video_width != 800 || p.video_height != 480 || p.video_format != PocketOSPixelFormat::RGB565 )
         return -1;
+
     int32_t result = -2;
+
     {
         PocketOS os( p );
         if ( os.init() ) {
@@ -70,8 +78,10 @@ int32_t run( void* opaque ) {
             if ( p.video_framebuffer( p.user, &capacity ) && capacity == 800u * 480u ) {
                 unsigned phase = 0;
                 const uint32_t start = p.millis( p.user );
+
                 while ( !p.should_quit( p.user ) ) {
                     os.loop();
+
                     if ( context.smoke ) {
                         if ( p.millis( p.user ) - start > 10000u ) break;
                         if ( phase == 0 && active( os, "LAUNCHER" ) ) {
@@ -93,12 +103,15 @@ int32_t run( void* opaque ) {
                             break;
                         }
                     }
+
                     p.delay_ms( p.user, 1 );
                 }
+
                 if ( !context.smoke ) result = MAGIC;
             }
         }
     }
+
     if ( p.shutdown ) p.shutdown( p.user );
     return result;
 }
@@ -112,27 +125,35 @@ bool installed( Bootloader& loader ) {
 }
 }
 
+
 int main( int argc, char** argv ) {
     const bool install = argc == 2 && std::strcmp( argv[1], "--install" ) == 0;
     const bool smoke = argc == 2 && std::strcmp( argv[1], "--smoke" ) == 0;
+
     if ( argc != 1 && !install && !smoke ) return 1;
+
     if ( !install && !std::filesystem::is_regular_file( STORAGE ) ) {
         std::fputs( "ATUM BURNER: storage absent; run --install first\n", stderr );
         return 2;
     }
+
     Context context{ run, smoke };
     PosixBootloader atum( STORAGE, &context );
+
     if ( !atum.capacity() ) return 3;
+
     if ( install ) {
         for ( size_t i = 0; i < IMAGE.size(); ++i )
             if ( !atum.write( static_cast<uint32_t>( i ), IMAGE[i] ) ) return 4;
         return installed( atum ) ? 0 : 5;
     }
+
     // Refuse even a CRC-valid payload if its header differs from the trusted image.
     if ( !installed( atum ) ) {
         std::fputs( "ATUM BURNER: trusted image mismatch; explicit reinstall required\n", stderr );
         return 6;
     }
+
     int32_t result = -1;
     if ( !atum.boot( 0, &result ) || result != MAGIC || context.calls != 1 ) return 7;
     std::puts( "ATUM -> PocketOS BURNER PASS | 0x1337" );

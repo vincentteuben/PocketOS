@@ -53,15 +53,18 @@ namespace {
 
 [[maybe_unused]] bool app_id_is( const char* left, const char* right ) {
     if ( !left || !right ) return false;
+
     while ( *left && *right && *left == *right ) {
         ++left;
         ++right;
     }
+
     return *left == *right;
 }
 
 [[maybe_unused]] void apply_manifest( PocketOSApp& app ) {
     const char* display_name = app.id;
+
     if ( app_id_is( app.id, "APPSTORE" ) )
         display_name = "Store";
     else if ( app_id_is( app.id, "FULLSCREEN" ) )
@@ -89,23 +92,31 @@ namespace {
 
     uint32_t required = PocketOSCapabilityVideo;
     uint32_t optional = PocketOSCapabilityTouch | PocketOSCapabilityButtons;
+
     if ( app_id_is( app.id, "AUDIO" ) || app_id_is( app.id, "RIDDIM" ) )
         required |= PocketOSCapabilityAudioOut;
+
     if ( app_id_is( app.id, "STORAGE" ) ) required |= PocketOSCapabilityStorage;
+
     if ( app_id_is( app.id, "ALARM" ) ) {
         display_name = "Alarm";
         required |= PocketOSCapabilityRTC | PocketOSCapabilityAudioOut | PocketOSCapabilityStorage;
     }
+
     if ( app_id_is( app.id, "TIME" ) ) {
         display_name = "Time";
         required |= PocketOSCapabilityRTC;
     }
+
     if ( app_id_is( app.id, "LEVEL" ) || app_id_is( app.id, "GYROACCEL" ) ||
         app_id_is( app.id, "ORIENTATION" ) )
         required |= PocketOSCapabilityOrientation;
+
     if ( app_id_is( app.id, "POWER" ) ) required |= PocketOSCapabilityPower;
+
     if ( app_id_is( app.id, "AIR" ) || app_id_is( app.id, "DOMOTICA" ) )
         required |= PocketOSCapabilityNetwork;
+
     if ( app_id_is( app.id, "APPSTORE" ) ) required |= PocketOSCapabilityNetwork | PocketOSCapabilityStorage;
     if ( app_id_is( app.id, "TODO" ) || app_id_is( app.id, "RIDDIM" ) ) required |= PocketOSCapabilityStorage;
     if ( app_id_is( app.id, "POCKETCUBE" ) ) optional |= PocketOSCapabilityStorage;
@@ -231,6 +242,7 @@ PocketOSApp* pocket_os_default_apps( size_t& count ) {
 #endif
     };
     count = sizeof( APPS ) / sizeof( APPS[0] );
+
     // Stable app identity, independent of catalogue order and theme.
     static constexpr struct {
         const char* id;
@@ -271,6 +283,7 @@ PocketOSApp* pocket_os_default_apps( size_t& count ) {
         { "EVENTTX", 0x8ab0 },
         { "EVENTRX", 0x5b74 },
     };
+
     for ( size_t i = 0; i < count; ++i ) {
         apply_manifest( APPS[i] );
         for ( const auto& entry : palette )

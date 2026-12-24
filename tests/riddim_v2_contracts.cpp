@@ -38,12 +38,14 @@ public:
     Event events[3]{};
     OrderEntry order[3]{};
     size_t n_channels = 3, n_instruments = 3, n_samples = 1, n_patterns = 2, n_events = 3, n_order = 3;
+
     Fixture() {
         assert( title.assign( "My Beat" ) );
         samples[0].id = { 7 };
         assert( samples[0].name.assign( "Kick" ) );
         assert( samples[0].asset.assign( "kick.wav" ) );
         samples[0].frames = 24000;
+
         for ( size_t i = 0; i < 3; ++i ) {
             instruments[i].id = { uint32_t( 10 + i ) };
             assert( instruments[i].name.assign( "Instrument" ) );
@@ -51,6 +53,7 @@ public:
             assert( channels[i].name.assign( "Channel" ) );
             channels[i].instrument = instruments[i].id;
         }
+
         instruments[1].type = InstrumentType::Bank;
         assert( instruments[1].bank.bank.assign( "GM" ) );
         instruments[2].type = InstrumentType::Sample;
@@ -69,61 +72,86 @@ public:
         order[1] = { patterns[1].id, 4 };
         order[2] = { patterns[0].id, 2 }; // shared pattern reference
     }
+
     Limits limits() const override { return profile; }
+
     Name name() const override { return title; }
+
     uint16_t bpm() const override { return tempo; }
+
     Master master() const override { return mix; }
+
     size_t channelCount() const override { return n_channels; }
+
     size_t instrumentCount() const override { return n_instruments; }
+
     size_t sampleCount() const override { return n_samples; }
+
     size_t patternCount() const override { return n_patterns; }
+
     size_t orderCount() const override { return n_order; }
+
     template <class T, size_t N> Result get( const T ( &a )[N], size_t n, size_t i, T& out ) const {
         if ( i >= n || i >= N ) return Result::NotFound;
         out = a[i];
         return Result::Ok;
     }
+
     Result channelAt( size_t i, Channel& out ) const override { return get( channels, n_channels, i, out ); }
+
     Result instrumentAt( size_t i, Instrument& out ) const override {
         return get( instruments, n_instruments, i, out );
     }
+
     Result sampleAt( size_t i, Sample& out ) const override { return get( samples, n_samples, i, out ); }
+
     Result patternAt( size_t i, Pattern& out ) const override { return get( patterns, n_patterns, i, out ); }
+
     Result orderAt( size_t i, OrderEntry& out ) const override { return get( order, n_order, i, out ); }
+
     Result eventCount( PatternId id, size_t& out ) const override {
         if ( id == patterns[0].id ) {
             out = n_events;
             return Result::Ok;
         }
+
         if ( id == patterns[1].id ) {
             out = 0;
             return Result::Ok;
         }
+
         return Result::NotFound;
     }
+
     Result eventAt( PatternId id, size_t i, Event& out ) const override {
         return id == patterns[0].id ? get( events, n_events, i, out ) : Result::NotFound;
     }
 };
 }
 
+
 int main() {
     EngineLimits engine{};
     assert( validEngineLimits( engine ) );
     engine.voices_per_channel = 0;
     assert( !validEngineLimits( engine ) );
+
     Fixture f;
     assert( validateSong( f ) == Result::Ok );
+
     uint64_t ticks = 0;
     assert( orderTicks( f, ticks ) == Result::Ok && ticks == 8 * 384 );
+
     Pattern pattern{};
     assert( findPattern( f, PatternId{ 100 }, pattern ) == Result::Ok );
     assert( findPattern( f, PatternId{ 101 }, pattern ) == Result::NotFound && pattern.id.value == 100 );
     assert( !validSamplePatch( SamplePatch{}, f.samples[0] ) );
     assert( f.title.assign( f.title.value ) ); // aliasing safe
     assert( !f.title.assign( "" ) && f.title.valid() );
+
     const char large[] = "012345678901234567890123456789012345678901234567890123";
     assert( !f.title.assign( large ) && f.title.value[0] == 'M' );
+
     // Explicit failure paths: bad IDs, references, range, ordering, limits.
     f.channels[1].id = f.channels[0].id;
     assert( validateSong( f ) == Result::Invalid );
@@ -163,6 +191,7 @@ int main() {
     f = Fixture{};
     f.order[0].repeats = 0;
     assert( validateSong( f ) == Result::Invalid );
+
     uint64_t unchanged = 99;
     assert( orderTicks( f, unchanged ) == Result::Invalid && unchanged == 99 );
     f = Fixture{};
@@ -198,6 +227,7 @@ int main() {
             }
         }
     }
+
     Frame out = 123;
     assert( !frameAtTick( 100, 0, 150, out ) && out == 123 );
     assert( !frameAtTick( 100, 44100, 0, out ) && out == 123 );

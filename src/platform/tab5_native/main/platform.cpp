@@ -100,14 +100,17 @@ constexpr char TAG[] = "PocketOS.Tab5";
 constexpr char SDROOT[] = BSP_SD_MOUNT_POINT "/pocketos";
 using namespace tab5;
 namespace hw = pocketos_peripheral;
+
 struct AudioCommand {
     int hz, ms;
 };
+
 // One-second aggregate instead of logging on each poll.
 struct PollProfile {
     uint32_t since = 0, loops = 0, reads = 0, irqs = 0, touch_max = 0, sensor_max = 0, extended_max = 0;
     uint64_t touch_us = 0, sensor_us = 0, radio_serial_us = 0, extended_us = 0;
 };
+
 struct Board {
     Readiness ready;
     bsp_lcd_handles_t lcd{};
@@ -196,42 +199,55 @@ struct Board {
     uint64_t prepare_us = 0, submit_us = 0;
     uint32_t rs_bytes = 0;
 };
+
 Board b;
 // The ISR only timestamps and publishes a coherent pair, then gives the
 // existing DMA fence semaphore. The planner lives entirely on CPU0.
 portMUX_TYPE refresh_mux = portMUX_INITIALIZER_UNLOCKED;
 pocketos::RefreshStamp refresh_stamp{};
+
 pocketos::RefreshStamp read_refresh() {
     portENTER_CRITICAL( &refresh_mux );
+
     const auto stamp = refresh_stamp;
     portEXIT_CRITICAL( &refresh_mux );
     return stamp;
 }
+
 uint32_t us( void* ) {
     return uint32_t( esp_timer_get_time() );
 }
+
 uint64_t us64( void* ) {
     return static_cast<uint64_t>( esp_timer_get_time() );
 }
+
 uint32_t ms( void* ) {
     return uint32_t( esp_timer_get_time() / 1000 );
 }
+
 void delay_ms( void*, uint32_t n );
+
 // Runtime diagnostics format only on opt-in, then enqueue a bounded line.
 void queue_diag( const char* fmt, ... ) {
     if ( !b.serial ) return;
+
     const uint32_t start = us( nullptr );
     char line[DiagnosticQueue::Bytes];
     va_list ap;
+
     va_start( ap, fmt );
+
     const int n = vsnprintf( line, sizeof( line ) - 1, fmt, ap );
     va_end( ap );
+
     if ( n < 0 || n >= int( sizeof( line ) - 1 ) )
         ++b.diagnostics.dropped;
     else {
         line[n] = '\n';
         b.diagnostics.push( line, size_t( n ) + 1 );
     }
+
     const uint32_t elapsed = us( nullptr ) - start;
     b.diag_format_us += elapsed;
     if ( elapsed > b.diag_format_max ) b.diag_format_max = elapsed;
@@ -241,31 +257,38 @@ void queue_diag( const char* fmt, ... ) {
 void diagnostic_enable( void*, bool enabled ) {
     b.diagnostics.set( enabled );
 }
+
 // Consume only existing SleepyCore idle; preserve the original RTOS
 // wake tick even if a diagnostic write uses part of that budget. No writes
 // on the 1-tick fallback yield, no additional task, no blocking flush.
 void delay_ms( void*, uint32_t n ) {
     ++b.yield_count;
+
     const TickType_t ticks = pdMS_TO_TICKS( n ) ? pdMS_TO_TICKS( n ) : 1;
+
     if ( !b.serial || !b.diagnostics.count || ticks < 2 ) {
         vTaskDelay( ticks );
         return;
     }
+
     b.diagnostics.idle_window(
         ticks, 1000000u / configTICK_RATE_HZ, []() { return xTaskGetTickCount(); },
         []( const char* data, size_t count ) {
             const uint32_t start = us( nullptr );
             const int sent = usb_serial_jtag_write_bytes( data, count, 0 );
             const uint32_t used = us( nullptr ) - start;
+
             b.diag_write_us += used;
             if ( used > b.diag_write_max ) b.diag_write_max = used;
             return sent;
         },
         []( TickType_t anchor, TickType_t duration ) { xTaskDelayUntil( &anchor, duration ); } );
 }
+
 void log_status( const char* item, bool ok ) {
     ESP_LOGI( TAG, "%s: %s", item, ok ? "initialized" : "unavailable" );
 }
+
 bool add_i2c( i2c_master_dev_handle_t& dev, int address ) {
     i2c_device_config_t cfg{};
     cfg.dev_addr_length = I2C_ADDR_BIT_LEN_7;
@@ -273,10 +296,13 @@ bool add_i2c( i2c_master_dev_handle_t& dev, int address ) {
     cfg.scl_speed_hz = 400000;
     return i2c_master_bus_add_device( bsp_i2c_get_handle(), &cfg, &dev ) == ESP_OK;
 }
+
 bool reg_read( i2c_master_dev_handle_t dev, uint8_t reg, uint8_t* out, size_t n ) {
     return dev && i2c_master_transmit_receive( dev, &reg, 1, out, n, 30 ) == ESP_OK;
 }
+
 bool read_calendar( hw::Clock& out );
+
 bool power_read( int& mv, int& uv ) {
     uint8_t bus[2], shunt[2];
     if ( !reg_read( b.ina, 2, bus, 2 ) || !reg_read( b.ina, 1, shunt, 2 ) ) return false;
@@ -284,15 +310,19 @@ bool power_read( int& mv, int& uv ) {
     uv = shunt_uv( uint16_t( shunt[0] ) << 8 | shunt[1] );
     return true;
 }
+
 void extended_init();
 void extended_update( PocketOSPlatformState* );
+
 void speaker_worker( void* ) {
     int last = -1;
     AudioCommand cmd{};
     Tone t{};
     int16_t samples[256 * 2];
+
     for ( ;; ) {
         int v = b.volume.load();
+
         if ( v != last ) {
             if ( esp_codec_dev_set_out_vol( b.speaker, v ) != ESP_CODEC_DEV_OK ) {
                 b.speaker_healthy = false;
@@ -301,7 +331,9 @@ void speaker_worker( void* ) {
             }
             last = v;
         }
+
         hw::PcmBlock pcm{};
+
         if ( b.pcm_out && xQueueReceive( b.pcm_out, &pcm, 0 ) == pdTRUE ) {
             if ( esp_codec_dev_write( b.speaker, pcm.samples, pcm.frames * 4 ) != ESP_CODEC_DEV_OK ) {
                 b.speaker_healthy = false;
@@ -310,19 +342,24 @@ void speaker_worker( void* ) {
             }
             continue;
         }
+
         if ( !t.remaining ) {
             if ( xQueueReceive( b.tones, &cmd, pdMS_TO_TICKS( 40 ) ) != pdTRUE ) continue;
             if ( !tone_begin( t, cmd.hz, cmd.ms ) ) continue;
         }
+
         size_t n = tone_pcm( t, samples, 256 );
+
         if ( esp_codec_dev_write( b.speaker, samples, int( n * 4 ) ) != ESP_CODEC_DEV_OK ) {
             b.speaker_healthy = false;
             vTaskDelete( nullptr );
             return;
         }
+
         vTaskDelay( 1 );
     }
 }
+
 void mic_worker( void* ) {
     int16_t samples[256 * 2];
     for ( ;; ) {
@@ -332,18 +369,23 @@ void mic_worker( void* ) {
             vTaskDelete( nullptr );
             return;
         }
+
         b.mic_level = int( peak( samples, 512 ) * 32768.f );
+
         if ( b.capture_pcm && b.pcm_in ) {
             hw::PcmBlock block{};
             block.frames = hw::PcmFrames;
             memcpy( block.samples, samples, sizeof( samples ) );
+
             if ( xQueueSend( b.pcm_in, &block, 0 ) != pdTRUE ) {
                 b.capture_pcm = false; /* report overflow instead of silently losing samples */
             }
         }
+
         vTaskDelay( 1 );
     }
 }
+
 bool radio_ready() {
     return b.radio.ready( b.ready.wifi );
 }
@@ -366,18 +408,22 @@ void hosted_event( void*, esp_event_base_t, int32_t, void* ) {
 #endif
 void wifi_event( void*, esp_event_base_t, int32_t id, void* ) {
     if ( b.radio.failed() ) return;
+
     if ( id == WIFI_EVENT_SCAN_DONE ) {
         b.wifi_result = 1;
     }
+
     if ( id == WIFI_EVENT_STA_DISCONNECTED ) {
         b.wifi_online = false;
         b.wifi_joining = false;
     }
 }
+
 void ip_event( void*, esp_event_base_t, int32_t, void* ) {
     if ( !b.radio.failed() ) b.wifi_online = true;
     b.wifi_joining = false;
 }
+
 bool wifi_init() {
 #if CONFIG_POCKETOS_TAB5_WIFI
     // Do not erase NVS or connect to a network without the owner's action.
@@ -405,6 +451,7 @@ bool wifi_init() {
     return false;
 #endif
 }
+
 bool shared_init() {
 #if CONFIG_POCKETOS_TAB5_USB_HOST
     if ( !claim( b.shared, SharedPort::UsbHost ) ) return false;
@@ -432,8 +479,10 @@ bool shared_init() {
 #if CONFIG_POCKETOS_TAB5_PPA
 esp_err_t ppa_crop_op( uint16_t* dst, const uint16_t* src, int r, Rect a, CropEncoding encoding ) {
     if ( !logical_valid( r, a ) ) return ESP_ERR_INVALID_ARG;
+
     const auto g = crop_geometry( r, a, encoding );
     ppa_srm_oper_config_t cfg{};
+
     cfg.in.buffer = src + size_t( g.source_rows ) * width( r );
     cfg.in.pic_w = width( r );
     cfg.in.pic_h = height( r ) - g.source_rows;
@@ -460,14 +509,17 @@ esp_err_t ppa_crop_op( uint16_t* dst, const uint16_t* src, int r, Rect a, CropEn
     cfg.mode = PPA_TRANS_MODE_BLOCKING;
     return ppa_do_scale_rotate_mirror( b.ppa, &cfg );
 }
+
 bool ppa_crop( uint16_t* dst, const uint16_t* src, int r, Rect a ) {
     return ppa_crop_op( dst, src, r, a, b.crop_encoding[r / 90] ) == ESP_OK;
 }
+
 bool ppa_rotate( void*, uint16_t* dst, const uint16_t* src, int r ) {
     // Full-frame transforms were already qualified on real hardware. Keep
     // their original encoding independently of the ROI experiment.
     return ppa_crop_op( dst, src, r, { 0, 0, width( r ), height( r ) }, CropEncoding::Native ) == ESP_OK;
 }
+
 // CPU-written sentinels must reach PSRAM before DMA invalidates any cache
 // lines. Invalidate again before comparing DMA output. Boot-only full sync;
 // the runtime uses the existing fenced, previously presented clean pages.
@@ -476,30 +528,40 @@ bool crop_sync( uint16_t* p, unsigned flags ) {
     if ( err != ESP_OK ) ESP_LOGW( TAG, "ROTATE_ROI_CACHE flags=%u err=%d", flags, int( err ) );
     return err == ESP_OK;
 }
+
 bool verify_crop( uint16_t* dst, uint16_t* src, int r, CropEncoding encoding, bool active ) {
     constexpr uint16_t Guard = 0x9a53;
     const Rect areas[] = { { 64, 96, 128, 64 }, { width( r ) - 32, height( r ) - 16, 32, 16 },
         { 0, 0, 32, 32 }, { width( r ) - 16, 32, 16, 96 }, { 32, 384, width( r ) > 720 ? 1152 : 640, 224 } };
+
     if ( !crop_sync( src, ESP_CACHE_MSYNC_FLAG_DIR_C2M ) ) return false;
+
     for ( const auto a : areas ) {
         for ( size_t i = 0; i < Pixels; ++i )
             dst[i] = Guard;
+
         if ( !crop_sync( dst, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_INVALIDATE ) ) return false;
+
         const uint32_t t = us( nullptr );
         const esp_err_t err = ppa_crop_op( dst, src, r, a, encoding );
         const uint32_t elapsed = us( nullptr ) - t;
+
         if ( err != ESP_OK || !crop_sync( dst, ESP_CACHE_MSYNC_FLAG_DIR_M2C ) ) {
             ESP_LOGW( TAG, "ROTATE_ROI_FAIL r=%d mode=%u active=%u a=%d,%d,%d,%d err=%d", r,
                 unsigned( encoding ), unsigned( active ), a.x, a.y, a.w, a.h, int( err ) );
             return false;
         }
+
         const Rect out = physical_rect( r, a );
+
         for ( int y = 0; y < PH; ++y )
             for ( int x = 0; x < PW; ++x ) {
                 uint16_t expected = Guard;
                 const bool inside = x >= out.x && x < out.x + out.w && y >= out.y && y < out.y + out.h;
+
                 if ( inside ) {
                     int lx = 0, ly = 0;
+
                     if ( r == 90 ) {
                         lx = y;
                         ly = PW - 1 - x;
@@ -510,9 +572,12 @@ bool verify_crop( uint16_t* dst, uint16_t* src, int r, CropEncoding encoding, bo
                         lx = PH - 1 - y;
                         ly = x;
                     }
+
                     expected = src[size_t( ly ) * width( r ) + lx];
                 }
+
                 const uint16_t actual = dst[size_t( y ) * PW + x];
+
                 if ( actual != expected ) {
                     ESP_LOGW( TAG,
                         "ROTATE_ROI_FAIL r=%d mode=%u active=%u a=%d,%d,%d,%d xy=%d,%d inside=%u exp=%04x got=%04x",
@@ -521,29 +586,37 @@ bool verify_crop( uint16_t* dst, uint16_t* src, int r, CropEncoding encoding, bo
                     return false;
                 }
             }
+
         if ( active && a.y == 384 )
             ESP_LOGI( TAG, "ROTATE_ROI_ACTIVE r=%d pixels=%lu us=%lu ok=1", r,
                 (unsigned long)( size_t( a.w ) * a.h ), (unsigned long)elapsed );
+
         vTaskDelay( 1 ); // boot-only check; allow the installing core to yield
     }
+
     return true;
 }
+
 bool qualify_crop( uint16_t* dst, uint16_t* src, int r, bool active ) {
     // Re-check the selected encoding first under real LCD DMA contention.
     const CropEncoding modes[] = { b.crop_encoding[r / 90], CropEncoding::Native, CropEncoding::Rebased,
         CropEncoding::Mirrored, CropEncoding::RebasedMirrored };
     unsigned tried = 0;
+
     for ( auto mode : modes ) {
         const unsigned bit = 1u << unsigned( mode );
         if ( tried & bit ) continue;
         tried |= bit;
+
         if ( verify_crop( dst, src, r, mode, active ) ) {
             b.crop_encoding[r / 90] = mode;
             return true;
         }
     }
+
     return false;
 }
+
 // Dedicated small buffers, never the active framebuffer. An opaque blend
 // exercises a hardware blit; arbitrary-alpha compositing is not advertised.
 void ppa_extra_bench() {
@@ -555,22 +628,30 @@ void ppa_extra_bench() {
         static_cast<uint16_t*>( heap_caps_aligned_alloc( 128, Size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT ) );
     auto* o =
         static_cast<uint16_t*>( heap_caps_aligned_alloc( 128, Size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT ) );
+
     if ( !a || !f || !o ) {
         heap_caps_free( a );
         heap_caps_free( f );
         heap_caps_free( o );
         return;
     }
+
     uint32_t t = us( nullptr );
+
     for ( unsigned j = 0; j < Count; ++j )
         a[j] = 0xf800;
+
     b.ppa_bench.fill_cpu_us = us( nullptr ) - t;
+
     ppa_client_config_t pc{};
     pc.oper_type = PPA_OPERATION_FILL;
     pc.max_pending_trans_num = 1;
+
     ppa_client_handle_t client = nullptr;
+
     if ( ppa_register_client( &pc, &client ) == ESP_OK ) {
         memset( o, 0, Size );
+
         ppa_fill_oper_config_t cfg{};
         cfg.out.buffer = o;
         cfg.out.buffer_size = Size;
@@ -582,20 +663,25 @@ void ppa_extra_bench() {
         cfg.fill_argb_color.val = 0xffff0000u;
         cfg.mode = PPA_TRANS_MODE_BLOCKING;
         t = us( nullptr );
+
         bool ok = ppa_do_fill( client, &cfg ) == ESP_OK;
         b.ppa_bench.fill_ppa_us = us( nullptr ) - t;
         b.ppa_bench.fill_verified = ok && memcmp( a, o, Size ) == 0;
         ppa_unregister_client( client );
     }
+
     for ( unsigned j = 0; j < Count; ++j )
         f[j] = uint16_t( j * 1729u + 13u );
+
     t = us( nullptr );
     memcpy( o, f, Size );
     b.ppa_bench.blit_cpu_us = us( nullptr ) - t;
     pc.oper_type = PPA_OPERATION_BLEND;
     client = nullptr;
+
     if ( ppa_register_client( &pc, &client ) == ESP_OK ) {
         memset( o, 0, Size );
+
         ppa_blend_oper_config_t cfg{};
         cfg.in_bg.buffer = a;
         cfg.in_bg.pic_w = Side;
@@ -618,11 +704,13 @@ void ppa_extra_bench() {
         cfg.fg_alpha_fix_val = 255;
         cfg.mode = PPA_TRANS_MODE_BLOCKING;
         t = us( nullptr );
+
         bool ok = ppa_do_blend( client, &cfg ) == ESP_OK;
         b.ppa_bench.blit_ppa_us = us( nullptr ) - t;
         b.ppa_bench.blit_verified = ok && memcmp( f, o, Size ) == 0;
         ppa_unregister_client( client );
     }
+
     ESP_LOGI( TAG, "PPA_FILL_BENCH cpu_us=%lu ppa_us=%lu verified=%u", (unsigned long)b.ppa_bench.fill_cpu_us,
         (unsigned long)b.ppa_bench.fill_ppa_us, unsigned( b.ppa_bench.fill_verified ) );
     ESP_LOGI( TAG, "PPA_BLIT_BENCH cpu_us=%lu ppa_us=%lu verified=%u", (unsigned long)b.ppa_bench.blit_cpu_us,
@@ -642,12 +730,15 @@ bool IRAM_ATTR scanout_refresh( esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_
     refresh_stamp.us = now;
     ++refresh_stamp.sequence;
     portEXIT_CRITICAL_ISR( &refresh_mux );
+
     BaseType_t woken = pdFALSE;
     xSemaphoreGiveFromISR( static_cast<SemaphoreHandle_t>( user ), &woken );
     return woken == pdTRUE;
 }
+
 void init_scanout() {
     void *first = nullptr, *second = nullptr;
+
     // v5.5.2's variadic getter reads a trailing argument; supply a sentinel.
     if ( esp_lcd_dpi_panel_get_frame_buffer(
              b.lcd.panel, 2, &first, &second, static_cast<void**>( nullptr ) ) != ESP_OK ||
@@ -655,69 +746,89 @@ void init_scanout() {
         ESP_LOGW( TAG, "SCANOUT unavailable; synchronous copy fallback" );
         return;
     }
+
     b.refresh_done = xSemaphoreCreateBinary();
     if ( !b.refresh_done ) return;
+
     esp_lcd_dpi_panel_event_callbacks_t callbacks{};
     callbacks.on_refresh_done = scanout_refresh;
+
     if ( esp_lcd_dpi_panel_register_event_callbacks( b.lcd.panel, &callbacks, b.refresh_done ) != ESP_OK ||
         xSemaphoreTake( b.refresh_done, pdMS_TO_TICKS( 150 ) ) != pdTRUE ) {
         ESP_LOGW( TAG, "SCANOUT refresh unavailable; synchronous copy fallback" );
         return;
     }
+
     if ( !b.scanout.init( static_cast<uint16_t*>( first ), static_cast<uint16_t*>( second ) ) ) return;
     b.frame = b.scanout.writable();
+
     // IDF initializes both pages to zero; only the inactive page is writable.
     ESP_LOGI( TAG, "SCANOUT two panel-owned RGB565 pages; DMA refresh fenced" );
 }
+
 // Query the refresh-locked scheduler. The previous attempt may have been
 // skipped by damage detection, so clear its in-flight marker on query.
 bool video_frame_pacing( void*, uint32_t start, unsigned rate, bool begin, uint32_t* deadline ) {
     auto& p = b.refresh_pacing;
+
     if ( !rate || !b.scanout.ready() || b.video_fault ) {
         p.reset_plan();
         return false;
     }
+
     if ( begin ) {
         b.frame_start_us = start;
         p.begin();
         return true;
     }
+
     p.finish_attempt();
     p.observe( read_refresh() );
+
     const uint32_t now = us( nullptr );
     return deadline && p.deadline( now, rate, *deadline );
 }
+
 // Never submit ahead of the refresh immediately preceding our target.
 // Usually drawing already consumed this time. A predicted early wake can
 // wait for the real IRQ, without altering page ownership or the later fence.
 void wait_refresh_submit_window() {
     auto& p = b.refresh_pacing;
     if ( p.active ) p.measure_work( us( nullptr ) - b.frame_start_us );
+
     if ( p.before_submit( read_refresh() ) ) {
         const uint32_t started = us( nullptr );
+
         while ( p.before_submit( read_refresh() ) && us( nullptr ) - started < 2 * p.period ) {
             if ( xSemaphoreTake( b.refresh_done, pdMS_TO_TICKS( 40 ) ) != pdTRUE ) break;
         }
+
         // Lost refresh timing: abandon the pacing hint, not the existing
         // post-submit DMA fence (which will quarantine pages on failure).
         if ( p.before_submit( read_refresh() ) ) p.reset_plan();
     }
 }
+
 // The GPIO ISR only latches a notification. All touch I2C reads and
 // gesture processing are still in app_main on CPU0.
 void touch_irq( esp_lcd_touch_handle_t ) {
     b.touch_irq_pending.fetch_add( 1, std::memory_order_relaxed );
 }
+
 void init_touch_irq() {
     if ( !b.ready.touch || !b.touchscreen ) return;
+
     const auto pin = b.touchscreen->config.int_gpio_num;
+
     if ( pin != GPIO_NUM_NC && GPIO_IS_VALID_GPIO( pin ) )
         b.touch_irq_registered =
             esp_lcd_touch_register_interrupt_callback( b.touchscreen, touch_irq ) == ESP_OK;
+
     ESP_LOGI( TAG, "TOUCH IRQ %s; legacy polling until verified, idle heartbeat=%lu ms",
         b.touch_irq_registered ? "registered" : "unavailable",
         (unsigned long)TouchPollPolicy::IdleHeartbeatMs );
 }
+
 // The ST7123 publishes 400 kHz as its supported I2C clock (protocol
 // V01.11, section 5.3.4). The BSP's ST7123 config defaults to 100 kHz,
 // and reads up to ten seven-byte contacts per report. Keep its decoder,
@@ -726,10 +837,13 @@ void init_touch_irq() {
 void init_fast_touch() {
     if ( !b.touch_irq_registered || !b.touchscreen || !b.touchscreen->io ) return;
     b.touch_base_io = b.touchscreen->io;
+
     uint8_t base[5] = {}, fast[5] = {};
+
     if ( esp_lcd_panel_io_rx_param( b.touch_base_io, 0x0005, base, sizeof( base ) ) != ESP_OK ||
         !st7123_info_matches( base, base ) )
         return;
+
     esp_lcd_panel_io_i2c_config_t cfg{};
     cfg.scl_speed_hz = 400000;
     cfg.dev_addr = 0x55;
@@ -737,6 +851,7 @@ void init_fast_touch() {
     cfg.lcd_cmd_bits = 16;
     cfg.flags.disable_control_phase = 1;
     if ( esp_lcd_new_panel_io_i2c( bsp_i2c_get_handle(), &cfg, &b.touch_fast_io ) != ESP_OK ) return;
+
     if ( esp_lcd_panel_io_rx_param( b.touch_fast_io, 0x0005, fast, sizeof( fast ) ) != ESP_OK ||
         !st7123_info_matches( base, fast ) ) {
         esp_lcd_panel_io_del( b.touch_fast_io );
@@ -744,10 +859,12 @@ void init_fast_touch() {
         ESP_LOGW( TAG, "TOUCH fast IO probe failed; keeping BSP IO" );
         return;
     }
+
     b.touchscreen->io = b.touch_fast_io;
     b.touch_fast_active = true;
     ESP_LOGI( TAG, "TOUCH ST7123 400 kHz IO verified by firmware descriptor; BSP fallback retained" );
 }
+
 bool read_touch_data() {
     return read_touch_with_fallback(
         b.touch_fast_active, [] { return esp_lcd_touch_read_data( b.touchscreen ) == ESP_OK; },
@@ -757,12 +874,15 @@ bool read_touch_data() {
             ESP_LOGW( TAG, "TOUCH fast IO read failed; returned to BSP IO" );
         } );
 }
+
 void update( void*, PocketOSPlatformState* s );
+
 bool init( void*, PocketOSPlatformState* s ) {
     b.frame = static_cast<uint16_t*>(
         heap_caps_aligned_alloc( 128, Pixels * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT ) );
     b.stage = static_cast<uint16_t*>(
         heap_caps_aligned_alloc( 128, Pixels * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT ) );
+
     if ( !b.frame || !b.stage ) {
         ESP_LOGE( TAG, "RGB565 PSRAM allocation failed" );
         heap_caps_free( b.frame );
@@ -770,6 +890,7 @@ bool init( void*, PocketOSPlatformState* s ) {
         b.frame = b.stage = nullptr;
         return false;
     }
+
     memset( b.frame, 0, Pixels * 2 );
     memset( b.stage, 0, Pixels * 2 );
 #if CONFIG_POCKETOS_TAB5_PPA
@@ -778,29 +899,38 @@ bool init( void*, PocketOSPlatformState* s ) {
     pc.max_pending_trans_num = 1;
     if ( ppa_register_client( &pc, &b.ppa ) == ESP_OK ) {
         b.accelerator.rotate = ppa_rotate;
+
         // An asymmetric deterministic pattern qualifies all rotations before OS boot.
         for ( size_t i = 0; i < Pixels; ++i )
             b.frame[i] = uint16_t( ( i * 1237u ) ^ ( i >> 3 ) );
+
         for ( int r : { 90, 180, 270 } ) {
             Rect out{};
             const auto result = present( b.accelerator, b.stage, Pixels, r, { 0, 0, width( r ), height( r ) },
                 b.frame, Pixels, width( r ), out );
+
             if ( result != PresentPath::Accelerated ) {
                 ESP_LOGW( TAG, "PPA self-check failed: CPU fallback" );
                 break;
             }
+
             const bool crop_ok = qualify_crop( b.stage, b.frame, r, false );
             if ( crop_ok ) b.crop_verified |= uint8_t( 1u << ( r / 90 ) );
             ESP_LOGI( TAG, "ROTATE_ROI r=%d verified=%u mode=%u", r, unsigned( crop_ok ),
                 unsigned( b.crop_encoding[r / 90] ) );
+
             const Rect full{ 0, 0, width( r ), height( r ) };
             uint32_t start = us( nullptr );
+
             copy_damage( b.stage, Pixels, r, full, b.frame, Pixels, width( r ), out );
+
             const uint32_t cpu_us = us( nullptr ) - start;
             start = us( nullptr );
+
             const auto measured =
                 present( b.accelerator, b.stage, Pixels, r, full, b.frame, Pixels, width( r ), out );
             const uint32_t ppa_us = us( nullptr ) - start;
+
             if ( measured == PresentPath::Accelerated ) {
                 b.rotation_costs[r / 90].full( PresentPath::Software, cpu_us );
                 b.rotation_costs[r / 90].full( PresentPath::Accelerated, ppa_us );
@@ -812,28 +942,35 @@ bool init( void*, PocketOSPlatformState* s ) {
                 break;
             }
         }
+
         memset( b.frame, 0, Pixels * 2 );
         memset( b.stage, 0, Pixels * 2 );
         ppa_extra_bench();
     }
 #endif
     b.scratch = b.frame;
+
     const bool i2c = bsp_i2c_init() == ESP_OK;
     bsp_display_config_t display{};
+
     display.dsi_bus.lane_bit_rate_mbps = BSP_LCD_MIPI_DSI_LANE_BITRATE_MBPS;
     b.ready.video = i2c && bsp_display_new_with_handles( &display, &b.lcd ) == ESP_OK;
+
     if ( b.ready.video ) {
         b.ready.video =
             esp_lcd_panel_disp_on_off( b.lcd.control ? b.lcd.control : b.lcd.panel, true ) == ESP_OK;
         if ( b.ready.video ) bsp_display_brightness_set( 80 );
     }
+
     log_status( "DSI RGB565", b.ready.video );
+
     if ( !b.ready.video ) {
         heap_caps_free( b.frame );
         heap_caps_free( b.stage );
         b.frame = b.stage = nullptr;
         return false;
     }
+
     init_scanout();
 #if CONFIG_POCKETOS_TAB5_PPA
     // Qualify CPU/PPA costs while LCD DMA is actually reading the other
@@ -847,25 +984,32 @@ bool init( void*, PocketOSPlatformState* s ) {
             uint32_t t = us( nullptr );
             const bool ok = copy_damage( dst, Pixels, r, all, b.scratch, Pixels, width( r ), out );
             const uint32_t cpu = us( nullptr ) - t;
+
             t = us( nullptr );
+
             const auto route =
                 present( b.accelerator, dst, Pixels, r, all, b.scratch, Pixels, width( r ), out );
             const uint32_t ppa = us( nullptr ) - t;
+
             if ( ok && route == PresentPath::Accelerated ) {
                 b.rotation_costs[r / 90].cpu_us = cpu;
                 b.rotation_costs[r / 90].ppa_us = ppa;
                 diag( "ROTATE_ACTIVE r=%d cpu_us=%lu ppa_us=%lu", r, (unsigned long)cpu, (unsigned long)ppa );
                 ESP_LOGI( TAG, "ROTATE_ACTIVE r=%d cpu_us=%lu ppa_us=%lu", r, (unsigned long)cpu,
                     (unsigned long)ppa );
+
                 // Repeat the independent pixel oracle on the actual inactive
                 // scanout page while the panel reads the other page.
                 for ( size_t i = 0; i < Pixels; ++i )
                     b.scratch[i] = uint16_t( ( i * 1237u ) ^ ( i >> 3 ) );
+
                 const bool crop_ok = qualify_crop( dst, b.scratch, r, true );
+
                 if ( crop_ok )
                     b.crop_verified |= uint8_t( 1u << ( r / 90 ) );
                 else
                     b.crop_verified &= uint8_t( ~( 1u << ( r / 90 ) ) );
+
                 ESP_LOGI( TAG, "ROTATE_ROI_SCANOUT r=%d verified=%u mode=%u", r, unsigned( crop_ok ),
                     unsigned( b.crop_encoding[r / 90] ) );
                 memset( b.scratch, 0, Pixels * 2 );
@@ -880,10 +1024,12 @@ bool init( void*, PocketOSPlatformState* s ) {
         b.ready.touch = bsp_touch_new( &cfg, &b.touchscreen ) == ESP_OK;
         init_touch_irq();
         init_fast_touch();
+
         bmi270_driver_config_t bc{};
         bc.addr = 0x68;
         bc.interface = BMI270_USE_I2C;
         bc.i2c_bus = bsp_i2c_get_handle();
+
         if ( bmi270_create( &bc, &b.imu ) == ESP_OK && b.imu ) {
             bmi270_config_t ic{};
             ic.acce_odr = BMI270_ACC_ODR_100_HZ;
@@ -892,11 +1038,14 @@ bool init( void*, PocketOSPlatformState* s ) {
             ic.gyro_range = BMI270_GYR_RANGE_1000_DPS;
             b.ready.imu = bmi270_start( b.imu, &ic ) == ESP_OK;
         }
+
         b.ready.rtc = add_i2c( b.rtc, 0x32 );
         b.ready.power = add_i2c( b.ina, 0x41 );
     }
+
     b.sd_lock = xSemaphoreCreateMutex();
     b.ready.sd = b.sd_lock && bsp_sdcard_mount() == ESP_OK;
+
     if ( b.ready.sd ) {
         const sdmmc_card_t* card = bsp_sdcard_get_handle();
         if ( card )
@@ -904,11 +1053,13 @@ bool init( void*, PocketOSPlatformState* s ) {
         else
             b.ready.sd = false;
     }
+
     esp_codec_dev_sample_info_t fmt{};
     fmt.sample_rate = AudioRate;
     fmt.channel = 2;
     fmt.bits_per_sample = 16;
     b.speaker = bsp_audio_codec_speaker_init();
+
     const bool speaker_open = b.speaker && esp_codec_dev_open( b.speaker, &fmt ) == ESP_CODEC_DEV_OK;
     bool mic_open = false;
 #if CONFIG_POCKETOS_TAB5_MIC_ON_BOOT
@@ -919,18 +1070,21 @@ bool init( void*, PocketOSPlatformState* s ) {
     if ( speaker_open ) {
         b.tones = xQueueCreate( 4, sizeof( AudioCommand ) );
         b.pcm_out = xQueueCreate( 8, sizeof( hw::PcmBlock ) );
+
         if ( b.tones ) {
             b.speaker_healthy = true;
             b.ready.speaker = xTaskCreate( speaker_worker, "tab5_spk", 4096, nullptr, 3, nullptr ) == pdPASS;
             if ( !b.ready.speaker ) b.speaker_healthy = false;
         }
     }
+
     if ( mic_open ) {
         b.pcm_in = xQueueCreate( 32, sizeof( hw::PcmBlock ) );
         b.mic_healthy = true;
         b.ready.mic = xTaskCreate( mic_worker, "tab5_mic", 4096, nullptr, 3, nullptr ) == pdPASS;
         if ( !b.ready.mic ) b.mic_healthy = false;
     }
+
     b.ready.wifi = wifi_init();
 #if !CONFIG_POCKETOS_TAB5_WIFI
     ESP_LOGI( TAG, "C6 radio intentionally disabled in this profile" );
@@ -963,10 +1117,13 @@ bool init( void*, PocketOSPlatformState* s ) {
     update( nullptr, s );
     return true;
 }
+
 void update( void*, PocketOSPlatformState* s ) {
     const uint32_t start = us( nullptr ), now = ms( nullptr );
+
     if ( now - b.last_refresh_log >= 1000 ) {
         b.last_refresh_log = now;
+
         const auto& p = b.refresh_pacing;
         diag(
             "VSYNC locked=%u seq=%lu period_us=%lu stride=%u target_hz=%u effective_millihz=%lu work_us=%lu lead_us=%lu late_starts=%lu missed_frames=%lu missed_refreshes=%lu",
@@ -976,44 +1133,55 @@ void update( void*, PocketOSPlatformState* s ) {
             (unsigned long)p.work_us, (unsigned long)p.lead_us(), (unsigned long)p.late_starts,
             (unsigned long)p.missed_frames, (unsigned long)p.missed_refreshes );
     }
+
     auto& profile = b.poll_profile;
     if ( !profile.loops ) profile.since = now;
     ++profile.loops;
     s->video_ready = b.ready.video && !b.video_fault;
     s->touching = false;
+
     if ( b.ready.touch ) {
         const uint32_t irq =
             b.touch_irq_registered ? b.touch_irq_pending.exchange( 0, std::memory_order_relaxed ) : 0;
         profile.irqs += irq;
+
         const bool line_active = b.touch_irq_registered &&
             gpio_get_level( b.touchscreen->config.int_gpio_num ) ==
                 int( b.touchscreen->config.levels.interrupt );
+
         if ( b.touch_poll.due( now, irq != 0, line_active ) ) {
             ++profile.reads;
+
             uint16_t x = 0, y = 0, strength = 0;
             uint8_t count = 0;
             Point point{};
             const bool ok = read_touch_data();
+
             s->touching = ok &&
                 esp_lcd_touch_get_coordinates( b.touchscreen, &x, &y, &strength, &count, 1 ) && count &&
                 touch( b.rotation, { x, y }, point );
             b.touch_poll.sampled( now, ok, s->touching );
+
             if ( s->touching ) {
                 s->touch_x = uint16_t( point.x );
                 s->touch_y = uint16_t( point.y );
             }
         }
+
         s->touch_ready = b.touch_poll.healthy;
     }
+
     const uint32_t after_touch = us( nullptr );
     profile.touch_us += after_touch - start;
     if ( after_touch - start > profile.touch_max ) profile.touch_max = after_touch - start;
+
     if ( now - b.last_sensor >= 50 || b.last_sensor == 0 ) {
         b.last_sensor = now;
         if ( b.ready.imu ) {
             float ax, ay, az, gx, gy, gz;
             s->imu_ready = bmi270_get_acce_data( b.imu, &ax, &ay, &az ) == ESP_OK &&
                 bmi270_get_gyro_data( b.imu, &gx, &gy, &gz ) == ESP_OK;
+
             if ( s->imu_ready ) {
                 s->accel_x = ax;
                 s->accel_y = ay;
@@ -1024,10 +1192,13 @@ void update( void*, PocketOSPlatformState* s ) {
             }
         }
     }
+
     if ( now - b.last_heap >= 5000 || b.last_heap == 0 ) {
         b.last_heap = now;
+
         const size_t total = heap_caps_get_total_size( MALLOC_CAP_8BIT );
         const size_t free = heap_caps_get_free_size( MALLOC_CAP_8BIT );
+
         s->heap_total_bytes = total <= INT32_MAX ? static_cast<int32_t>( total ) : -1;
         s->heap_free_bytes = free <= INT32_MAX ? static_cast<int32_t>( free ) : -1;
         diag(
@@ -1039,12 +1210,15 @@ void update( void*, PocketOSPlatformState* s ) {
             unsigned( heap_caps_get_minimum_free_size( MALLOC_CAP_SPIRAM ) ),
             (unsigned long)b.diagnostics.dropped );
     }
+
     // Stagger the RTC and power reads rather than bunch both with the IMU.
     if ( now - b.last_slow >= 1000 || b.last_slow == 0 ) {
         b.last_slow = now;
+
         hw::Clock c{};
         s->rtc_ready = read_calendar( c );
         b.rtc_valid = s->rtc_ready;
+
         if ( s->rtc_ready ) {
             s->rtc_hour = c.hour;
             s->rtc_minute = c.minute;
@@ -1056,22 +1230,26 @@ void update( void*, PocketOSPlatformState* s ) {
     } else if ( ( !b.last_power && now - b.last_slow >= 250 ) ||
         ( b.last_power && now - b.last_power >= 1000 ) ) {
         b.last_power = now;
+
         int mv, uv;
         s->power_ready = power_read( mv, uv );
         b.battery_mv = s->power_ready ? mv : -1;
         b.shunt_uv = s->power_ready ? uv : 0;
         s->battery_mv = s->power_ready ? mv : -1;
         s->battery_percent = -1; // INA226 voltage/current monitor, not a fuel gauge.
+
         // Neither the supply source nor the battery state of charge can be
         // inferred reliably from rail voltage alone. Report the raw sample.
         if ( s->power_ready ) ESP_LOGD( TAG, "INA226 bus %d mV, shunt %d uV", mv, uv );
     }
+
     const uint32_t after_sensors = us( nullptr );
     profile.sensor_us += after_sensors - after_touch;
     if ( after_sensors - after_touch > profile.sensor_max ) profile.sensor_max = after_sensors - after_touch;
     s->audio_ready = b.speaker_healthy.load();
     s->microphone_level = b.mic_healthy.load() ? float( b.mic_level.load() ) / 32768.f : 0;
     s->network_ready = radio_ready();
+
     if ( b.radio.failed() ) {
         b.wifi_online = false;
         b.wifi_joining = false;
@@ -1088,15 +1266,21 @@ void update( void*, PocketOSPlatformState* s ) {
         snprintf( s->wifi_ssid, sizeof( s->wifi_ssid ), "-" );
         b.wifi_list = {};
     }
+
     if ( radio_ready() && b.wifi_result.exchange( 0 ) ) {
         uint16_t count = 0;
+
         if ( esp_wifi_scan_get_ap_num( &count ) == ESP_OK ) {
             s->wifi_count = count;
+
             wifi_ap_record_t records[12]{};
             uint16_t n = count > 12 ? 12 : count;
+
             b.wifi_list = {};
+
             if ( n && esp_wifi_scan_get_ap_records( &n, records ) == ESP_OK ) {
                 b.wifi_list.count = uint8_t( n );
+
                 for ( unsigned i = 0; i < n; ++i ) {
                     auto& a = b.wifi_list.entries[i];
                     snprintf(
@@ -1104,6 +1288,7 @@ void update( void*, PocketOSPlatformState* s ) {
                     a.rssi = records[i].rssi;
                     a.auth = uint8_t( records[i].authmode );
                 }
+
                 s->wifi_rssi = records[0].rssi;
                 snprintf( s->wifi_ssid, sizeof( s->wifi_ssid ), "%.31s",
                     reinterpret_cast<const char*>( records[0].ssid ) );
@@ -1111,18 +1296,24 @@ void update( void*, PocketOSPlatformState* s ) {
                 s->wifi_rssi = 0;
                 snprintf( s->wifi_ssid, sizeof( s->wifi_ssid ), "-" );
             }
+
             esp_wifi_clear_ap_list();
         }
+
         b.scan_running = false;
     }
+
     s->wifi_scanning = b.scan_running.load();
+
     if ( radio_ready() && b.wifi_joining && now - b.wifi_join_started > 20000 ) {
         esp_wifi_disconnect();
         b.wifi_joining = false;
     }
+
     if ( b.serial ) {
         uint8_t chunk[32];
         const int n = usb_serial_jtag_read_bytes( chunk, sizeof( chunk ), 0 );
+
         for ( int i = 0; i < n; ++i ) {
             const uint8_t ch = chunk[i];
             if ( ch == 13 || ch == 10 ) {
@@ -1135,12 +1326,15 @@ void update( void*, PocketOSPlatformState* s ) {
             }
         }
     }
+
     const uint32_t after_io = us( nullptr );
     profile.radio_serial_us += after_io - after_sensors;
     extended_update( s );
+
     const uint32_t extended_us = us( nullptr ) - after_io;
     profile.extended_us += extended_us;
     if ( extended_us > profile.extended_max ) profile.extended_max = extended_us;
+
     if ( now - profile.since >= 1000u ) {
         const uint32_t n = profile.loops;
         diag(
@@ -1160,61 +1354,77 @@ void update( void*, PocketOSPlatformState* s ) {
         profile = {};
     }
 }
+
 uint16_t* fb( void*, size_t* n ) {
     if ( n ) *n = b.frame ? Pixels : 0;
     return b.frame;
 }
+
 void damage_tiles( void*, const PocketOSDamageTiles* tiles ) {
     b.damage_tiles = tiles;
 }
+
 void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
     const auto* tiles = b.damage_tiles;
     b.damage_tiles = nullptr;
     b.present_telemetry.begin();
+
     if ( !b.ready.video || b.video_fault || !b.frame || !b.stage || !p ||
         !logical_valid( b.rotation, { x, y, w, h } ) || stride != width( b.rotation ) )
         return;
+
     // The Core contract passes a pointer into its own registered framebuffer.
     size_t off = size_t( y ) * stride + x;
     if ( p != b.frame + off ) return;
+
     Rect damage{ x, y, w, h }, physical_damage{};
     auto& costs = b.rotation_costs[b.rotation / 90];
     const bool ppa_available = b.accelerator.rotate && !b.accelerator.disabled;
+
     // With panel-owned pages the IDF detects the address and skips its
     // CPU copy. A rotated frame needs one physical transform, directly
     // into the inactive panel page, never a further staging-to-LCD copy.
     if ( b.scanout.ready() ) {
         const uint32_t start = us( nullptr );
         uint16_t* page = b.scanout.writable();
+
         if ( !page ) return;
+
         auto route = PresentPath::Software;
         uint32_t rotate_us = 0, diff_us = 0, shadow_us = 0;
         size_t partial_budget = 0, direct_budget = 0;
         RotationPlan plan{};
+
         if ( b.rotation != 0 ) {
             // b.stage is otherwise unused on the panel-owned path; reuse
             // it as the last fenced logical shadow, no extra framebuffer.
             const uint32_t diff_start = us( nullptr );
             partial_budget = costs.budget( size_t( damage.w ) * damage.h, ppa_available );
             direct_budget = costs.direct_budget( ppa_available );
+
             const bool crop_ok = ppa_available && ( b.crop_verified & ( 1u << ( b.rotation / 90 ) ) );
+
             // At most half a frame: ~22 ms at the measured active-DMA rate.
             // A crop is optional and never affects scanout page ownership.
             const size_t crop_budget = crop_ok ? Pixels / 2 : 0;
+
             plan = tiles ? b.rotated_scanout.plan_tiles(
                                b.rotation, damage, tiles, b.force_full, direct_budget, crop_budget )
                          : b.rotated_scanout.plan( b.rotation, damage, b.frame, b.stage, b.force_full,
                                partial_budget, direct_budget );
             diff_us = us( nullptr ) - diff_start;
             costs.compare( diff_us, plan.compared_pixels );
+
             if ( plan.work == RotationWork::Skip ) {
                 ++b.skipped_present;
                 b.present_telemetry.skip( diff_us );
                 return;
             }
+
             const uint32_t rotate_start = us( nullptr );
             b.last_damage_pixels = plan.changed.area( width( b.rotation ), height( b.rotation ) );
             b.last_repair_pixels = plan.repair_pixels;
+
             bool partial_done = false;
 #if CONFIG_POCKETOS_TAB5_PPA
             if ( plan.cropped ) {
@@ -1222,6 +1432,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
                 plan.repair.blocks( width( b.rotation ), height( b.rotation ), [&]( Rect a ) {
                     if ( ok ) ok = ppa_crop( page, b.frame, b.rotation, a );
                 } );
+
                 if ( ok ) {
                     route = PresentPath::Accelerated;
                     partial_done = true;
@@ -1237,6 +1448,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
                 route = PresentPath::Software;
                 partial_done = true;
             }
+
             if ( !partial_done ) {
                 plan.work = RotationWork::Full;
                 plan.rotated_pixels = Pixels;
@@ -1244,15 +1456,19 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
                     { 0, 0, width( b.rotation ), height( b.rotation ) }, b.frame, Pixels, width( b.rotation ),
                     physical_damage, costs.prefer_ppa( ppa_available ) );
             }
+
             rotate_us = us( nullptr ) - rotate_start;
+
             if ( route == PresentPath::Rejected ) {
                 b.rotated_scanout.reset();
                 b.force_full = true;
                 return;
             }
+
             b.rotated_pixels += plan.rotated_pixels;
             b.compared_pixels += plan.compared_pixels;
             b.shadow_pixels += plan.shadow_pixels;
+
             if ( route == PresentPath::Accelerated ) {
                 ++b.ppa_rotates;
                 b.ppa_rotate_us += rotate_us;
@@ -1262,17 +1478,22 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
             }
         } else if ( page != b.frame )
             return;
+
         wait_refresh_submit_window();
+
         const uint32_t submit_start = us( nullptr );
         if ( !b.scanout.submit( page ) ) return;
+
         // Full cache writeback is intentional: a deferred logical restore
         // may have written pixels outside the app damage on this back page.
         const bool ok = esp_lcd_panel_draw_bitmap( b.lcd.panel, 0, 0, PW, PH, page ) == ESP_OK;
         const uint32_t submitted = us( nullptr );
+
         // Discard any event from BEFORE or DURING draw_bitmap; wait for a
         // subsequent DMA completion that has selected the submitted page.
         // ISR and the app run on the installing core (CPU0).
         if ( ok ) xSemaphoreTake( b.refresh_done, 0 );
+
         if ( !ok || xSemaphoreTake( b.refresh_done, pdMS_TO_TICKS( 150 ) ) != pdTRUE ||
             !b.scanout.complete() ) {
             b.scanout.fault();
@@ -1281,28 +1502,37 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
             ESP_LOGE( TAG, "SCANOUT fence failed; pages quarantined, restart to recover" );
             return;
         }
+
         const uint32_t fenced = us( nullptr );
         b.refresh_pacing.presented( read_refresh() );
+
         if ( b.rotation != 0 ) {
             b.rotated_scanout.commit( plan, b.rotation, b.frame, b.stage );
+
             if ( !plan.direct )
                 shadow_us = us( nullptr ) - fenced;
             else
                 ++b.damage_direct_count;
+
             if ( plan.work == RotationWork::Full )
                 costs.full( route, rotate_us );
             else if ( route == PresentPath::Software )
                 costs.partial( rotate_us, plan.rotated_pixels );
+
             costs.shadow( shadow_us, plan.shadow_pixels );
         }
+
         const uint32_t end = us( nullptr );
         b.present_telemetry.finish(
             true, b.rotation, route, rotate_us, submitted - submit_start, fenced - submitted );
+
         if ( b.rotation != 0 )
             b.present_telemetry.work( diff_us, shadow_us, plan.changed_pixels, plan.rotated_pixels );
+
         if ( b.rotation == 0 ) b.frame = b.scanout.writable();
         ++b.flip_count;
         b.fence_us += fenced - submitted;
+
         const bool full = b.rotation != 0 ? plan.work == RotationWork::Full
                                           : b.force_full || size_t( damage.w ) * damage.h == Pixels;
         b.force_full = false;
@@ -1310,6 +1540,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
         b.submit_us += submitted - submit_start;
         if ( b.rotation == 0 ) ++b.direct_count;
         if ( route == PresentPath::Accelerated ) ++b.ppa_count;
+
         if ( full ) {
             ++b.full_count;
             b.full_us += end - start;
@@ -1317,6 +1548,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
             ++b.partial_count;
             b.partial_us += end - start;
         }
+
         if ( ( b.full_count + b.partial_count ) % 120 == 0 ) {
             diag(
                 "PRESENT count full=%lu partial=%lu ppa=%lu avg_full_us=%llu avg_partial_us=%llu direct=%lu avg_prepare_us=%llu avg_submit_us=%llu flips=%lu avg_fence_us=%llu skipped=%lu",
@@ -1326,6 +1558,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
                 (unsigned long)b.direct_count, (unsigned long long)( b.prepare_us / b.flip_count ),
                 (unsigned long long)( b.submit_us / b.flip_count ), (unsigned long)b.flip_count,
                 (unsigned long long)( b.fence_us / b.flip_count ), (unsigned long)b.skipped_present );
+
             // Logical traffic estimate, not a PSRAM bus transaction counter.
             // Each transform/compare/shadow pixel reads or writes 2 RGB565
             // bytes on each side. Scanout/cache effects are separate.
@@ -1336,6 +1569,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
                 (unsigned long long)( 4 * ( b.rotated_pixels + b.compared_pixels + b.shadow_pixels ) ),
                 (unsigned long)b.cpu_rotates, (unsigned long long)b.cpu_rotate_us,
                 (unsigned long)b.ppa_rotates, (unsigned long long)b.ppa_rotate_us );
+
             if ( b.rotation != 0 )
                 diag(
                     "ROTATE_COST r=%d cpu_full_us=%lu ppa_full_us=%lu cpu_partial_equiv_us=%lu diff_equiv_us=%lu shadow_equiv_us=%lu budget_pixels=%lu direct_budget_pixels=%lu direct_damage=%lu crop_n=%lu damage_pixels=%lu repair_pixels=%lu",
@@ -1346,18 +1580,22 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
                     (unsigned long)b.crop_rotates, (unsigned long)b.last_damage_pixels,
                     (unsigned long)b.last_repair_pixels );
         }
+
         return;
     }
+
     if ( b.force_full ) {
         damage = { 0, 0, width( b.rotation ), height( b.rotation ) };
         p = b.frame;
         off = 0;
     }
+
     const uint32_t start = us( nullptr );
     const uint16_t* band = portrait_band( b.frame, Pixels, b.rotation, damage, physical_damage );
     const bool direct = band != nullptr;
     auto route = PresentPath::Software;
     uint32_t rotate_us = 0;
+
     if ( !direct ) {
         const uint32_t rotate_start = us( nullptr );
         route = present( b.accelerator, b.stage, Pixels, b.rotation, damage, p, Pixels - off, stride,
@@ -1366,18 +1604,23 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
         if ( route == PresentPath::Rejected ) return;
         band = b.stage + size_t( physical_damage.y ) * PW;
     }
+
     const bool full = size_t( damage.w ) * damage.h == Pixels;
+
     // Full-width band is contiguous. Non-DMA2D IDF copies synchronously;
     // the frame/staging source stays immutable for the duration of this call.
     // A rotation always forces full staging rebuild before partial updates.
     const int top = physical_damage.y, bottom = top + physical_damage.h;
     const uint32_t submit_start = us( nullptr );
+
     if ( esp_lcd_panel_draw_bitmap( b.lcd.panel, 0, top, PW, bottom, band ) != ESP_OK ) {
         b.video_fault = true;
         ESP_LOGE( TAG, "DSI present failed; restart to recover" );
         return;
     }
+
     b.force_full = false;
+
     const uint32_t end = us( nullptr ), elapsed = end - start;
     if ( b.rotation != 0 && full ) costs.full( route, rotate_us );
     b.present_telemetry.finish( false, b.rotation, route, rotate_us, end - submit_start, 0 );
@@ -1385,6 +1628,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
     b.submit_us += end - submit_start;
     if ( direct ) ++b.direct_count;
     if ( route == PresentPath::Accelerated ) ++b.ppa_count;
+
     if ( full ) {
         ++b.full_count;
         b.full_us += elapsed;
@@ -1392,6 +1636,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
         ++b.partial_count;
         b.partial_us += elapsed;
     }
+
     if ( ( b.full_count + b.partial_count ) % 120 == 0 ) {
         diag(
             "PRESENT count full=%lu partial=%lu ppa=%lu avg_full_us=%llu avg_partial_us=%llu direct=%lu avg_prepare_us=%llu avg_submit_us=%llu",
@@ -1403,13 +1648,17 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* p, int stride ) {
             (unsigned long long)( b.submit_us / ( uint64_t( b.full_count ) + b.partial_count ) ) );
     }
 }
+
 bool present_profile( void*, PocketOSPresentProfile* out ) {
     return b.present_telemetry.take( out );
 }
+
 void orientation( void*, int r ) {
     if ( !rotation_ok( r ) ) return;
+
     const int panel = panel_rotation( r );
     if ( panel == b.rotation ) return;
+
     if ( b.scanout.ready() ) {
         // Core materialized the last logical frame before asking us to
         // change its layout. These copies occur only on orientation changes.
@@ -1421,13 +1670,16 @@ void orientation( void*, int r ) {
             memcpy( b.frame, b.scratch, Pixels * 2 );
         }
     }
+
     b.rotation = panel;
     b.force_full = true;
     b.rotated_scanout.reset();
 }
+
 void brightness( void*, int n ) {
     if ( b.ready.video ) bsp_display_brightness_set( n < 0 ? 0 : n > 100 ? 100 : n );
 }
+
 void tone( void*, int hz, int duration ) {
     Tone t;
     if ( b.speaker_healthy && b.tones && tone_begin( t, hz, duration ) ) {
@@ -1435,24 +1687,30 @@ void tone( void*, int hz, int duration ) {
         xQueueSend( b.tones, &c, 0 );
     }
 }
+
 void volume( void*, int v ) {
     b.volume = v < 0 ? 0 : v > 100 ? 100 : v;
 }
+
 void scan( void* ) {
     if ( !radio_ready() || b.scan_running.exchange( true ) ) return;
     if ( esp_wifi_scan_start( nullptr, false ) != ESP_OK ) b.scan_running = false;
 }
+
 struct UsbGuard {
     bool locked = false, usb = false;
     SemaphoreHandle_t lock = nullptr;
+
     explicit UsbGuard( const char* path ) : usb( path && strncmp( path, "/usb/", 5 ) == 0 ) {
         lock = usb ? b.usb_lock : b.sd_lock;
         if ( lock ) locked = xSemaphoreTake( lock, pdMS_TO_TICKS( 100 ) ) == pdTRUE;
     }
+
     ~UsbGuard() {
         if ( locked ) xSemaphoreGive( lock );
     }
 };
+
 const char* storage_root( const UsbGuard& guard, const char*& path ) {
     if ( guard.usb ) {
         if ( !guard.locked || !b.usb_mib.load() ) return nullptr;
@@ -1461,27 +1719,36 @@ const char* storage_root( const UsbGuard& guard, const char*& path ) {
     }
     return guard.locked && b.ready.sd ? SDROOT : nullptr;
 }
+
 bool storage_read( void*, const char* path, void* out, size_t cap, size_t* n ) {
     if ( n ) *n = 0;
+
     char resolved[256];
     UsbGuard guard( path );
     const char* root = storage_root( guard, path );
+
     if ( !root || !out || !storage_path( root, path, resolved, sizeof( resolved ) ) ) return false;
+
     FILE* f = fopen( resolved, "rb" );
     if ( !f ) return false;
+
     const long length = fseek( f, 0, SEEK_END ) == 0 ? ftell( f ) : -1;
     const bool fits = length >= 0 && uint64_t( length ) <= cap && fseek( f, 0, SEEK_SET ) == 0;
     size_t len = fits ? fread( out, 1, size_t( length ), f ) : 0;
     const bool read_ok = fits && len == size_t( length ) && !ferror( f );
     const bool closed = fclose( f ) == 0;
+
     if ( read_ok && closed && n ) *n = len;
     return read_ok && closed;
 }
+
 bool storage_write( void*, const char* path, const void* data, size_t n ) {
     char resolved[256];
     UsbGuard guard( path );
     const char* root = storage_root( guard, path );
+
     if ( !root || ( !data && n ) || !storage_path( root, path, resolved, sizeof( resolved ) ) ) return false;
+
     // Make directories only inside PocketOS' dedicated folder. No card format.
     for ( char* q = resolved + ( guard.usb ? strlen( "/usb" ) : strlen( BSP_SD_MOUNT_POINT ) ) + 1; *q; ++q )
         if ( *q == '/' ) {
@@ -1489,24 +1756,32 @@ bool storage_write( void*, const char* path, const void* data, size_t n ) {
             mkdir( resolved, 0770 );
             *q = '/';
         }
+
     FILE* f = fopen( resolved, "wb" );
     if ( !f ) return false;
+
     const bool written = !n || fwrite( data, 1, n, f ) == n;
     const bool flushed = fflush( f ) == 0;
     const bool closed = fclose( f ) == 0;
+
     return written && flushed && closed;
 }
+
 void serial_write( void*, const char* text ) {
     if ( text ) queue_diag( "%s", text );
 }
+
 void console_write( void*, const char* text ) {
     if ( text ) queue_diag( "%s", text );
 }
+
 void restart( void* ) {
     esp_restart();
 }
 #include "extended.hpp"
 }
+
+
 PocketOSPlatform pocket_os_platform_default() {
     PocketOSPlatform p{};
     p.user = &b;
@@ -1539,23 +1814,29 @@ PocketOSPlatform pocket_os_platform_default() {
     p.restart = restart;
     return p;
 }
+
 extern "C" void app_main() {
     auto platform = pocket_os_platform_default();
     void* mem = heap_caps_aligned_alloc(
         alignof( PocketOS ), sizeof( PocketOS ), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT );
+
     if ( !mem ) {
         ESP_LOGE( TAG, "PocketOS state allocation failed" );
         return;
     }
+
     auto* os = new ( mem )
         PocketOS( platform, hw::Provider{ hw::Version, &b, peripheral_call, peripheral_release } );
+
     if ( !os->init() ) {
         ESP_LOGE( TAG, "PocketOS native boot failed" );
         os->~PocketOS();
         heap_caps_free( mem );
         return;
     }
+
     ESP_LOGI( TAG, "PocketOS native ESP-IDF boot; no RAITH or Arduino" );
+
     // app_main runs on CPU0. A successful page flip already waited for
     // refresh, and SleepyCore applies its own frame budget. Do not pay a
     // second RTOS tick on top of it. Keep yielding on non-scanout loops and
@@ -1563,6 +1844,7 @@ extern "C" void app_main() {
     for ( ;; ) {
         const uint32_t before = b.flip_count, yields = b.yield_count;
         os->loop();
+
         if ( b.yield_count == yields && ( b.flip_count == before || ( b.flip_count % 16u ) == 0 ) ) {
             const uint32_t idle_start = us( nullptr );
             platform.delay_ms( platform.user, 1 );

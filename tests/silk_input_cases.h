@@ -54,6 +54,7 @@ inline void check_release(
 inline void tap_and_idle() {
     SilkInput input;
     int x = 0, y = 0;
+
     SILK_CHECK( !input.tap_pending( x, y ) );
     SILK_CHECK( input.sample( false, 0, 0, 0, false ).count == 0 );
     SILK_CHECK( !input.tap_pending( x, y ) );
@@ -74,6 +75,7 @@ inline void drag_jitter_and_last_sample() {
     SILK_CHECK( input.sample( true, 32, 40, 103, false ).count == 0 );
     check_drag( input.sample( true, 31, 39, 104, false ), 31, 39, -1, -2 );
     SILK_CHECK( input.sample( true, 30, 38, 105, false ).count == 0 );
+
     // Release uses the last sample, including sub-threshold drag movement.
     check_release( input.sample( false, 0, 0, 110, false ), E::Tap, 30, 38, 0, -2, 10 );
 }
@@ -81,9 +83,12 @@ inline void drag_jitter_and_last_sample() {
 inline void check_displacement( int dx, int dy, E expected ) {
     SilkInput input;
     check_start( input.sample( true, 100, 100, 500, false ), 100, 100 );
+
     const uint16_t x = static_cast<uint16_t>( 100 + dx );
     const uint16_t y = static_cast<uint16_t>( 100 + dy );
+
     check_drag( input.sample( true, x, y, 501, false ), x, y, dx, dy );
+
     // What a control shows under the finger is what the release will do.
     int px = -1, py = -1;
     SILK_CHECK( input.tap_pending( px, py ) == ( expected == E::Tap ) );
@@ -114,6 +119,7 @@ inline void boot_lifecycle() {
     SILK_CHECK( input.sample( false, 0, 0, 30, true ).count == 0 );
     SILK_CHECK( input.sample( false, 0, 0, 40, false ).count == 0 );
     check_start( input.sample( true, 20, 20, 50, true ), 20, 20 );
+
     // Preserve the existing lifecycle: if boot ends during a touch, release
     // is classified from the original down sample.
     check_release( input.sample( false, 0, 0, 70, false ), E::Tap, 20, 20, 0, 0, 20 );
@@ -142,6 +148,7 @@ inline void routing_matrix() {
     constexpr E event_types[] = { E::Tap, E::SwipeLeft, E::SwipeRight, E::SwipeUp, E::SwipeDown, E::DragStart,
         E::Drag, E::DragEnd, E::KeyLeft, E::KeyRight, E::KeyUp, E::KeyDown, E::KeyActivate, E::KeyNextPage,
         E::KeyPreviousPage, E::KeyEscape, static_cast<E>( 255 ) };
+
     for ( const E type : event_types ) {
         for ( const bool home : { false, true } ) {
             for ( const bool owns_vertical : { false, true } ) {
@@ -155,11 +162,13 @@ inline void routing_matrix() {
                             : action == 1                        ? SilkRoute::Home
                             : action == 2                        ? SilkRoute::Pulse
                                                                  : SilkRoute::ActiveApp;
+
                         SILK_CHECK( silk_route( type, home, action, owns_vertical, edge ) == expected );
                     }
             }
         }
     }
+
     // Reject arbitrary large registry values without translating them to an
     // action, and preserve compile-time usability.
     static_assert( silk_route( E::SwipeUp, false, 1, false, true ) == SilkRoute::Home );
@@ -169,6 +178,7 @@ inline void routing_matrix() {
 
 inline void vertical_edge_boundaries() {
     using pocketos::silk_vertical_edge;
+
     // Independent exact boundaries: 135 rows => 14 reserved rows; 480 => 48.
     for ( const int height : { 135, 240, 480, 720, 1280, 1920 } ) {
         const int boundary = height == 135 ? 121 : height * 9 / 10;
@@ -179,6 +189,7 @@ inline void vertical_edge_boundaries() {
         auto down = []( int start ) {
             return PocketOSEvent{ E::SwipeDown, 0, static_cast<int16_t>( start + 40 ), 0, 40 };
         };
+
         SILK_CHECK( silk_vertical_edge( up( boundary ), height ) );
         SILK_CHECK( silk_vertical_edge( up( height - 1 ), height ) );
         SILK_CHECK( !silk_vertical_edge( up( boundary - 1 ), height ) );
@@ -190,6 +201,7 @@ inline void vertical_edge_boundaries() {
         SILK_CHECK( !silk_vertical_edge( PocketOSEvent{ E::SwipeUp }, height ) );
         SILK_CHECK( !silk_vertical_edge( PocketOSEvent{ E::SwipeDown }, height ) );
     }
+
     SILK_CHECK( !silk_vertical_edge( PocketOSEvent{ E::SwipeUp, 0, 10, 0, -40 }, 0 ) );
 }
 
@@ -201,34 +213,42 @@ inline void interleaved_instances_stress() {
     const E outcomes[] = { E::Tap, E::SwipeRight, E::SwipeLeft, E::SwipeDown, E::SwipeUp };
     const int dx[] = { 1, 35, -35, 0, 0 };
     const int dy[] = { -1, 0, 0, 35, -35 };
+
     for ( unsigned i = 0; i < count; ++i ) {
         // LCG provides reproducible variation in coordinates and cases.
         seed = seed * 1664525u + 1013904223u;
+
         const unsigned k = ( seed >> 17 ) % 5;
         const unsigned j = ( k + 2 ) % 5;
         const uint16_t x = static_cast<uint16_t>( 100 + ( seed % 1200 ) );
         const uint16_t y = static_cast<uint16_t>( 100 + ( ( seed >> 10 ) % 800 ) );
         const uint16_t x2 = static_cast<uint16_t>( x + 80 );
         const uint16_t y2 = static_cast<uint16_t>( y + 90 );
+
         check_start( a.sample( true, x, y, tick, false ), x, y );
         check_start( b.sample( true, x2, y2, tick + 1, false ), x2, y2 );
+
         const auto ax = static_cast<uint16_t>( x + dx[k] );
         const auto ay = static_cast<uint16_t>( y + dy[k] );
         const auto bx = static_cast<uint16_t>( x2 + dx[j] );
         const auto by = static_cast<uint16_t>( y2 + dy[j] );
         const auto am = a.sample( true, ax, ay, tick + 2, false );
         const auto bm = b.sample( true, bx, by, tick + 3, false );
+
         if ( k == 0 )
             SILK_CHECK( am.count == 0 );
         else
             check_drag( am, ax, ay, dx[k], dy[k] );
+
         if ( j == 0 )
             SILK_CHECK( bm.count == 0 );
         else
             check_drag( bm, bx, by, dx[j], dy[j] );
+
         int px = 0, py = 0;
         SILK_CHECK( a.tap_pending( px, py ) == ( k == 0 ) );
         SILK_CHECK( b.tap_pending( px, py ) == ( j == 0 ) );
+
         // Releases interleave in reverse order. Interaction state, gesture
         // classification and timestamps must remain isolated per instance.
         check_release( b.sample( false, 0, 0, tick + 4, false ), outcomes[j], bx, by, dx[j], dy[j], 3 );
@@ -236,6 +256,7 @@ inline void interleaved_instances_stress() {
         tick += 7;
     }
 }
+
 inline void run() {
     tap_and_idle();
     drag_jitter_and_last_sample();

@@ -62,30 +62,39 @@ __attribute__( ( import_module( "pocket_host" ), import_name( "math_fmod" ) ) ) 
 extern "C" int atexit( void ( * )() ) {
     return 0;
 }
+
 extern "C" float atan2f( float y, float x ) {
     return host_atan2( y, x );
 }
+
 extern "C" float powf( float x, float y ) {
     return host_pow( x, y );
 }
+
 extern "C" float expf( float x ) {
     return host_exp( x );
 }
+
 extern "C" float logf( float x ) {
     return host_log( x );
 }
+
 extern "C" float log10f( float x ) {
     return host_log10( x );
 }
+
 extern "C" float tanf( float x ) {
     return host_tan( x );
 }
+
 extern "C" float fmodf( float x, float y ) {
     return static_cast<float>( host_fmod( x, y ) );
 }
+
 extern "C" double fmod( double x, double y ) {
     return host_fmod( x, y );
 }
+
 void pocket_os_riddim_reset_transport();
 
 namespace {
@@ -106,21 +115,26 @@ alignas( PocketOS ) unsigned char storage[sizeof( PocketOS )];
 PocketOS* os = nullptr;
 pocketos_web::AudioPump audio_pump;
 bool looping = false;
+
 bool stream_pcm( void*, pocketos_web::Render render, void* user ) {
     const bool ok =
         audio_pump.stream( render, user, []( bool start ) { return host_stream_start( start ) == 1; } );
     if ( ok && render ) looping = false;
     return ok;
 }
+
 bool capture_pcm( void*, pocketos_web::Receive receive, void* user ) {
     return audio_pump.capture( receive, user, []( bool start ) { return host_capture_start( start ) == 1; } );
 }
+
 bool loop_pcm( void*, const int16_t* p, size_t frames, uint32_t rate, uint8_t channels ) {
     if ( p && audio_pump.render ) return false;
+
     const bool ok = host_loop_pcm( p, frames, rate, channels, p ? 1 : 0 ) == 1;
     if ( ok ) looping = p != nullptr;
     return ok;
 }
+
 bool queue_loop( void*, const int16_t* p, size_t frames, uint32_t rate, uint8_t channels ) {
     return looping && p && host_loop_pcm( p, frames, rate, channels, 2 ) == 1;
 }
@@ -146,14 +160,17 @@ void update( void*, PocketOSPlatformState* s ) {
         host_capture_read );
     s->storage_ready = host_storage_ready() != 0;
     s->network_ready = host_network_online() == 1;
+
     const int battery = host_battery_read();
     s->power_ready = battery >= 0 && ( battery / 2 ) <= 100;
     s->battery_percent = s->power_ready ? battery / 2 : 0;
     s->charging = s->power_ready && ( battery & 1 );
     s->battery_mv = 0;
     s->usb_power = false;
+
     float motion[6] = {};
     s->imu_ready = host_imu_read( motion ) == 1;
+
     if ( s->imu_ready ) {
         s->accel_x = motion[0];
         s->accel_y = motion[1];
@@ -162,49 +179,62 @@ void update( void*, PocketOSPlatformState* s ) {
         s->gyro_y = motion[4];
         s->gyro_z = motion[5];
     }
+
     const int seconds = host_clock_seconds();
     s->rtc_ready = seconds >= 0 && seconds < 86400;
+
     if ( s->rtc_ready ) {
         s->rtc_hour = seconds / 3600;
         s->rtc_minute = ( seconds / 60 ) % 60;
         s->rtc_second = seconds % 60;
     }
+
     const int date = host_clock_date();
     s->rtc_year = date > 0 ? static_cast<uint16_t>( date / 10000 ) : 0;
     s->rtc_month = date > 0 ? static_cast<uint8_t>( ( date / 100 ) % 100 ) : 0;
     s->rtc_day = date > 0 ? static_cast<uint8_t>( date % 100 ) : 0;
+
     // The guest storage bridge has a per-file bound; do not report host disk space.
     s->storage_mb = 0;
 }
+
 bool init( void* u, PocketOSPlatformState* s ) {
     update( u, s );
     return true;
 }
+
 uint32_t millis( void* ) {
     return time_ms;
 }
+
 uint32_t micros( void* ) {
     return host_clock_micros();
 }
+
 uint16_t* fb( void*, size_t* n ) {
     if ( n ) *n = W * H;
     return pixels;
 }
+
 void blit( void*, int, int, int, int, const uint16_t*, int ) {
     ++blits;
 }
+
 bool read( void*, const char* path, void* data, size_t cap, size_t* n ) {
     if ( n ) *n = 0;
+
     const int count = host_read( path, data, cap );
     if ( count < 0 || static_cast<size_t>( count ) > cap ) return false;
     if ( n ) *n = static_cast<size_t>( count );
     return true;
 }
+
 PocketOSStorageReadResult read_checked( void*, const char* path, void* out, size_t cap, size_t* n ) {
     using R = PocketOSStorageReadResult;
     if ( n ) *n = 0;
     if ( !path || !out || !n || !cap ) return R::InvalidArgument;
     if ( !host_storage_ready() ) return R::Unavailable;
+
     const int count = host_read( path, out, cap );
     if ( count == -2 ) return R::Missing;
     if ( count == -3 ) return R::BufferTooSmall;
@@ -212,28 +242,37 @@ PocketOSStorageReadResult read_checked( void*, const char* path, void* out, size
     *n = static_cast<size_t>( count );
     return R::Ok;
 }
+
 bool write( void*, const char* path, const void* data, size_t n ) {
     return host_write( path, data, n ) == 1;
 }
+
 void tone( void*, int hz, int ms ) {
     host_tone( hz, ms );
 }
+
 bool pcm( void*, const int16_t* data, size_t count, uint32_t rate, uint8_t channels ) {
     return host_pcm( data, count, rate, channels ) == 1;
 }
+
 void volume( void*, int v ) {
     host_volume( v );
 }
+
 int http( void*, const char* method, const char* url, const char* body, char* output, size_t capacity ) {
     if ( !method || strcmp( method, "GET" ) != 0 || body || !output || !capacity ) return -1;
     return host_http_get( url, output, capacity );
 }
+
 void restart( void* ) {
     reset = true;
 }
 }
+
+
 extern "C" int32_t kernel() {
     if ( os ) return -1;
+
     PocketOSPlatform p;
     p.video_width = W;
     p.video_height = H;
@@ -259,41 +298,51 @@ extern "C" int32_t kernel() {
     os = new ( storage ) PocketOS( p );
     return os->init() ? 0x1337 : -2;
 }
+
 extern "C" int32_t pocket_frame( uint32_t ms ) {
     if ( !os || ms < time_ms ) return -1;
     time_ms = ms;
     os->loop();
     return 0;
 }
+
 extern "C" void pocket_suspend_audio() {
     if ( !os ) return;
+
     const bool active = audio_pump.render || audio_pump.receive || looping;
     stream_pcm( nullptr, nullptr, nullptr );
     capture_pcm( nullptr, nullptr, nullptr );
     loop_pcm( nullptr, nullptr, 0, 0, 0 );
+
     if ( active ) {
         pocket_os_riddim_reset_transport();
         os->invalidate();
     }
 }
+
 extern "C" void pocket_touch( int pressed, int px, int py ) {
     down = pressed != 0;
     x = static_cast<uint16_t>( pocketos::clamp_int( px, 0, W - 1 ) );
     y = static_cast<uint16_t>( pocketos::clamp_int( py, 0, H - 1 ) );
 }
+
 extern "C" void pocket_keyboard_present( int present ) {
     if ( os ) pocketos::S( os )->hw.hardware_keyboard = present != 0;
 }
+
 extern "C" int pocket_text_focus() {
     return os && pocketos::S( os )->hw.field_text_focus;
 }
+
 extern "C" int pocket_text_key( unsigned code ) {
     if ( !pocket_text_focus() || code > TextKeyRight ) return 0;
     return pocketos::S( os )->hw.enqueue_text_key( static_cast<uint16_t>( code ) );
 }
+
 extern "C" void pocket_keys( unsigned mask ) {
     keys = mask & 255u;
 }
+
 extern "C" void pocket_action( unsigned action ) {
     switch ( action ) {
     case 0:
@@ -316,9 +365,12 @@ extern "C" void pocket_action( unsigned action ) {
         break;
     }
 }
+
 extern "C" int pocket_input_probe( unsigned field ) {
     if ( !os ) return 0;
+
     auto& reg = pocketos::S( os )->service_registry;
+
     switch ( field ) {
     case 0:
         return static_cast<int>( reg.get_float( "/INPUT/move_x" ) );
@@ -344,74 +396,95 @@ extern "C" int pocket_input_probe( unsigned field ) {
         return 0;
     }
 }
+
 extern "C" uint16_t* pocket_pixels() {
     return pixels;
 }
+
 extern "C" int pocket_width() {
     return W;
 }
+
 extern "C" int pocket_height() {
     return H;
 }
+
 extern "C" uint32_t pocket_blits() {
     return blits;
 }
+
 extern "C" uint32_t pocket_count() {
     return os ? pocketos::S( os )->app_count : 0;
 }
+
 extern "C" const char* pocket_active() {
     if ( !os ) return "";
     auto* s = pocketos::S( os );
     return s->boot_active ? "SILK" : s->apps[s->current_app].id;
 }
+
 extern "C" int pocket_alert() {
     return os && pocketos::S( os )->silk.view().alert_active;
 }
+
 extern "C" int pocket_transition_active() {
     return os && pocketos::S( os )->silk.transition_active();
 }
+
 extern "C" int pocket_reset() {
     return reset;
 }
+
 extern "C" char* pocket_command_buffer() {
     return command;
 }
+
 extern "C" int pocket_command( unsigned n ) {
     if ( !os || n >= sizeof command || pocketos::S( os )->boot_active ) return 0;
     command[n] = 0;
     return pocket_os_console_execute( *os, command ) ? 1 : 0;
 }
+
 extern "C" const char* pocket_clock_text() {
     return os ? pocketos::S( os )->service_registry.get_string( "/DATETIME/hhmmss", "" ) : "";
 }
+
 extern "C" const char* pocket_ipc_payload() {
     static PocketOSIPCMessage message;
     return os && os->app_ipc_read( "EVENTRX", 0, message ) ? message.payload : "";
 }
+
 extern "C" int pocket_perf_complete() {
     if ( !os ) return 0;
+
     for ( size_t i = 0; i < pocket_os_console_output_count( *os ); ++i ) {
         const char* line = pocket_os_console_output_line( *os, i );
         if ( line && strcmp( line, "Benchmarks: 31 / 31" ) == 0 ) return 1;
     }
+
     return 0;
 }
+
 extern "C" int pocket_imu_ready() {
     return os && pocketos::S( os )->service_registry.get_bool( "/ORIENT/ready" );
 }
+
 extern "C" float pocket_imu_roll() {
     return os ? pocketos::S( os )->service_registry.get_float( "/ORIENT/roll" ) : 0;
 }
+
 extern "C" int pocket_power_percent() {
     return os && pocketos::S( os )->service_registry.get_bool( "/POWER/ready" )
         ? pocketos::S( os )->service_registry.get_int( "/POWER/percent" )
         : -1;
 }
+
 extern "C" int pocket_power_charging() {
     return os && pocketos::S( os )->service_registry.get_bool( "/POWER/ready" )
         ? int( pocketos::S( os )->service_registry.get_bool( "/POWER/charging" ) )
         : -1;
 }
+
 extern "C" int pocket_network_status() {
     return os ? pocketos::S( os )->service_registry.get_int( "/NETWORK/browser_online", -1 ) : -1;
 }

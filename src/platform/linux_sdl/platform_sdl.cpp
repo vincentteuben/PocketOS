@@ -68,46 +68,55 @@ struct SDL_Texture;
 struct SDL_Rect {
     int x, y, w, h;
 };
+
 struct SDL_DisplayMode {
     Uint32 format;
     int w, h, refresh_rate;
     void* driverdata;
 };
+
 struct SDL_Keysym {
     int scancode;
     Sint32 sym;
     Uint16 mod;
     Uint32 unused;
 };
+
 struct SDL_KeyboardEvent {
     Uint32 type, timestamp, windowID;
     Uint8 state, repeat, padding2, padding3;
     SDL_Keysym keysym;
 };
+
 struct SDL_TextInputEvent {
     Uint32 type, timestamp, windowID;
     char text[32];
 };
+
 struct SDL_WindowEvent {
     Uint32 type, timestamp, windowID;
     Uint8 event, padding1, padding2, padding3;
     Sint32 data1, data2;
 };
+
 struct SDL_MouseMotionEvent {
     Uint32 type, timestamp, windowID, which, state;
     Sint32 x, y, xrel, yrel;
 };
+
 struct SDL_MouseButtonEvent {
     Uint32 type, timestamp, windowID, which;
     Uint8 button, state, clicks, padding1;
     Sint32 x, y;
 };
+
 struct SDL_TouchFingerEvent {
     Uint32 type, timestamp;
     Sint64 touchId, fingerId;
     float x, y, dx, dy, pressure;
     Uint32 windowID;
 };
+
 union SDL_Event {
     Uint32 type;
     SDL_KeyboardEvent key;
@@ -118,9 +127,11 @@ union SDL_Event {
     SDL_TouchFingerEvent tfinger;
     Uint8 padding[56];
 };
+
 static_assert( sizeof( SDL_Event ) == 56, "SDL2 event ABI mismatch" );
 
 using SDL_AudioCallback = void ( * )( void*, Uint8*, int );
+
 struct SDL_AudioSpec {
     int freq;
     SDL_AudioFormat format;
@@ -295,9 +306,11 @@ struct SDLApi {
 #endif
 constexpr int portrait_width = POCKETOS_SDL_PORTRAIT_WIDTH;
 constexpr int portrait_height = POCKETOS_SDL_PORTRAIT_HEIGHT;
+
 constexpr int device_width( int orientation ) {
     return orientation % 180 ? portrait_height : portrait_width;
 }
+
 constexpr int device_height( int orientation ) {
     return orientation % 180 ? portrait_width : portrait_height;
 }
@@ -347,6 +360,7 @@ struct LinuxSDLState {
         return (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>( Clock::now() - start )
             .count();
     }
+
     uint32_t us() const {
         return (uint32_t)std::chrono::duration_cast<std::chrono::microseconds>( Clock::now() - start )
             .count();
@@ -389,10 +403,12 @@ void set_touch( PocketOSPlatformState& st, int x, int y, bool down ) {
     auto& s = PLATFORM;
     const int width = device_width( s.orientation );
     const int height = device_height( s.orientation );
+
     if ( s.orientation == 180 ) {
         x = width - 1 - x;
         y = height - 1 - y;
     }
+
     st.touch_x = (uint16_t)std::clamp( x, 0, width - 1 );
     st.touch_y = (uint16_t)std::clamp( y, 0, height - 1 );
     st.touching = down;
@@ -432,6 +448,7 @@ bool platform_init( void*, PocketOSPlatformState* state ) {
     int console_x = SDL_WINDOWPOS_CENTERED;
     int console_y = SDL_WINDOWPOS_CENTERED;
     SDL_DisplayMode display{};
+
     if ( s.sdl.GetCurrentDisplayMode( 0, &display ) == 0 &&
         display.w >= LinuxSDLState::CONSOLE_WIDTH + 32 + device_width( s.orientation ) + 40 ) {
         const int total_width = LinuxSDLState::CONSOLE_WIDTH + 32 + device_width( s.orientation );
@@ -440,8 +457,10 @@ bool platform_init( void*, PocketOSPlatformState* state ) {
         window_x = console_x + LinuxSDLState::CONSOLE_WIDTH + 32;
         window_y = std::max( 24, ( display.h - device_height( s.orientation ) ) / 2 );
     }
+
     s.window = s.sdl.CreateWindow( "PocketOS - Desktop SDL", window_x, window_y,
         device_width( s.orientation ), device_height( s.orientation ), SDL_WINDOW_SHOWN );
+
     if ( !s.window ) {
         std::fprintf( stderr, "PocketOS SDL: CreateWindow failed: %s\n", s.sdl.GetError() );
         return false;
@@ -449,6 +468,7 @@ bool platform_init( void*, PocketOSPlatformState* state ) {
 
     s.renderer = s.sdl.CreateRenderer( s.window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC );
     if ( !s.renderer ) s.renderer = s.sdl.CreateRenderer( s.window, -1, 0 );
+
     if ( !s.renderer ) {
         std::fprintf( stderr, "PocketOS SDL: CreateRenderer failed: %s\n", s.sdl.GetError() );
         return false;
@@ -456,6 +476,7 @@ bool platform_init( void*, PocketOSPlatformState* state ) {
 
     s.texture = s.sdl.CreateTexture( s.renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING,
         device_width( s.orientation ), device_height( s.orientation ) );
+
     if ( !s.texture ) {
         std::fprintf( stderr, "PocketOS SDL: CreateTexture RGB565 failed: %s\n", s.sdl.GetError() );
         return false;
@@ -463,23 +484,29 @@ bool platform_init( void*, PocketOSPlatformState* state ) {
 
     s.console_window = s.sdl.CreateWindow( "PocketOS Console", console_x, console_y,
         LinuxSDLState::CONSOLE_WIDTH, LinuxSDLState::CONSOLE_HEIGHT, SDL_WINDOW_SHOWN );
+
     if ( !s.console_window ) {
         std::fprintf( stderr, "PocketOS SDL: Create CONSOLE window failed: %s\n", s.sdl.GetError() );
         return false;
     }
+
     s.console_renderer =
         s.sdl.CreateRenderer( s.console_window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC );
     if ( !s.console_renderer ) s.console_renderer = s.sdl.CreateRenderer( s.console_window, -1, 0 );
+
     if ( !s.console_renderer ) {
         std::fprintf( stderr, "PocketOS SDL: Create CONSOLE renderer failed: %s\n", s.sdl.GetError() );
         return false;
     }
+
     s.console_texture = s.sdl.CreateTexture( s.console_renderer, SDL_PIXELFORMAT_RGB565,
         SDL_TEXTUREACCESS_STREAMING, LinuxSDLState::CONSOLE_WIDTH, LinuxSDLState::CONSOLE_HEIGHT );
+
     if ( !s.console_texture ) {
         std::fprintf( stderr, "PocketOS SDL: Create CONSOLE texture failed: %s\n", s.sdl.GetError() );
         return false;
     }
+
     s.window_id = s.sdl.GetWindowID( s.window );
     s.console_window_id = s.sdl.GetWindowID( s.console_window );
     s.sdl.StartTextInput();
@@ -497,10 +524,13 @@ bool platform_init( void*, PocketOSPlatformState* state ) {
     state->battery_mv = 4200;
     state->usb_power = true;
     state->charging = false;
+
     const unsigned cores = std::thread::hardware_concurrency();
     state->cpu_cores = (uint8_t)std::clamp<unsigned>( cores ? cores : 1, 1, 255 );
+
     std::error_code storage_error;
     const auto space = std::filesystem::space( ".", storage_error );
+
     if ( !storage_error ) {
         state->storage_mb = (uint32_t)( space.available / ( 1024ull * 1024ull ) );
         state->storage_total_mb = pocket_os_storage_mib( space.capacity );
@@ -509,11 +539,13 @@ bool platform_init( void*, PocketOSPlatformState* state ) {
 
     SDL_AudioSpec wanted{};
     SDL_AudioSpec got{};
+
     wanted.freq = 44100;
     wanted.format = AUDIO_S16SYS;
     wanted.channels = 2;
     wanted.samples = 512;
     s.audio_out = s.sdl.OpenAudioDevice( nullptr, 0, &wanted, &got, 0 );
+
     if ( s.audio_out ) {
         s.audio_rate = got.freq ? got.freq : wanted.freq;
         s.sdl.PauseAudioDevice( s.audio_out, 0 );
@@ -524,6 +556,7 @@ bool platform_init( void*, PocketOSPlatformState* state ) {
     wanted.channels = 1;
     wanted.freq = 16000;
     s.audio_in = s.sdl.OpenAudioDevice( nullptr, 1, &wanted, &capture_got, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE );
+
     if ( s.audio_in ) {
         s.capture_rate = capture_got.freq;
         s.sdl.PauseAudioDevice( s.audio_in, 0 );
@@ -562,10 +595,13 @@ void update_rtc( PocketOSPlatformState& st ) {
 void update_imu( PocketOSPlatformState& st ) {
     auto& s = PLATFORM;
     const float step = 0.55f;
+
     st.accel_x = ( s.key_l ? step : 0.0f ) - ( s.key_j ? step : 0.0f );
     st.accel_y = ( s.key_k ? step : 0.0f ) - ( s.key_i ? step : 0.0f );
+
     const float horizontal = st.accel_x * st.accel_x + st.accel_y * st.accel_y;
     st.accel_z = std::sqrt( std::max( 0.05f, 1.0f - horizontal ) );
+
     const float gyro_step = 90.0f;
     st.gyro_x = ( s.key_k ? gyro_step : 0.0f ) - ( s.key_i ? gyro_step : 0.0f );
     st.gyro_y = ( s.key_l ? gyro_step : 0.0f ) - ( s.key_j ? gyro_step : 0.0f );
@@ -574,23 +610,31 @@ void update_imu( PocketOSPlatformState& st ) {
 
 void update_microphone( PocketOSPlatformState& st ) {
     auto& s = PLATFORM;
+
     if ( !s.audio_in ) {
         st.microphone_level *= 0.9f;
         return;
     }
+
     int peak = 0;
+
     for ( unsigned block = 0; block < 16; ++block ) {
         const Uint32 queued = s.sdl.GetQueuedAudioSize( s.audio_in );
         if ( queued < sizeof( short ) ) break;
+
         int16_t samples[512];
         const Uint32 got =
             s.sdl.DequeueAudio( s.audio_in, samples, std::min<Uint32>( queued, sizeof( samples ) ) );
+
         if ( !got ) break;
+
         for ( Uint32 i = 0; i < got / sizeof( short ); ++i )
             peak = std::max( peak, std::abs( (int)samples[i] ) );
+
         if ( s.capture_receive )
             s.capture_receive( s.capture_user, samples, got / sizeof( short ), uint32_t( s.capture_rate ) );
     }
+
     const float level = std::min( 1.0f, peak / 32768.0f );
     st.microphone_level = st.microphone_level * 0.72f + level * 0.28f;
 }
@@ -604,6 +648,7 @@ bool stream_pcm( void*, void ( *render )( void*, int16_t*, size_t ), void* user 
     if ( s.audio_out ) s.sdl.ClearQueuedAudio( s.audio_out );
     return true;
 }
+
 bool capture_pcm( void*, void ( *receive )( void*, const int16_t*, size_t, uint32_t ), void* user ) {
     auto& s = PLATFORM;
     if ( receive && !s.audio_in ) return false;
@@ -612,12 +657,15 @@ bool capture_pcm( void*, void ( *receive )( void*, const int16_t*, size_t, uint3
     s.capture_user = receive ? user : nullptr;
     return true;
 }
+
 bool loop_pcm( void*, const int16_t* samples, size_t frames, uint32_t rate, uint8_t channels ) {
     auto& s = PLATFORM;
+
     if ( samples &&
         ( !s.audio_out || s.stream_render || !frames || frames > 1048576 || rate < 8000 || rate > 192000 ||
             ( channels != 1 && channels != 2 ) ) )
         return false;
+
     s.loop_samples = samples;
     s.loop_frames = frames;
     s.loop_pos = 0;
@@ -626,11 +674,14 @@ bool loop_pcm( void*, const int16_t* samples, size_t frames, uint32_t rate, uint
     if ( s.audio_out ) s.sdl.ClearQueuedAudio( s.audio_out );
     return true;
 }
+
 void pump_stream() {
     auto& s = PLATFORM;
     if ( ( !s.stream_render && !s.loop_samples ) || !s.audio_out ) return;
+
     for ( unsigned i = 0; i < 8 && s.sdl.GetQueuedAudioSize( s.audio_out ) < 2048u * 4u; ++i ) {
         int16_t pcm[512];
+
         if ( s.stream_render )
             s.stream_render( s.stream_user, pcm, 256 );
         else
@@ -640,11 +691,14 @@ void pump_stream() {
                 pcm[f * 2 + 1] = s.loop_samples[idx + ( s.loop_channels == 2 )];
                 s.loop_pos = ( s.loop_pos + s.loop_rate ) % ( uint64_t( s.loop_frames ) * 44100 );
             }
+
         for ( auto& v : pcm )
             v = int16_t( int( v ) * s.volume / 100 );
+
         if ( s.sdl.QueueAudio( s.audio_out, pcm, sizeof pcm ) != 0 ) break;
     }
 }
+
 void platform_update( void*, PocketOSPlatformState* state ) {
     auto& s = PLATFORM;
     state->hardware_keyboard = true; // desktop SDL2 backend has no presence API
@@ -653,7 +707,9 @@ void platform_update( void*, PocketOSPlatformState* state ) {
     state->console_backspace_count = 0;
     state->console_submit_count = 0;
     state->console_history_delta = 0;
+
     SDL_Event e{};
+
     while ( s.sdl.PollEvent( &e ) ) {
         switch ( e.type ) {
         case SDL_QUIT:
@@ -684,6 +740,7 @@ void platform_update( void*, PocketOSPlatformState* state ) {
             if ( e.motion.windowID == s.window_id && s.right_mouse ) {
                 const int dx = std::clamp( (int)state->look_delta_x + e.motion.xrel, -32767, 32767 );
                 const int dy = std::clamp( (int)state->look_delta_y + e.motion.yrel, -32767, 32767 );
+
                 state->look_delta_x = (int16_t)dx;
                 state->look_delta_y = (int16_t)dy;
                 s.right_mouse_dragged =
@@ -847,27 +904,35 @@ uint16_t* console_framebuffer( void*, size_t* capacity ) {
 void video_blit_rgb565( void*, int x, int y, int w, int h, const uint16_t* pixels, int stride ) {
     auto& s = PLATFORM;
     if ( !s.texture || !s.renderer || !pixels || w <= 0 || h <= 0 ) return;
+
     SDL_Rect rect{ x, y, w, h };
     const uint32_t t0 = s.us();
+
     s.sdl.UpdateTexture( s.texture, &rect, pixels, stride * (int)sizeof( uint16_t ) );
     s.sdl.RenderClear( s.renderer );
+
     if ( s.orientation != 180 ) {
         s.sdl.RenderCopy( s.renderer, s.texture, nullptr, nullptr );
     } else {
         s.sdl.RenderCopyEx( s.renderer, s.texture, nullptr, nullptr, (double)s.orientation, nullptr, 0 );
     }
+
     s.sdl.RenderPresent( s.renderer );
     ++s.title_frame_count;
+
     const uint32_t now = s.ms();
     const uint32_t title_elapsed = now - s.title_epoch_ms;
+
     if ( title_elapsed >= 1000 && s.sdl.SetWindowTitle ) {
         char title[64];
         const float fps = s.title_frame_count * 1000.0f / title_elapsed;
+
         std::snprintf( title, sizeof( title ), "PocketOS - %.1f FPS", fps );
         s.sdl.SetWindowTitle( s.window, title );
         s.title_epoch_ms = now;
         s.title_frame_count = 0;
     }
+
     if ( s.state ) {
         s.state->video_blit_us = s.us() - t0;
         s.state->video_bytes_last = (uint32_t)w * (uint32_t)h * 2u;
@@ -878,6 +943,7 @@ void video_blit_rgb565( void*, int x, int y, int w, int h, const uint16_t* pixel
 void video_brightness( void*, int percent ) {
     auto& s = PLATFORM;
     s.brightness = std::clamp( percent, 5, 100 );
+
     if ( s.texture && s.sdl.SetTextureColorMod ) {
         const Uint8 v = (Uint8)( 255 * s.brightness / 100 );
         s.sdl.SetTextureColorMod( s.texture, v, v, v );
@@ -887,13 +953,17 @@ void video_brightness( void*, int percent ) {
 void video_orientation( void*, int degrees ) {
     auto& s = PLATFORM;
     s.orientation = degrees;
+
     if ( s.window && s.sdl.SetWindowSize ) {
         s.sdl.SetWindowSize( s.window, device_width( degrees ), device_height( degrees ) );
     }
+
     if ( s.renderer && s.sdl.DestroyTexture && s.sdl.CreateTexture ) {
         if ( s.texture ) s.sdl.DestroyTexture( s.texture );
+
         const int width = device_width( degrees );
         const int height = device_height( degrees );
+
         s.texture = s.sdl.CreateTexture(
             s.renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, width, height );
     }
@@ -901,9 +971,11 @@ void video_orientation( void*, int degrees ) {
 
 void console_blit_rgb565( void*, const uint16_t* pixels, int width, int height ) {
     auto& s = PLATFORM;
+
     if ( !s.console_texture || !s.console_renderer || !pixels || width != LinuxSDLState::CONSOLE_WIDTH ||
         height != LinuxSDLState::CONSOLE_HEIGHT )
         return;
+
     s.sdl.UpdateTexture( s.console_texture, nullptr, pixels, width * (int)sizeof( uint16_t ) );
     s.sdl.RenderClear( s.console_renderer );
     s.sdl.RenderCopy( s.console_renderer, s.console_texture, nullptr, nullptr );
@@ -917,15 +989,18 @@ void audio_volume( void*, int percent ) {
 void audio_tone( void*, int hz, int duration_ms ) {
     auto& s = PLATFORM;
     if ( s.stream_render || s.loop_samples || !s.audio_out || hz <= 0 || duration_ms <= 0 ) return;
+
     const int frames = std::max( 1, s.audio_rate * duration_ms / 1000 );
     std::vector<short> pcm( (size_t)frames * 2 );
     const double step = 6.28318530717958647692 * (double)hz / (double)s.audio_rate;
     const double amp = 11000.0 * (double)s.volume / 100.0;
+
     for ( int i = 0; i < frames; ++i ) {
         const double envelope = std::min( 1.0, std::min( i / 120.0, ( frames - i ) / 160.0 ) );
         pcm[(size_t)i * 2] = pcm[(size_t)i * 2 + 1] =
             (short)( std::sin( step * i ) * amp * std::max( 0.0, envelope ) );
     }
+
     s.sdl.ClearQueuedAudio( s.audio_out );
     s.sdl.QueueAudio( s.audio_out, pcm.data(), (Uint32)( pcm.size() * sizeof( short ) ) );
 }
@@ -933,9 +1008,11 @@ void audio_tone( void*, int hz, int duration_ms ) {
 bool audio_play_pcm_s16(
     void*, const int16_t* samples, size_t frame_count, uint32_t sample_rate, uint8_t channels ) {
     auto& s = PLATFORM;
+
     if ( s.stream_render || s.loop_samples || !s.audio_out || !samples || !frame_count || !sample_rate ||
         ( channels != 1 && channels != 2 ) )
         return false;
+
     const size_t output_frames =
         std::max<size_t>( 1, (size_t)( (uint64_t)frame_count * (uint32_t)s.audio_rate / sample_rate ) );
     std::vector<short> pcm( output_frames * 2 );
@@ -944,18 +1021,22 @@ bool audio_play_pcm_s16(
         if ( channels == 1 ) return (int)samples[frame];
         return int( samples[frame * 2 + channel] );
     };
+
     for ( size_t i = 0; i < output_frames; ++i ) {
         const uint64_t position = (uint64_t)i * sample_rate;
         const size_t source = (size_t)( position / (uint32_t)s.audio_rate );
         const uint32_t fraction = (uint32_t)( position % (uint32_t)s.audio_rate );
+
         for ( unsigned ch = 0; ch < 2; ++ch ) {
             const int first = source_sample( source, ch );
             const int second = source_sample( source + 1, ch );
             const int interpolated =
                 first + (int)( ( (int64_t)( second - first ) * fraction ) / (uint32_t)s.audio_rate );
+
             pcm[i * 2 + ch] = (short)( interpolated * s.volume / 100 );
         }
     }
+
     s.sdl.ClearQueuedAudio( s.audio_out );
     return s.sdl.QueueAudio( s.audio_out, pcm.data(), (Uint32)( pcm.size() * sizeof( short ) ) ) == 0;
 }
@@ -971,31 +1052,41 @@ void network_scan( void* ) {
 bool safe_storage_path( const char* path ) {
     return path && path[0] && path[0] != '/' && !std::strstr( path, ".." );
 }
+
 bool storage_read( void*, const char* path, void* out, size_t capacity, size_t* size ) {
     if ( size ) *size = 0;
     if ( !safe_storage_path( path ) || !out ) return false;
+
     FILE* f = std::fopen( path, "rb" );
     if ( !f ) return false;
+
     const size_t got = std::fread( out, 1, capacity, f );
     const bool ok = !std::ferror( f );
+
     std::fclose( f );
     if ( size ) *size = got;
     return ok;
 }
+
 PocketOSStorageReadResult storage_read_checked( void*, const char* path, void* out, size_t cap, size_t* n ) {
     using R = PocketOSStorageReadResult;
     if ( n ) *n = 0;
     if ( !safe_storage_path( path ) || !out || !n || !cap ) return R::InvalidArgument;
+
     FILE* f = std::fopen( path, "rb" );
     if ( !f ) return errno == ENOENT ? R::Missing : R::IoError;
     *n = std::fread( out, 1, cap, f );
+
     const int next = std::fgetc( f );
     const bool error = std::ferror( f );
+
     std::fclose( f );
     return error ? R::IoError : next != EOF ? R::BufferTooSmall : R::Ok;
 }
+
 bool storage_write( void*, const char* path, const void* data, size_t size ) {
     if ( !safe_storage_path( path ) || ( !data && size ) ) return false;
+
     std::error_code error;
     std::filesystem::create_directories( "apps", error );
     if ( error ) return false;
@@ -1016,6 +1107,7 @@ bool storage_write( void*, const char* path, const void* data, size_t size ) {
     if ( !f ) close( fd );
 #endif
     bool ok = false;
+
     if ( f ) {
         ok = ( !size || std::fwrite( data, 1, size, f ) == size ) && std::fflush( f ) == 0;
 #if !defined( _WIN32 )
@@ -1036,60 +1128,78 @@ void basic64( const char* input, char* out, size_t capacity ) {
     static const char t[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     size_t used = 0;
     const size_t n = std::strlen( input );
+
     for ( size_t i = 0; i < n && used + 4 < capacity; i += 3 ) {
         const unsigned a = (unsigned char)input[i];
         const unsigned b = i + 1 < n ? (unsigned char)input[i + 1] : 0;
         const unsigned c = i + 2 < n ? (unsigned char)input[i + 2] : 0;
         const unsigned v = ( a << 16 ) | ( b << 8 ) | c;
+
         out[used++] = t[( v >> 18 ) & 63];
         out[used++] = t[( v >> 12 ) & 63];
         out[used++] = i + 1 < n ? t[( v >> 6 ) & 63] : '=';
         out[used++] = i + 2 < n ? t[v & 63] : '=';
     }
+
     if ( capacity ) out[std::min( used, capacity - 1 )] = 0;
 }
+
 int network_http( void*, const char* method, const char* url, const char* body, char* out, size_t capacity ) {
     if ( out && capacity ) out[0] = 0;
     if ( !method || !url || std::strncmp( url, "http://", 7 ) != 0 ) return -2;
+
     char authority[128] = {}, path[512] = "/", credentials[96] = {};
     const char* start = url + 7;
     const char* slash = std::strchr( start, '/' );
     const size_t authority_len = slash ? static_cast<size_t>( slash - start ) : std::strlen( start );
+
     if ( authority_len == 0 || authority_len >= sizeof( authority ) ||
         ( slash && std::strlen( slash ) >= sizeof( path ) ) )
         return -2;
+
     std::memcpy( authority, start, authority_len );
     if ( slash ) std::snprintf( path, sizeof( path ), "%s", slash );
+
     char* at = std::strchr( authority, '@' );
     char* host = authority;
+
     if ( at ) {
         *at = 0;
+
         const size_t n = std::strlen( authority );
         if ( n >= sizeof( credentials ) ) return -2;
         std::memcpy( credentials, authority, n + 1 );
         host = at + 1;
     }
+
     char port[8] = "80";
     char* colon = std::strrchr( host, ':' );
+
     if ( colon ) {
         *colon = 0;
         if ( std::strlen( colon + 1 ) >= sizeof( port ) ) return -2;
         std::memcpy( port, colon + 1, std::strlen( colon + 1 ) + 1 );
     }
+
     char auth[160] = {};
+
     if ( credentials[0] ) {
         char encoded[132];
         basic64( credentials, encoded, sizeof( encoded ) );
         std::snprintf( auth, sizeof( auth ), "Authorization: Basic %s\r\n", encoded );
     }
+
     char request[1024];
     const size_t body_size = body ? std::strlen( body ) : 0;
     const int request_size = std::snprintf( request, sizeof( request ),
         "%s %s HTTP/1.0\r\nHost: %s\r\n%sContent-Length: %zu\r\nConnection: close\r\n\r\n%s", method, path,
         host, auth, body_size, body ? body : "" );
+
     if ( request_size <= 0 || static_cast<size_t>( request_size ) >= sizeof( request ) ) return -5;
+
     addrinfo hints{};
     hints.ai_socktype = SOCK_STREAM;
+
     addrinfo* addresses = nullptr;
     if ( getaddrinfo( host, port, &hints, &addresses ) != 0 ) return -3;
 #if defined( _WIN32 )
@@ -1127,8 +1237,10 @@ int network_http( void*, const char* method, const char* url, const char* body, 
 #endif
         return -5;
     }
+
     char response[4096];
     size_t total = 0;
+
     while ( total + 1 < sizeof( response ) ) {
         const int got = recv( fd, response + total, (int)( sizeof( response ) - total - 1 ), 0 );
         if ( got <= 0 ) break;
@@ -1140,8 +1252,10 @@ int network_http( void*, const char* method, const char* url, const char* body, 
     close( fd );
 #endif
     response[total] = 0;
+
     int status = 0;
     std::sscanf( response, "HTTP/%*s %d", &status );
+
     const char* payload = std::strstr( response, "\r\n\r\n" );
     payload = payload ? payload + 4 : "";
     if ( out && capacity ) std::snprintf( out, capacity, "%s", payload );
@@ -1175,19 +1289,23 @@ bool should_quit( void* ) {
 uint32_t milliseconds( void* ) {
     return PLATFORM.ms();
 }
+
 uint32_t microseconds( void* ) {
     return PLATFORM.us();
 }
+
 uint64_t microseconds64( void* ) {
     return static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>( LinuxSDLState::Clock::now() - PLATFORM.start )
             .count() );
 }
+
 void delay_ms( void*, uint32_t ms ) {
     if ( PLATFORM.sdl.Delay ) PLATFORM.sdl.Delay( ms );
 }
 
 } // namespace
+
 
 PocketOSPlatform pocket_os_platform_default() {
     PocketOSPlatform p;

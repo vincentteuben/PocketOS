@@ -16,6 +16,7 @@ namespace pocketos {
 static void publish_video_rates( DriverContext& c ) {
     auto* s = S( c.os() );
     const auto& counts = s->video_last_counts;
+
     c.push( "fps", PocketOSValue::real( s->fps ) ); // existing contract: submissions
     c.push( "present_fps", PocketOSValue::real( s->video_rate_known ? s->fps : -1.0f ) );
     c.push( "render_fps", PocketOSValue::real( s->video_render_fps ) );
@@ -34,26 +35,32 @@ static void publish_video_rates( DriverContext& c ) {
         PocketOSValue::integer(
             s->video_rate_known ? profile_us( counts.get( PresentOutcome::Failed ) ) : -1 ) );
 }
+
 static void publish_video_intervals( DriverContext& c ) {
     auto* s = S( c.os() );
     c.push( "frame_ms", PocketOSValue::real( s->video_frame_ms ) );
     c.push( "render_frame_ms", PocketOSValue::real( s->video_render_frame_ms ) );
 }
+
 // A live epoch can expire even if there are no render attempts, as long as
 // the core continues ticking. Rates always use the same actual time span.
 static bool finish_video_epoch( PocketOS& os, uint32_t now_ms ) {
     auto* s = S( &os );
     const uint32_t elapsed = now_ms - s->fps_epoch_ms;
+
     if ( elapsed < 1000u ) return false;
     s->video_last_counts = s->video_pending_counts;
     s->video_pending_counts = {};
+
     const auto& counts = s->video_last_counts;
     const float rate = 1000.0f / float( elapsed );
+
     s->fps = float( counts.get( PresentOutcome::Presented ) ) * rate;
     s->video_render_fps = float( counts.attempts() ) * rate;
     s->video_rate_known = true;
     s->frame_count = 0;
     s->fps_epoch_ms = now_ms;
+
     // Keep the historical short fps/frame diagnostic for existing log readers.
     if ( !P( &os ).diagnostic_enable || s->log_serial ) {
         core_log( os, LogLevel::Debug, "VIDEO", "fps %.1f frame %.1fms", s->fps, s->video_frame_ms );
@@ -63,6 +70,7 @@ static bool finish_video_epoch( PocketOS& os, uint32_t now_ms ) {
         core_log( os, LogLevel::Debug, "VIDEO", "blit_us %lu", (unsigned long)s->hw.video_blit_us );
 #endif
     }
+
     return true;
 }
 
@@ -72,7 +80,9 @@ bool driver_video_init( DriverContext& c ) {
         ? c.platform().video_framebuffer( c.platform().user, &capacity )
         : nullptr;
     auto* s = S( c.os() );
+
     s->graphics.attach( framebuffer, capacity, c.platform().video_width, c.platform().video_height );
+
     const bool ready = s->graphics.ready();
     c.hw().video_ready = ready;
     c.push( "ready", PocketOSValue::boolean( ready ) );
@@ -89,52 +99,65 @@ bool driver_video_init( DriverContext& c ) {
 void driver_video_update( DriverContext& c ) {
     auto* s = S( c.os() );
     const int brightness = clamp_int( c.own_int( "brightness", s->display_brightness ), 5, 100 );
+
     if ( brightness != s->display_brightness ) {
         s->display_brightness = brightness;
         if ( c.platform().video_brightness ) {
             c.platform().video_brightness( c.platform().user, brightness );
         }
     }
+
     const int orientation = c.own_int( "orientation", s->display_orientation );
+
     if ( ( orientation == 0 || orientation == 90 || orientation == 180 || orientation == 270 ) &&
         orientation != s->display_orientation ) {
         s->display_orientation = orientation;
+
         const bool landscape = orientation == 90 || orientation == 270;
         const bool currently_landscape = c.platform().video_width > c.platform().video_height;
+
         // A page-flipping provider may switch to a logical work buffer
         // even for a 180-degree change (same dimensions). Preserve first.
         const bool switch_page = c.platform().video_unpreserved_pages;
+
         if ( switch_page ) {
             (void)s->graphics.pixels();
             if ( c.platform().video_orientation )
                 c.platform().video_orientation( c.platform().user, orientation );
         }
+
         if ( landscape != currently_landscape ) {
             const uint16_t old_width = c.platform().video_width;
             c.platform().video_width = c.platform().video_height;
             c.platform().video_height = old_width;
+
             size_t capacity = 0;
             uint16_t* framebuffer = c.platform().video_framebuffer
                 ? c.platform().video_framebuffer( c.platform().user, &capacity )
                 : nullptr;
+
             s->graphics.attach( framebuffer, capacity, c.platform().video_width, c.platform().video_height );
             c.push( "width", PocketOSValue::integer( c.platform().video_width ) );
             c.push( "height", PocketOSValue::integer( c.platform().video_height ) );
             c.os()->invalidate();
         }
+
         if ( switch_page && landscape == currently_landscape ) {
             size_t cap = 0;
             uint16_t* next = c.platform().video_framebuffer
                 ? c.platform().video_framebuffer( c.platform().user, &cap )
                 : nullptr;
+
             if ( next ) s->graphics.attach( next, cap, c.platform().video_width, c.platform().video_height );
             c.os()->invalidate();
         }
+
         if ( !switch_page && c.platform().video_orientation ) {
             c.platform().video_orientation( c.platform().user, orientation );
             c.os()->invalidate();
         }
     }
+
     c.push( "ready", PocketOSValue::boolean( c.hw().video_ready ) );
     c.push( "brightness", PocketOSValue::integer( s->display_brightness ) );
     c.push( "orientation", PocketOSValue::integer( s->display_orientation ) );
@@ -149,17 +172,21 @@ bool driver_video_present( PocketOS& os ) {
     PocketOS::State* s = S( &os );
     s->render_profiler.present = {};
     s->render_profiler.outcome = PresentOutcome::Failed;
+
     if ( !s->hw.video_ready || !P( &os ).video_blit_rgb565 ) {
         s->hw.video_blit_us = 0;
         s->hw.video_bytes_last = 0;
         s->hw.video_regions_last = 0;
         return false;
     }
+
     const DamageRect damage = s->graphics.damage();
+
     if ( !damage.valid ) {
         s->hw.video_blit_us = 0;
         s->hw.video_bytes_last = 0;
         s->hw.video_regions_last = 0;
+
         auto& p = s->render_profiler.present;
         p.valid_mask = PocketOSPresentProfile::Rotate | PocketOSPresentProfile::Copy |
             PocketOSPresentProfile::Submit | PocketOSPresentProfile::Fence | PocketOSPresentProfile::Diff |
@@ -180,23 +207,30 @@ bool driver_video_present( PocketOS& os ) {
 #endif
     P( &os ).video_blit_rgb565( P( &os ).user, damage.x, damage.y, damage.w, damage.h,
         frame + (size_t)damage.y * s->graphics.stride() + damage.x, s->graphics.stride() );
+
     bool presented = true;
+
     if ( P( &os ).video_present_profile ) {
         PocketOSPresentProfile details{};
         const bool measured = P( &os ).video_present_profile( P( &os ).user, &details );
+
         if ( measured ) {
             s->render_profiler.present = details;
             if ( details.skipped ) s->render_profiler.outcome = PresentOutcome::SamePixels;
         }
+
         presented = measured && !details.skipped;
     }
+
     if ( presented ) s->render_profiler.outcome = PresentOutcome::Presented;
+
     // A zero-copy page-flipping platform can expose a different writable
     // framebuffer after presentation. Single-buffer platforms return the
     // same address and take this branch only for the pointer comparison.
     if ( P( &os ).video_framebuffer ) {
         size_t capacity = 0;
         uint16_t* next = P( &os ).video_framebuffer( P( &os ).user, &capacity );
+
         if ( next && next != frame ) {
             if ( P( &os ).video_unpreserved_pages )
                 s->graphics.attach_next( next, capacity );
@@ -204,6 +238,7 @@ bool driver_video_present( PocketOS& os ) {
                 s->graphics.attach( next, capacity, P( &os ).video_width, P( &os ).video_height );
         }
     }
+
     const uint32_t end_us = P( &os ).micros ? P( &os ).micros( P( &os ).user ) : start_us;
     s->hw.video_blit_us = end_us - start_us;
     s->hw.video_bytes_last = presented ? (uint32_t)damage.w * damage.h * 2u : 0;
@@ -214,21 +249,26 @@ bool driver_video_present( PocketOS& os ) {
 void driver_video_frame_complete( PocketOS& os, uint32_t now_ms, bool presented ) {
     auto* s = S( &os );
     const uint32_t complete_us = P( &os ).micros ? P( &os ).micros( P( &os ).user ) : now_ms * 1000u;
+
     if ( s->video_attempt_seen && ( P( &os ).micros || P( &os ).millis ) )
         s->video_render_frame_ms = ( complete_us - s->video_last_attempt_us ) / 1000.0f;
+
     s->video_attempt_seen = true;
     s->video_last_attempt_us = complete_us;
+
     const auto outcome = presented
         ? PresentOutcome::Presented
         : ( s->render_profiler.outcome == PresentOutcome::Presented ? PresentOutcome::Failed
                                                                     : s->render_profiler.outcome );
     s->video_pending_counts.add( outcome );
+
     if ( presented ) {
         if ( s->video_frame_seen ) s->video_frame_ms = ( complete_us - s->video_last_present_us ) / 1000.0f;
         s->video_frame_seen = true;
         s->video_last_present_us = complete_us;
         ++s->frame_count;
     }
+
     DriverContext context( &os, "VIDEO" );
     if ( finish_video_epoch( os, now_ms ) ) publish_video_rates( context );
     publish_video_intervals( context );

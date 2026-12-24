@@ -72,6 +72,7 @@ static void orientation_update( PocketOSAppContext& c ) {
 
 } // namespace
 
+
 PocketOSApp pocket_os_orientation_app() {
     return pocketos_app::make_descriptor( "ORIENTATION", "Portrait and landscape state",
         pocket_os_app_icon( "ORIENTATION" ), nullptr, orientation_update, nullptr, nullptr, ORIENTATION_Q, 1,

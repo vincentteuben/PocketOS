@@ -14,6 +14,7 @@ namespace pocketos {
 bool service_power_init( ServiceContext& ) {
     return true;
 }
+
 void service_power_update( ServiceContext& c ) {
 #if POCKET_OS_WEB_POWER
     c.push( "ready", PocketOSValue::boolean( c.hw().power_ready ) );
@@ -26,6 +27,7 @@ void service_power_update( ServiceContext& c ) {
     return;
 #endif
     c.push( "ready", PocketOSValue::boolean( c.hw().power_ready ) );
+
     const bool usb = c.hw().usb_power;
     c.push( "percent", PocketOSValue::integer( c.driver_int( "SENSORS", "percent" ) ) );
     c.push( "mv", PocketOSValue::integer( c.driver_int( "SENSORS", "mv" ) ) );

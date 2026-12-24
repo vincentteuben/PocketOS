@@ -50,6 +50,7 @@ namespace pocketos {
 // driver path, inspect its prior values, and access the target-neutral ABI.
 class DriverContext {
 public:
+
     DriverContext( PocketOS* os, const char* id ) : os_( os ), id_( id ) {}
 
     void push( const char* key, const PocketOSValue& value );
@@ -58,6 +59,7 @@ public:
     const char* own_string( const char* key, const char* fallback = "" ) const;
     PocketOSPlatformState& hw();
     PocketOSPlatform& platform();
+
     PocketOS* os() { return os_; }
 
 private:

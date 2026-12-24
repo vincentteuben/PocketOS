@@ -21,8 +21,11 @@ namespace pocketos {
 class PageSlide {
 public:
     static constexpr uint32_t duration_ms = 240;
+
     void cancel() { direction_ = 0; }
+
     bool moving() const { return direction_ != 0; }
+
     void start( uint32_t now, bool enabled, int width, int height, int total, int from, int to,
         int source_focus, int direction ) {
         cancel();
@@ -36,15 +39,19 @@ public:
         source_focus_ = source_focus;
         direction_ = direction > 0 ? 1 : -1;
     }
+
     PocketOSPageSlide sample(
         uint32_t now, bool enabled, int width, int height, int total, int destination ) {
         if ( !direction_ ) return {};
+
         const uint32_t elapsed = now - started_;
+
         if ( !enabled || width != width_ || height != height_ || total != total_ || destination != to_ ||
             elapsed >= duration_ms ) {
             cancel();
             return {};
         }
+
         // Q10 smoothstep: monotonic ease in/out, no floats, allocation,
         // new framebuffer or animation scheduler slot.
         const int distance = motion_pixels( width, smoothstep_q10( elapsed, duration_ms ) );

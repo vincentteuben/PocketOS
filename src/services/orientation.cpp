@@ -37,6 +37,7 @@ OrientationSample classify_orientation( float ax, float ay, bool previous_landsc
 
     const float abs_x = fabsf( ax );
     const float abs_y = fabsf( ay );
+
     if ( abs_x < MIN_ORIENTATION_GRAVITY && abs_y < MIN_ORIENTATION_GRAVITY ) {
         return sample;
     }
@@ -52,10 +53,12 @@ OrientationSample classify_orientation( float ax, float ay, bool previous_landsc
         sample.mode = "PORTRAIT";
         sample.detail = ay >= 0.0f ? "PORTRAIT UP" : "PORTRAIT DOWN";
     }
+
     return sample;
 }
 
 } // namespace
+
 
 namespace pocketos {
 
@@ -67,6 +70,7 @@ bool service_orientation_init( ServiceContext& c ) {
         : initial_rotation == 90                                   ? "LANDSCAPE RIGHT"
         : initial_rotation == 270                                  ? "LANDSCAPE LEFT"
                                                                    : "PORTRAIT UP";
+
     c.push( "ax", PocketOSValue::real( 0.0f ) );
     c.push( "ay", PocketOSValue::real( 0.0f ) );
     c.push( "az", PocketOSValue::real( 1.0f ) );
@@ -87,6 +91,7 @@ bool service_orientation_init( ServiceContext& c ) {
 void service_orientation_update( ServiceContext& c ) {
     c.push( "ready", PocketOSValue::boolean( c.hw().imu_ready ) );
     if ( !c.hw().imu_ready ) return;
+
     const float raw_ax = c.driver_float( "SENSORS", "ax" );
     const float raw_ay = c.driver_float( "SENSORS", "ay" );
     const float az = c.driver_float( "SENSORS", "az", 1.0f );
@@ -109,6 +114,7 @@ void service_orientation_update( ServiceContext& c ) {
     const bool previous_landscape = state->service_registry.get_bool( "/ORIENT/landscape" );
     const int previous_rotation = state->service_registry.get_int( "/ORIENT/rotation", 0 );
     OrientationSample sample = classify_orientation( ax, ay, previous_landscape, previous_rotation );
+
     if ( locked ) {
         sample.landscape = previous_landscape;
         sample.rotation = previous_rotation;
@@ -124,6 +130,7 @@ void service_orientation_update( ServiceContext& c ) {
     c.push( "ax", PocketOSValue::real( ax ) );
     c.push( "ay", PocketOSValue::real( ay ) );
     c.push( "az", PocketOSValue::real( az ) );
+
     // Preserve legacy g values; these aliases match the Accelerometer contract
     // SI unit, using the same platform-normalized orientation axes.
     c.push( "ax_mps2", PocketOSValue::real( ax * STANDARD_GRAVITY_MPS2 ) );

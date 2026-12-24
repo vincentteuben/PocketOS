@@ -16,6 +16,7 @@ namespace pocketos {
 bool service_network_init( ServiceContext& c ) {
     c.push( "scan_request", PocketOSValue::boolean( false ) );
     c.push( "ready", PocketOSValue::boolean( false ) );
+
     // Only a native connection provider can publish actual association/IP.
     // Browser online and driver readiness must not be interpreted as connected.
     c.push( "connection_known", PocketOSValue::boolean( false ) );

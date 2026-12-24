@@ -110,8 +110,10 @@ uint32_t elapsed( uint32_t start, uint32_t end ) {
 template <typename Operation>
 uint32_t run_timed( PocketOSPerformanceClock clock, void* user, uint32_t operations, Operation operation ) {
     const uint32_t start = clock( user );
+
     for ( uint32_t index = 0; index < operations; ++index )
         operation( index );
+
     return elapsed( start, clock( user ) );
 }
 
@@ -124,8 +126,10 @@ PocketOSValue integer_value( int value ) {
 
 void prepare_registry() {
     BENCHMARK_REGISTRY = pocketos::FixedRegistry<32>();
+
     static const char* PATHS[] = { "/BENCH/item0", "/BENCH/item1", "/BENCH/item2", "/BENCH/item3",
         "/BENCH/item4", "/BENCH/item5", "/BENCH/item6", "/BENCH/item7" };
+
     for ( int index = 0; index < 8; ++index ) {
         BENCHMARK_REGISTRY.set( PATHS[index], integer_value( index ), 0 );
     }
@@ -136,21 +140,28 @@ uint32_t run_alloc( PocketOSPerformanceClock clock, void* user, uint32_t request
     void* pointers[BATCH] = {};
     uint32_t duration = 0;
     uint32_t attempted = 0;
+
     completed = 0;
+
     while ( attempted < requested ) {
         const uint32_t count = requested - attempted < BATCH ? requested - attempted : BATCH;
         const uint32_t start = clock( user );
+
         for ( uint32_t index = 0; index < count; ++index ) {
             pointers[index] = malloc( 32 );
         }
+
         duration += elapsed( start, clock( user ) );
+
         for ( uint32_t index = 0; index < count; ++index ) {
             if ( pointers[index] ) ++completed;
             free( pointers[index] );
             pointers[index] = nullptr;
         }
+
         attempted += count;
     }
+
     return duration ? duration : 1;
 }
 
@@ -158,31 +169,40 @@ uint32_t run_free( PocketOSPerformanceClock clock, void* user, uint32_t requeste
     constexpr uint32_t BATCH = 128;
     void* pointers[BATCH] = {};
     uint32_t duration = 0;
+
     completed = 0;
+
     while ( completed < requested ) {
         const uint32_t count = requested - completed < BATCH ? requested - completed : BATCH;
         uint32_t allocated = 0;
+
         for ( ; allocated < count; ++allocated ) {
             pointers[allocated] = malloc( 32 );
             if ( !pointers[allocated] ) break;
         }
+
         const uint32_t start = clock( user );
+
         for ( uint32_t index = 0; index < allocated; ++index ) {
             free( pointers[index] );
             pointers[index] = nullptr;
         }
+
         duration += elapsed( start, clock( user ) );
         completed += allocated;
         if ( allocated < count ) break;
     }
+
     return duration ? duration : 1;
 }
 
 } // namespace
 
+
 void PocketOSPerformanceSuite::reset() {
     for ( PocketOSPerformanceResult& result : results_ )
         result = {};
+
     memset( workspace_, 0, sizeof( workspace_ ) );
     next_case_ = 0;
     result_count_ = 0;
@@ -203,11 +223,14 @@ const PocketOSPerformanceResult* PocketOSPerformanceSuite::result( size_t index 
 
 bool PocketOSPerformanceSuite::run_next( PocketOSPerformanceClock clock, void* user ) {
     if ( !clock || finished() || result_count_ >= MAX_RESULTS ) return false;
+
     const BenchmarkCase benchmark = static_cast<BenchmarkCase>( next_case_ );
     const Descriptor& descriptor = DESCRIPTORS[next_case_];
     pocketos::Graphics graphics;
+
     graphics.attach( workspace_, WORKSPACE_PIXELS, 64, 64 );
     graphics.clear( 0x0000 );
+
     uint32_t operations = descriptor.operations;
     uint32_t duration = 1;
     uint32_t total_operations = 0;
@@ -220,6 +243,7 @@ bool PocketOSPerformanceSuite::run_next( PocketOSPerformanceClock clock, void* u
     do {
         operations = descriptor.operations;
         duration = 1;
+
         switch ( benchmark ) {
         case MemoryAlloc:
             duration = run_alloc( clock, user, operations, operations );
@@ -369,12 +393,14 @@ bool PocketOSPerformanceSuite::run_next( PocketOSPerformanceClock clock, void* u
         case BenchmarkCaseCount:
             return false;
         }
+
         total_operations += operations;
         total_duration += duration;
         ++rounds;
         // Hosted cases get a stable multi-millisecond sample. A non-advancing
         // test clock returns one microsecond and deliberately skips calibration.
     } while ( duration > 1 && total_duration < 2000 && rounds < 128 );
+
     operations = total_operations;
     duration = total_duration ? total_duration : 1;
 

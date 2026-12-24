@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 
+from review_spacing import add_review_spacing
+
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "18.1.8"
 # Independent upstream contracts/engines and derived assets must stay intact.
@@ -97,6 +99,7 @@ def main():
             source = source[:end] + "\n// clang-format on" + source[end:]
         formatted = subprocess.check_output([args.formatter, "--style=file", "--assume-filename=" + str(ROOT / path)],
                                             input=source.encode("utf-8"), cwd=ROOT)
+        formatted = add_review_spacing(formatted)
         if formatted != actual:
             changes.append(path)
             if args.apply:

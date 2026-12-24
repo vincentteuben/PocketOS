@@ -58,15 +58,18 @@ static void gyroaccel_update( PocketOSAppContext& c ) {
 
     c.text( 61, 76, PocketOSTextSize::Small, c.theme_color( STD1 ), "GYRO" );
     c.text( 249, 76, PocketOSTextSize::Small, c.theme_color( STD1 ), "ACCEL" );
+
     for ( int axis = 0; axis < 3; ++axis ) {
         motion_bar( c, gyro_x[axis], axes[axis], c.service_float( "ORIENT", gyro_keys[axis] ), 256.0f );
         motion_bar( c, accel_x[axis], axes[axis], c.service_float( "ORIENT", accel_keys[axis] ), 2.0f );
     }
+
     c.text( 70, 414, PocketOSTextSize::Small, c.theme_color( STD0 ), "DEG/S" );
     c.text( 268, 414, PocketOSTextSize::Small, c.theme_color( STD0 ), "G" );
 }
 
 } // namespace
+
 
 PocketOSApp pocket_os_gyroaccel_app() {
     return pocketos_app::make_descriptor( "GYROACCEL", "Raw gyroscope and accelerometer",

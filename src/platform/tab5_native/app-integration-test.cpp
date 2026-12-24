@@ -33,9 +33,11 @@ static int checks = 0;
 static void registry_index() {
     using namespace pocketos;
     static_assert( POCKETOS_REGISTRY_HASH_INDEX == 1, "native test must exercise the index" );
+
     FixedRegistry<384> r;
     const char* a = "/COLLIDE/112789";
     const char* b = "/COLLIDE/349192";
+
     CHECK( registry_hash( a ) == registry_hash( b ) );
     CHECK( r.set( a, PocketOSValue::integer( 11 ), 1 ) );
     CHECK( r.set( b, PocketOSValue::integer( 22 ), 2 ) );
@@ -44,21 +46,26 @@ static void registry_index() {
     CHECK( r.nth( 0 )->changed_ms == 1 );
     CHECK( r.set( a, PocketOSValue::integer( 33 ), 4 ) );
     CHECK( r.nth( 0 )->changed_ms == 4 && r.get_int( b ) == 22 );
+
     for ( unsigned i = 2; i < 384; ++i ) {
         char path[64];
         snprintf( path, sizeof( path ), "/APPMGR/test%u", i );
         CHECK( r.set( path, PocketOSValue::integer( i ), i ) );
     }
+
     CHECK( r.size() == 384 && r.nth( 384 ) == nullptr );
     CHECK( !r.set( "/overflow", PocketOSValue::integer( 0 ), 1000 ) );
     CHECK( !r.set( nullptr, PocketOSValue::integer( 0 ), 1000 ) );
+
     char too_long[65];
     memset( too_long, 'x', sizeof( too_long ) - 1 );
     too_long[64] = 0;
     CHECK( !r.set( too_long, PocketOSValue::integer( 0 ), 1000 ) );
     CHECK( r.rejected_writes() == 3 );
+
     PocketOSValue out;
     CHECK( !r.get( "/missing", out ) && !r.get( nullptr, out ) );
+
     for ( unsigned i = 2; i < 384; ++i ) {
         char path[64];
         snprintf( path, sizeof( path ), "/APPMGR/test%u", i );
@@ -67,6 +74,7 @@ static void registry_index() {
         CHECK( r.set( path, PocketOSValue::integer( -int( i ) ), 1000 ) );
         CHECK( r.get_int( path ) == -int( i ) && r.nth( i )->changed_ms == 1000 );
     }
+
     CHECK( r.get_int( a ) == 33 && r.get_int( b ) == 22 );
     CHECK( r.nth( 0 ) && r.nth( 1 ) && str_eq( r.nth( 0 )->path, a ) && str_eq( r.nth( 1 )->path, b ) );
     CHECK( r.size() == 384 && r.rejected_writes() == 3 );
@@ -82,10 +90,12 @@ struct Fixture {
     bool record = false, camera = false;
     uint32_t t = 0;
 };
+
 static hw::Result mock( void* p, const hw::Request& r ) {
     auto& f = *static_cast<Fixture*>( p );
     CHECK( hw::validate( r ) );
     ++f.calls[unsigned( r.op )];
+
     switch ( r.op ) {
     case Op::Snapshot: {
         hw::Snapshot s{};
@@ -117,10 +127,13 @@ static hw::Result mock( void* p, const hw::Request& r ) {
         break;
     case Op::PcmRead: {
         if ( !f.record ) return { Status::NotReady, 0 };
+
         hw::PcmBlock b{};
         b.frames = 256;
+
         for ( unsigned i = 0; i < 512; ++i )
             b.samples[i] = int16_t( i * 3 );
+
         return hw::output( r, b );
     }
     case Op::PcmWrite:
@@ -134,6 +147,7 @@ static hw::Result mock( void* p, const hw::Request& r ) {
         break;
     case Op::CameraRead: {
         if ( !f.camera ) return { Status::NotReady, 0 };
+
         static hw::CameraFrame frame{};
         frame.sequence++;
         frame.pixels[0] = 0xf800;
@@ -230,6 +244,7 @@ static hw::Result mock( void* p, const hw::Request& r ) {
     }
     case Op::GroveTransfer: {
         ++f.grove_io;
+
         hw::Bytes v{};
         v.count = hw::unpack<hw::GroveTransfer>( r.input ).read_size;
         return hw::output( r, v );
@@ -246,32 +261,40 @@ static hw::Result mock( void* p, const hw::Request& r ) {
     default:
         break;
     }
+
     return { Status::Ok, 0 };
 }
+
 static void release( void* p ) {
     auto& f = *static_cast<Fixture*>( p );
     ++f.released;
     f.record = f.camera = false;
 }
+
 static bool init( void*, PocketOSPlatformState* s ) {
     s->video_ready = true;
     return true;
 }
+
 static uint16_t* fb( void* p, size_t* n ) {
     auto& f = *static_cast<Fixture*>( p );
     *n = f.fb.size();
     return f.fb.data();
 }
+
 static uint32_t ms( void* p ) {
     return static_cast<Fixture*>( p )->t;
 }
+
 static bool write_file( void* p, const char* path, const void* bytes, size_t size ) {
     auto& f = *static_cast<Fixture*>( p );
     f.path = path;
+
     auto* d = static_cast<const uint8_t*>( bytes );
     f.file.assign( d, d + size );
     return true;
 }
+
 static bool read_file( void* p, const char* path, void* bytes, size_t cap, size_t* n ) {
     auto& f = *static_cast<Fixture*>( p );
     if ( f.path != path || f.file.size() > cap ) return false;
@@ -279,9 +302,11 @@ static bool read_file( void* p, const char* path, void* bytes, size_t cap, size_
     *n = f.file.size();
     return true;
 }
+
 static void test() {
     Fixture f{};
     PocketOSPlatform p{};
+
     p.user = &f;
     p.video_width = 720;
     p.video_height = 1280;
@@ -290,33 +315,44 @@ static void test() {
     p.millis = ms;
     p.storage_write = write_file;
     p.storage_read = read_file;
+
     PocketOS os( p, { hw::Version, &f, mock, release } );
     CHECK( os.init() );
+
     PocketOSAppContext denied( &os, "LAUNCHER" );
     hw::Snapshot s{};
+
     CHECK( denied.peripheral( hw::read( Op::Snapshot, s ) ).status == Status::Denied );
+
     size_t count = 0;
     PocketOSApp* apps = pocket_os_default_apps( count );
     PocketOSApp* app = nullptr;
+
     for ( size_t i = 0; i < count; ++i )
         if ( !strcmp( apps[i].id, "HARDWARE" ) ) app = &apps[i];
+
     // Use the production shared launcher catalogue with Tab5 settings.
     pocketos_launcher::VisibleCatalogue visible(
         static_cast<int>( count ), [&]( int i ) { return apps[i].id; } );
     CHECK( visible.count > 1 && strcmp( apps[visible.at( 1 )].id, "TODO" ) == 0 );
+
     bool system = false, hardware = false;
+
     for ( int slot = 1; slot < visible.count; ++slot ) {
         const char* id = apps[visible.at( slot )].id;
         system |= strcmp( id, "SYSTEM" ) == 0;
         hardware |= strcmp( id, "HARDWARE" ) == 0;
         CHECK( !pocketos_launcher::in_system( id ) );
     }
+
     CHECK( system && !hardware && app ); // Hardware remains an explicit System advanced route.
+
     // Compare the restored scene pixel-for-pixel after another renderer has
     // overwritten the framebuffer. Then exercise all mutable cache inputs.
     auto& launcher = apps[0];
     CHECK( !strcmp( launcher.id, "LAUNCHER" ) );
     launcher.update( denied );
+
     const auto initial = f.fb;
     CHECK( denied.service_int( "APPMGR", "count" ) == int( count ) );
     CHECK( !denied.copy_rgb565_frame( 720, 1280, f.fb.data(), f.fb.size() - 1 ) );
@@ -324,9 +360,12 @@ static void test() {
     pocketos::S( &os )->graphics.clear( 0x1234 );
     launcher.update( denied );
     CHECK( f.fb == initial );
+
     auto* core = pocketos::S( &os );
     const pocketos_launcher::Layout layout( 720, 1280, visible.count );
+
     CHECK( layout.page_size == 12 && layout.page_count > 1 );
+
     auto set = [&]( const char* path, PocketOSValue value ) {
         CHECK( core->service_registry.set( path, value, f.t ) );
     };
@@ -342,6 +381,7 @@ static void test() {
     CHECK( launcher.event( denied, { PocketOSEventType::SwipeLeft } ) );
     launcher.update( denied );
     CHECK( f.fb != initial );
+
     const auto second = f.fb;
     launcher.init( denied );
     os.set_animations_enabled( true );
@@ -350,11 +390,13 @@ static void test() {
     CHECK( f.fb == initial );
     f.t += 120;
     launcher.update( denied );
+
     for ( int y = 0; y < 1280; ++y ) {
         const int row = y * 720;
         CHECK( std::equal( initial.begin() + row + 360, initial.begin() + row + 720, f.fb.begin() + row ) );
         CHECK( std::equal( second.begin() + row, second.begin() + row + 360, f.fb.begin() + row + 360 ) );
     }
+
     f.t += 120;
     launcher.update( denied );
     CHECK( f.fb == second );
@@ -373,6 +415,7 @@ static void test() {
     launcher.init( denied );
     launcher.update( denied );
     CHECK( f.fb == initial );
+
     char path[64];
     snprintf( path, sizeof( path ), "/APPMGR/item%d_name", visible.at( 1 ) );
     set( path, PocketOSValue::string( "Updated label" ) );
@@ -397,6 +440,7 @@ static void test() {
     core->theme_dark = !core->theme_dark;
     launcher.update( denied );
     CHECK( f.fb == initial );
+
     // Reattach the same words with landscape dimensions. A portrait cache
     // must not be used, even though the number of pixels is unchanged.
     os.platform_.video_width = 1280;
@@ -404,6 +448,7 @@ static void test() {
     core->graphics.attach( f.fb.data(), f.fb.size(), 1280, 720 );
     launcher.update( denied );
     CHECK( f.fb != initial );
+
     const auto landscape = f.fb;
     core->graphics.clear( 0x5678 );
     launcher.update( denied );
@@ -413,6 +458,7 @@ static void test() {
     core->graphics.attach( f.fb.data(), f.fb.size(), 720, 1280 );
     launcher.update( denied );
     CHECK( f.fb == initial );
+
     // Two actual retained back pages: title-bar overlay must not affect
     // launcher body; an overlapping modal invalidates just that page.
     std::vector<uint16_t> alternate( f.fb.size() );
@@ -424,6 +470,7 @@ static void test() {
     launcher.update( denied );
     CHECK( alternate == initial );
     core->graphics.attach_next( f.fb.data(), f.fb.size() );
+
     const auto launcher_hits = core->graphics.retained_hits();
     launcher.update( denied );
     CHECK( f.fb == initial );
@@ -439,26 +486,34 @@ static void test() {
 
     // VIDEO exact retained/full render comparison at native portrait size.
     CHECK( denied.launch_app( "VIDEO" ) );
+
     PocketOSAppContext video_context( &os, "VIDEO" );
     auto& video = core->apps[core->current_app];
+
     CHECK( !strcmp( video.id, "VIDEO" ) );
+
     {
         pocketos_app::ScopedAppState<pocketos_app::VideoHistory> h( video_context );
         CHECK( bool( h ) );
+
         for ( auto& sample : h.value.samples )
             sample = 75.f;
+
         h.value.started = true;
         h.value.last_ms = f.t;
     }
+
     set( "/VIDEO/fps", PocketOSValue::real( 9.6f ) );
     set( "/VIDEO/frame_ms", PocketOSValue::real( 103.9f ) );
     core->graphics.attach( f.fb.data(), f.fb.size(), 720, 1280 );
     video.update( video_context );
+
     const auto full_video = f.fb;
     core->graphics.attach_next( alternate.data(), alternate.size() );
     video.update( video_context );
     CHECK( alternate == full_video );
     core->graphics.attach_next( f.fb.data(), f.fb.size() );
+
     const auto video_hits = core->graphics.retained_hits();
     video.update( video_context );
     CHECK( f.fb == full_video );
@@ -470,6 +525,7 @@ static void test() {
     core->graphics.attach_next( f.fb.data(), f.fb.size() );
     video.update( video_context );
     CHECK( f.fb == full_video );
+
     // Different telemetry, same quantized graph: compare to invalidated page.
     set( "/VIDEO/fps", PocketOSValue::real( 27.5f ) );
     set( "/VIDEO/frame_ms", PocketOSValue::real( 52.4f ) );
@@ -478,20 +534,25 @@ static void test() {
     core->graphics.attach( f.fb.data(), f.fb.size(), 720, 1280 );
     video.update( video_context );
     CHECK( alternate == f.fb );
+
     // Change the quantized graph on the alternate page, not just its labels.
     core->graphics.attach_next( alternate.data(), alternate.size() );
     video.update( video_context );
     core->graphics.attach_next( f.fb.data(), f.fb.size() );
+
     {
         pocketos_app::ScopedAppState<pocketos_app::VideoHistory> h( video_context );
         h.value.samples[15] = 34.6f;
         h.value.samples[16] = 17.3f;
     }
+
     const auto graph_deltas = core->graphics.graph_delta_updates();
     const auto graph_pixels = core->graphics.graph_delta_pixels();
+
     video.update( video_context );
     CHECK( core->graphics.graph_delta_updates() == graph_deltas + 1 );
     CHECK( core->graphics.graph_delta_pixels() > graph_pixels );
+
     const auto patched = f.fb;
     core->graphics.attach( f.fb.data(), f.fb.size(), 720, 1280 );
     video.update( video_context );
@@ -499,8 +560,10 @@ static void test() {
     puts( "PocketOS VIDEO: retained page parity, delta, overlay and telemetry changes PASS" );
     CHECK( app && app->event && app->update && app->init && app->exit );
     CHECK( denied.launch_app( "HARDWARE" ) );
+
     PocketOSAppContext c( &os, "HARDWARE" );
     CHECK( c.peripheral( hw::read( Op::Snapshot, s ) ).status == Status::Ok );
+
     auto tap = [&]( int row, bool right = false ) {
         CHECK( app->event(
             c, { PocketOSEventType::Tap, int16_t( right ? 600 : 50 ), int16_t( 94 + 64 * row + 5 ) } ) );
@@ -510,11 +573,14 @@ static void test() {
         f.t += 20;
         app->update( c );
     };
+
     draw();
     tap( 2 ); // Overview -> PCM
     tap( 2 );
+
     for ( int i = 0; i < 5; ++i )
         draw();
+
     CHECK( !f.record );
     CHECK( f.calls[unsigned( Op::PcmRead )] == 32 );
     tap( 3 );
@@ -523,8 +589,10 @@ static void test() {
     CHECK( !memcmp( f.file.data(), "RIFF", 4 ) );
     CHECK( !memcmp( f.file.data() + 8, "WAVEfmt ", 8 ) );
     tap( 2, true );
+
     for ( int i = 0; i < 10; ++i )
         draw();
+
     CHECK( f.frames_written == 8192 );
     next();
     tap( 0 );
@@ -618,13 +686,16 @@ static void test() {
     puts(
         "PocketOS Hardware app: complete simulated gesture -> service -> provider -> file/render lifecycle PASS" );
 }
+
 static void graphics_damage_tiles() {
     std::vector<uint16_t> pixels( 1280 * 720 );
     pocketos::Graphics g;
+
     g.attach( pixels.data(), pixels.size(), 1280, 720 );
     g.begin_frame();
     g.pixel( 0, 0, 0xffff );
     g.pixel( 1279, 719, 0x001f );
+
     const auto* tiles = g.damage_tiles();
     CHECK( tiles && tiles->row[0] == 1 && tiles->row[22] == ( uint64_t( 1 ) << 39 ) );
     CHECK( g.damage().w == 1280 && g.damage().h == 720 );
@@ -635,47 +706,60 @@ static void graphics_damage_tiles() {
     CHECK( tiles->row[0] == ( ( uint64_t( 1 ) << 40 ) - 1 ) );
     CHECK( tiles->row[22] == ( ( uint64_t( 1 ) << 40 ) - 1 ) );
 }
+
 // Production System benchmark on a persistent 1280x720 logical canvas,
 // as used by the physical rotated TAB5. Test the actual damage handoff,
 // not just synthetic rectangles; all pixels independently checked.
 static void landscape_system_motion() {
     Fixture f{};
     PocketOSPlatform p{};
+
     p.user = &f;
     p.video_width = 1280;
     p.video_height = 720;
     p.video_framebuffer = fb;
     p.init = init;
     p.millis = ms;
+
     PocketOS os( p );
     CHECK( os.init() );
     os.set_animations_enabled( false );
+
     PocketOSAppContext root( &os, "LAUNCHER" );
     CHECK( root.launch_app( "SYSTEM" ) );
+
     PocketOSAppContext c( &os, "SYSTEM" );
     auto* core = pocketos::S( &os );
     auto& app = core->apps[core->current_app];
+
     CHECK( !strcmp( app.id, "SYSTEM" ) );
     CHECK( core->service_registry.set( "/POWER/ready", PocketOSValue::boolean( true ), 0 ) );
+
     // Four carousel moves: Core -> Memory -> Power -> Storage -> Video.
     for ( int i = 0; i < 4; ++i ) {
         CHECK( app.event( c, { PocketOSEventType::KeyRight } ) );
         app.update( c );
     }
+
     for ( unsigned i = 0; i < unsigned( pocketos_system::VideoView::Benchmark ); ++i ) {
         CHECK( app.event( c, { PocketOSEventType::KeyActivate } ) );
         app.update( c );
     }
+
     const int r = 270;
     const tab5::Rect full{ 0, 0, 1280, 720 };
     tab5::RotatedScanout tracker;
     tab5::ScanoutPages pages;
     std::vector<uint16_t> first( tab5::Pixels + 2, 0xa55a ), second( tab5::Pixels + 2, 0xa55a );
+
     CHECK( pages.init( first.data() + 1, second.data() + 1 ) );
+
     unsigned partial = 0, cropped = 0;
+
     for ( unsigned frame = 0; frame < 14; ++frame ) {
         f.t += 35;
         core->graphics.begin_frame();
+
         if ( frame % 3 == 0 ) { // numeric overlays churn alongside the unchanged workload
             CHECK( core->service_registry.set(
                 "/VIDEO/render_fps", PocketOSValue::real( 20.f + float( frame ) ), f.t ) );
@@ -684,17 +768,22 @@ static void landscape_system_motion() {
             CHECK( core->service_registry.set( "/VIDEO/profile_interval_p99_us",
                 PocketOSValue::integer( 35000 + int( frame ) * 1000 ), f.t ) );
         }
+
         app.update( c );
+
         auto damage = core->graphics.damage();
         CHECK( damage.valid );
+
         auto plan = tracker.plan_tiles( r, { damage.x, damage.y, damage.w, damage.h },
             core->graphics.damage_tiles(), frame == 0, tab5::Pixels / 4, tab5::Pixels / 2 );
         auto* dst = pages.writable();
         auto* front = pages.front();
         const std::vector<uint16_t> before( front, front + tab5::Pixels );
+
         if ( plan.work == tab5::RotationWork::Partial ) {
             ++partial;
             if ( plan.cropped ) ++cropped;
+
             // Host emulates the validated crop geometry, not ESP PPA timing.
             plan.repair.blocks( 1280, 720, [&]( tab5::Rect a ) {
                 for ( int y = a.y; y < a.y + a.h; ++y )
@@ -705,21 +794,27 @@ static void landscape_system_motion() {
             tab5::Rect out{};
             CHECK( tab5::copy_damage( dst, tab5::Pixels, r, full, f.fb.data(), tab5::Pixels, 1280, out ) );
         }
+
         CHECK( std::equal( before.begin(), before.end(), front ) );
+
         for ( int y = 0; y < 720; ++y )
             for ( int x = 0; x < 1280; ++x )
                 CHECK( dst[size_t( 1279 - x ) * 720 + y] == f.fb[size_t( y ) * 1280 + x] );
+
         CHECK( pages.submit( dst ) && pages.complete() );
         tracker.commit( plan, r, f.fb.data(), nullptr );
         CHECK( first.front() == 0xa55a && first.back() == 0xa55a && second.front() == 0xa55a &&
             second.back() == 0xa55a );
     }
+
     CHECK( partial >= 10 && cropped >= 10 );
     printf(
         "System landscape Full Motion with changing telemetry: %u/14 partial, %u cropped, exact fenced pixel oracle PASS\n",
         partial, cropped );
     CHECK( app.event( c, { PocketOSEventType::KeyActivate } ) ); // Benchmark -> Overview
+
     unsigned graph_crops = 0, graph_partial = 0;
+
     for ( unsigned frame = 0; frame < 10; ++frame ) {
         f.t += 251;
         core->graphics.begin_frame();
@@ -728,13 +823,16 @@ static void landscape_system_motion() {
         CHECK( core->service_registry.set(
             "/VIDEO/present_fps", PocketOSValue::real( 4.f + float( frame ) ), f.t ) );
         app.update( c );
+
         const auto damage = core->graphics.damage();
         CHECK( damage.valid );
+
         auto plan = tracker.plan_tiles( r, { damage.x, damage.y, damage.w, damage.h },
             core->graphics.damage_tiles(), false, tab5::Pixels / 4, tab5::Pixels / 2 );
         auto* dst = pages.writable();
         auto* front = pages.front();
         const std::vector<uint16_t> before( front, front + tab5::Pixels );
+
         if ( plan.work == tab5::RotationWork::Partial ) {
             ++graph_partial;
             if ( plan.cropped ) ++graph_crops;
@@ -747,19 +845,24 @@ static void landscape_system_motion() {
             tab5::Rect out{};
             CHECK( tab5::copy_damage( dst, tab5::Pixels, r, full, f.fb.data(), tab5::Pixels, 1280, out ) );
         }
+
         CHECK( std::equal( before.begin(), before.end(), front ) );
+
         for ( int y = 0; y < 720; ++y )
             for ( int x = 0; x < 1280; ++x )
                 CHECK( dst[size_t( 1279 - x ) * 720 + y] == f.fb[size_t( y ) * 1280 + x] );
+
         CHECK( pages.submit( dst ) && pages.complete() );
         tracker.commit( plan, r, f.fb.data(), nullptr );
         CHECK( first.front() == 0xa55a && first.back() == 0xa55a && second.front() == 0xa55a &&
             second.back() == 0xa55a );
     }
+
     printf( "System landscape Overview: %u/10 partial, %u cropped, exact fenced pixel oracle PASS\n",
         graph_partial, graph_crops );
     CHECK( graph_partial >= 6 && graph_crops >= 6 );
 }
+
 static void refresh_core() {
     struct Clock {
         std::vector<uint16_t> pixels = std::vector<uint16_t>( 720 * 1280 );
@@ -768,6 +871,7 @@ static void refresh_core() {
         bool locked = true;
     } clock;
     PocketOSPlatform p{};
+
     p.user = &clock;
     p.video_width = 720;
     p.video_height = 1280;
@@ -781,21 +885,27 @@ static void refresh_core() {
     };
     p.video_frame_pacing = []( void* u, uint32_t, unsigned rate, bool begin, uint32_t* deadline ) {
         auto& c = *static_cast<Clock*>( u );
+
         if ( !rate ) {
             ++c.disabled;
             return false;
         }
+
         if ( !c.locked ) return false;
         CHECK( rate == 30 );
+
         if ( begin ) {
             ++c.begins;
             c.next += 34600;
         }
+
         *deadline = c.next;
         return true;
     };
+
     PocketOS os( p );
     CHECK( os.init() );
+
     auto* core = pocketos::S( &os );
     core->boot_active = false;
     core->dirty = true;
@@ -814,6 +924,7 @@ static void refresh_core() {
     clock.time = 154600;
     os.loop();
     CHECK( clock.begins == 2 );
+
     // Loss of refresh lock returns to ordinary deadlines and dirty rendering.
     clock.locked = false;
     core->dirty = true;
@@ -825,6 +936,7 @@ static void refresh_core() {
     os.loop();
     CHECK( clock.disabled > 0 && clock.begins == 2 );
 }
+
 int main() {
     registry_index();
     graphics_damage_tiles();

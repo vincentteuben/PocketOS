@@ -15,7 +15,9 @@
 int main() {
     using namespace waveshare_rtc;
     Clock c;
+
     assert( build_clock( "Dec 19 2026", "12:48:59", c ) );
+
     uint8_t r[7] = {};
     encode_clock( c, r );
     assert( r[0] == 0x59 && r[1] == 0x48 && r[2] == 0x12 && r[3] == 0x19 && r[4] == 6 && r[5] == 0x12 &&

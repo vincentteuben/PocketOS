@@ -20,6 +20,7 @@ namespace {
 using namespace pocketos_app;
 
 constexpr uint16_t POWER_ACCENT = 0x07E0;
+
 static void power_update( PocketOSAppContext& c ) {
     c.gui_page( "POWER", "BATTERY" );
 #if POCKET_OS_WEB_POWER
@@ -45,6 +46,7 @@ static void power_update( PocketOSAppContext& c ) {
 
     char percent_text[12];
     char voltage_text[16];
+
     snprintf( percent_text, sizeof( percent_text ), "%d%%", percent );
     snprintf( voltage_text, sizeof( voltage_text ), "%.2fV", millivolts / 1000.0f );
 
@@ -52,6 +54,7 @@ static void power_update( PocketOSAppContext& c ) {
     c.gui_progress( 42, 245, c.width() - 84, percent / 100.0f, 0, true );
     c.gui_metric( 18, 302, 160, 100, "VOLTS", voltage_text, 0 );
     c.gui_metric( 190, 302, 160, 100, "SOURCE", usb ? "PLUG" : "BATTERY", usb ? 3 : 0 );
+
     if ( usb ) {
         c.fill_rect( c.width() / 2 - 20, 218, 40, 44, 8, POWER_ACCENT );
         c.line( c.width() / 2 - 10, 204, c.width() / 2 - 10, 220, POWER_ACCENT );
@@ -60,6 +63,7 @@ static void power_update( PocketOSAppContext& c ) {
 }
 
 } // namespace
+
 
 PocketOSApp pocket_os_power_app() {
     return pocketos_app::make_descriptor( "POWER", "Battery status", pocket_os_app_icon( "POWER" ), nullptr,

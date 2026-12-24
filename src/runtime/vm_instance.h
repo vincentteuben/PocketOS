@@ -25,11 +25,17 @@ enum class PocketOSVmInstanceState : uint8_t { Empty, Loaded, Active, Exited, Fa
 // The VM owns its validated code and memory; no heap or borrowed package bytes.
 class PocketOSVmInstance final {
 public:
+
     PocketOSVmInstance() = default;
+
     ~PocketOSVmInstance();
+
     PocketOSVmInstance( const PocketOSVmInstance& ) = delete;
+
     PocketOSVmInstance& operator=( const PocketOSVmInstance& ) = delete;
+
     PocketOSVmInstance( PocketOSVmInstance&& ) = delete;
+
     PocketOSVmInstance& operator=( PocketOSVmInstance&& ) = delete;
 
     // Only the trusted native integrator supplies the registered application ID
@@ -48,11 +54,13 @@ public:
     bool stop();
 
     PocketOSVmInstanceState state() const { return state_; }
+
     const PocketOSVm& vm() const { return vm_; }
 
     // Generic runtime entrypoints; the supplied host must be the same bound
     // identity and actual ABI tables. Retain the adapter at a stable address.
     PocketOSAppInstance& instance() { return instance_; }
+
     PocketOSApplicationAbi abi() const { return host_; }
 
 private:

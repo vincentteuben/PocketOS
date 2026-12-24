@@ -32,10 +32,12 @@ bool service_datetime_init( ServiceContext& c ) {
 #endif
     return true;
 }
+
 void service_datetime_update( ServiceContext& c ) {
     int h = c.driver_int( "SENSORS", "hour" ), m = c.driver_int( "SENSORS", "minute" ),
         s = c.driver_int( "SENSORS", "second" );
     c.push( "ready", PocketOSValue::boolean( c.hw().rtc_ready && h >= 0 && h < 24 && m >= 0 && m < 60 ) );
+
     char b[12];
     snprintf( b, sizeof( b ), "%02d:%02d", h, m );
     c.push( "hhmm", PocketOSValue::string( b ) );
@@ -44,10 +46,12 @@ void service_datetime_update( ServiceContext& c ) {
     c.push( "hour", PocketOSValue::integer( h ) );
     c.push( "minute", PocketOSValue::integer( m ) );
     c.push( "second", PocketOSValue::integer( s ) );
+
     const auto& calendar = c.hw();
     const int day = calendar.rtc_ready
         ? pocketos_calendar::day_number( calendar.rtc_year, calendar.rtc_month, calendar.rtc_day )
         : -1;
+
     c.push( "calendar_day", PocketOSValue::integer( day ) );
     c.push( "calendar_ready", PocketOSValue::boolean( day >= 0 ) );
     c.push( "year", PocketOSValue::integer( day < 0 ? 0 : calendar.rtc_year ) );
