@@ -69,6 +69,7 @@ static_assert( !( sizeof( target_name ) == 8 && target_name[0] == 'u' && target_
                    target_name[2] == 'k' && target_name[3] == 'n' && target_name[4] == 'o' &&
                    target_name[5] == 'w' && target_name[6] == 'n' ),
     "target name must be explicit" );
+
 int main() {
     return 0;
 }

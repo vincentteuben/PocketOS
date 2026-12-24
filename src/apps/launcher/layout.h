@@ -20,14 +20,18 @@ struct Layout {
         radius;
     int label_height, small_height;
     bool compact_tiles = false;
+
     int label_width() const { return compact_tiles ? tile_width + 2 * ( gap / 3 ) : tile_width; }
+
     Layout( int w, int h, int total ) : width( w ), height( h ) {
         const auto tokens = pocketos::launcher_display_tokens( width, height );
+
         // Keep the original PocketOS square icon + caption style on Cardputer.
         // Four across in landscape; four in a 2x2 portrait grid so page/focus
         // indices survive rotation without making the icons unreadably small.
         if ( ( w == 240 && h == 135 ) || ( w == 135 && h == 240 ) ) {
             compact_tiles = true;
+
             const int count = total > 1 ? total - 1 : 0;
             columns = w > h ? 4 : 2;
             rows = 4 / columns;
@@ -49,6 +53,7 @@ struct Layout {
             grid_top = top + ( bottom - top - ( rows * cell_height - gap ) ) / 2;
             return;
         }
+
         label_height = tokens.normal_font;
         small_height = tokens.small_font;
         tile_width = tile_height = tokens.tile;
@@ -68,9 +73,11 @@ struct Layout {
         if ( columns > 5 ) columns = 5;
 #endif
         if ( columns < 1 ) columns = 1;
+
         const int available = height - top;
         rows = ( available + gap ) / cell_height;
         if ( rows < 1 ) rows = 1;
+
         const int count = total > 1 ? total - 1 : 0;
         dots = count > columns * rows ? tokens.small_font + gap : 0;
         bottom = height - dots;
@@ -81,12 +88,17 @@ struct Layout {
         grid_left = ( width - ( columns * cell_width - gap ) ) / 2;
         grid_top = top;
     }
+
     int x( int column ) const { return grid_left + column * cell_width; }
+
     int y( int row ) const { return grid_top + row * cell_height; }
+
     // Never draw a dot that actually means "next" or "previous".
     // Prefer direct page selection; a narrow footer gets explicit arrows.
     bool direct_pages() const { return width / page_count >= 18; }
+
     int dot_count() const { return direct_pages() ? page_count : 3; }
+
     int dot_pitch() const {
         const int pitch = width / dot_count();
 #if defined( POCKETOS_NATIVE_TOUCH_UI )
@@ -96,28 +108,36 @@ struct Layout {
 #endif
         return pitch < max_pitch ? pitch : max_pitch;
     }
+
     int dot_left() const { return ( width - dot_count() * dot_pitch() ) / 2; }
+
     int dot_x( int i ) const { return dot_left() + i * dot_pitch() + dot_pitch() / 2; }
+
     int footer_page( int px, int py, int current ) const {
         if ( !valid() || !dots || py < bottom || py >= height || dot_pitch() < 1 || px < dot_left() ||
             px >= dot_left() + dot_count() * dot_pitch() )
             return -1;
+
         const int i = ( px - dot_left() ) / dot_pitch();
         if ( direct_pages() ) return i;
         if ( i == 0 ) return ( current + page_count - 1 ) % page_count;
         if ( i == 2 ) return ( current + 1 ) % page_count;
         return -1;
     }
+
     bool valid() const {
         return grid_left >= 0 && grid_top >= top && grid_top + rows * cell_height - gap <= bottom;
     }
+
     int slot_at( int px, int py ) const {
         if ( !valid() || px < 0 || px >= width || py < top || py >= bottom ) return -1;
+
         for ( int row = 0; row < rows; ++row )
             for ( int column = 0; column < columns; ++column )
                 if ( px >= x( column ) && px < x( column ) + tile_width && py >= y( row ) &&
                     py < y( row ) + cell_height - gap )
                     return row * columns + column;
+
         return -1;
     }
 };

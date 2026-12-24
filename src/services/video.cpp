@@ -18,7 +18,9 @@ static void publish_video_state( ServiceContext& c, bool force = false ) {
     c.push( "width", PocketOSValue::integer( c.driver_int( "VIDEO", "width" ) ) );
     c.push( "height", PocketOSValue::integer( c.driver_int( "VIDEO", "height" ) ) );
     c.push( "format", PocketOSValue::integer( c.driver_int( "VIDEO", "format", -1 ) ) );
+
     auto* s = S( c.os() );
+
     if ( force || s->video_service_epoch_ms != s->fps_epoch_ms ) {
         s->video_service_epoch_ms = s->fps_epoch_ms;
         c.push( "fps", PocketOSValue::real( c.driver_float( "VIDEO", "fps" ) ) );
@@ -32,6 +34,7 @@ static void publish_video_state( ServiceContext& c, bool force = false ) {
             PocketOSValue::integer( c.driver_int( "VIDEO", "skipped_same_pixels", -1 ) ) );
         c.push( "present_failed", PocketOSValue::integer( c.driver_int( "VIDEO", "present_failed", -1 ) ) );
     }
+
     c.push( "frame_ms", PocketOSValue::real( c.driver_float( "VIDEO", "frame_ms" ) ) );
     c.push( "render_frame_ms", PocketOSValue::real( c.driver_float( "VIDEO", "render_frame_ms", -1.0f ) ) );
 }
@@ -41,12 +44,15 @@ static void publish_render_profile( ServiceContext& c, bool force = false ) {
     auto& profiler = s->render_profiler;
     const uint32_t now = c.os()->clock_millis();
     const int mode = clamp_int( s->service_registry.get_int( "/VIDEO/profile_mode", 0 ), 0, 2 );
+
     // Keep diagnostic registry overhead bounded. A selector change updates
     // immediately on the next service tick; live data refreshes at 2 Hz.
     const auto& snapshot = profiler.selected( mode );
+
     if ( !force && mode == profiler.published_mode &&
         ( snapshot.revision == profiler.published_revision || now - profiler.published_ms < 500u ) )
         return;
+
     profiler.published_mode = mode;
     profiler.published_ms = now;
     profiler.published_revision = snapshot.revision;
@@ -54,9 +60,11 @@ static void publish_render_profile( ServiceContext& c, bool force = false ) {
     c.push( "profile_orientation", PocketOSValue::integer( snapshot.orientation ) );
     c.push( "profile_samples", PocketOSValue::integer( profile_us( snapshot.samples ) ) );
     c.push( "profile_rotate_path", PocketOSValue::integer( snapshot.rotate_path ) );
+
     for ( unsigned i = 0; i < profile_stage_count; ++i ) {
         char key[40];
         const auto& stat = snapshot.stages[i];
+
         snprintf( key, sizeof( key ), "profile_%s_us", profile_names[i] );
         c.push( key, PocketOSValue::integer( stat.last ) );
         snprintf( key, sizeof( key ), "profile_%s_avg_us", profile_names[i] );
@@ -64,6 +72,7 @@ static void publish_render_profile( ServiceContext& c, bool force = false ) {
         snprintf( key, sizeof( key ), "profile_%s_peak_us", profile_names[i] );
         c.push( key, PocketOSValue::integer( stat.maximum() ) );
     }
+
     int32_t p95 = -1, p99 = -1;
     snapshot.history.percentile( p95, p99 );
     c.push( "profile_p95_us", PocketOSValue::integer( p95 ) );
@@ -83,6 +92,7 @@ static void publish_render_profile( ServiceContext& c, bool force = false ) {
     c.push( "profile_interval_elapsed_ms",
         PocketOSValue::integer( cadence.count ? profile_us( uint32_t( cadence.elapsed / 1000 ) ) : -1 ) );
     c.push( "profile_history_samples", PocketOSValue::integer( snapshot.history.count ) );
+
     const auto& counts = snapshot.history.frames;
     c.push( "profile_render_fps", PocketOSValue::real( snapshot.history.render_fps() ) );
     c.push( "profile_present_fps", PocketOSValue::real( snapshot.history.present_fps() ) );
@@ -104,6 +114,7 @@ static void publish_render_profile( ServiceContext& c, bool force = false ) {
     c.push( "profile_changed_permille", PocketOSValue::integer( snapshot.changed_permille ) );
     c.push( "profile_rotated_permille", PocketOSValue::integer( snapshot.rotated_permille ) );
     c.push( "profile_skipped", PocketOSValue::integer( snapshot.skipped ? 1 : 0 ) );
+
     // Marker follows the snapshot; source selection is writable separately.
     c.push( "profile_snapshot_mode", PocketOSValue::integer( mode ) );
 }
@@ -120,18 +131,22 @@ bool service_video_init( ServiceContext& c ) {
 void service_video_update( ServiceContext& c ) {
     publish_video_state( c );
     publish_render_profile( c );
+
     auto* s = S( c.os() );
     const int brightness = clamp_int(
         s->service_registry.get_int( "/VIDEO/brightness", c.driver_int( "VIDEO", "brightness", 80 ) ), 5,
         100 );
+
     c.driver_push( "VIDEO", "brightness", PocketOSValue::integer( brightness ) );
     c.push( "brightness", PocketOSValue::integer( brightness ) );
+
     const int requested_orientation =
         s->service_registry.get_int( "/VIDEO/orientation", c.driver_int( "VIDEO", "orientation", 0 ) );
     const int orientation =
         requested_orientation == 90 || requested_orientation == 180 || requested_orientation == 270
         ? requested_orientation
         : 0;
+
     c.driver_push( "VIDEO", "orientation", PocketOSValue::integer( orientation ) );
     c.push( "orientation", PocketOSValue::integer( orientation ) );
 }

@@ -20,9 +20,11 @@ bool driver_input_init( DriverContext& c ) {
 
 void driver_input_update( DriverContext& c ) {
     uint32_t total = c.hw().button_left_count + c.hw().button_right_count;
+
     for ( uint8_t index = 0; index < c.platform().button_count && index < 32; ++index ) {
         total += c.hw().button_press_count[index];
     }
+
     c.push( "touch_ready", PocketOSValue::boolean( c.hw().touch_ready ) );
     c.push( "buttons_ready", PocketOSValue::boolean( c.hw().buttons_ready ) );
     c.push( "touching", PocketOSValue::boolean( c.hw().touching ) );

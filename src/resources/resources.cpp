@@ -21,14 +21,17 @@ namespace {
 
 bool id_is( const char* value, const char* expected ) {
     if ( !value || !expected ) return false;
+
     while ( *value && *expected && *value == *expected ) {
         ++value;
         ++expected;
     }
+
     return *value == *expected;
 }
 
 } // namespace
+
 
 PocketOSTextStyle pocket_os_text_style( PocketOSTextSize size ) {
     switch ( size ) {
@@ -52,9 +55,11 @@ uint8_t pocket_os_system_font_scale( PocketOSTextSize size ) {
 
 const PocketOSImage& pocket_os_icon( PocketOSIcon icon ) {
     size_t index = static_cast<size_t>( icon );
+
     if ( index >= pocketos::resources::ICON_COUNT ) {
         index = static_cast<size_t>( PocketOSIcon::Launcher );
     }
+
     return pocketos::resources::ICON_IMAGES[index];
 }
 
@@ -124,6 +129,7 @@ const PocketOSAudioClip& pocket_os_boot_sound() {
     return pocketos::resources::sound_pocketos;
 }
 
+
 namespace {
 using ResourceId = PocketOSResourceId;
 constexpr Resource system_resources[] = {
@@ -139,20 +145,26 @@ constexpr Resource system_resources[] = {
 struct IconResources {
     Resource items[pocketos::resources::ICON_COUNT];
 };
+
 constexpr IconResources make_icon_resources() {
     IconResources result{};
+
     for ( uint32_t i = 0; i < pocketos::resources::ICON_COUNT; ++i ) {
         result.items[i] = { pocket_os_icon_resource_id( i ), Resource::Type::Image,
             static_cast<uint32_t>( sizeof( PocketOSImage ) ), &pocketos::resources::ICON_IMAGES[i] };
     }
+
     return result;
 }
+
 constexpr IconResources icon_resources = make_icon_resources();
 }
+
 
 const Resource* pocket_os_builtin_resource( uint32_t id ) {
     for ( const auto& item : system_resources )
         if ( item.id == id ) return &item;
+
     constexpr uint32_t base = static_cast<uint32_t>( ResourceId::IconBase );
     if ( id >= base && id - base < pocketos::resources::ICON_COUNT ) return &icon_resources.items[id - base];
     return nullptr;

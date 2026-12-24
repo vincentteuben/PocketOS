@@ -25,8 +25,10 @@ enum class SilkRoute : uint8_t { ActiveApp, Home, Pulse };
 // contact, never the release point. Round up to whole logical display pixels.
 constexpr bool silk_vertical_edge( const PocketOSEvent& event, int height ) {
     if ( height <= 0 ) return false;
+
     const int32_t start = int32_t( event.y ) - int32_t( event.dy );
     if ( start < 0 || start >= height ) return false;
+
     const int32_t band = ( int32_t( height ) + 9 ) / 10;
     if ( event.type == PocketOSEventType::SwipeUp ) return event.dy < 0 && start >= height - band;
     if ( event.type == PocketOSEventType::SwipeDown ) return event.dy > 0 && start < band;
@@ -53,6 +55,7 @@ constexpr SilkRoute silk_route( PocketOSEventType type, bool at_home, int config
         return SilkRoute::Home;
     case 2:
         return SilkRoute::Pulse;
+
     // Zero disables the system action; legacy actions 3/4 and invalid
     // values deliberately fall through to the active app.
     default:
@@ -60,11 +63,13 @@ constexpr SilkRoute silk_route( PocketOSEventType type, bool at_home, int config
     }
 }
 
+
 // A single touch stream, independent of PocketOS state, rendering and routing.
 // This recognizer emits at most two events per hardware sample. The shell still
 // decides which app/overlay receives them and whether boot suppresses dispatch.
 class SilkInput final {
 public:
+
     struct Batch {
         PocketOSEvent events[2]{};
         size_t count = 0;
@@ -72,15 +77,18 @@ public:
 
     Batch sample( bool down, uint16_t x, uint16_t y, uint32_t now, bool boot_active ) {
         Batch batch;
+
         if ( down ) {
             last_x_ = x;
             last_y_ = y;
+
             if ( !previous_touch_ ) {
                 start_x_ = last_x_;
                 start_y_ = last_y_;
                 started_ms_ = now;
                 drag_x_ = last_x_;
                 drag_y_ = last_y_;
+
                 auto& event = batch.events[batch.count++];
                 event.type = PocketOSEventType::DragStart;
                 event.x = static_cast<int16_t>( last_x_ );
@@ -88,6 +96,7 @@ public:
             } else {
                 const int32_t dx = int32_t( last_x_ ) - drag_x_;
                 const int32_t dy = int32_t( last_y_ ) - drag_y_;
+
                 if ( magnitude( dx ) >= 2 || magnitude( dy ) >= 2 ) {
                     auto& event = batch.events[batch.count++];
                     event.type = PocketOSEventType::Drag;
@@ -105,11 +114,13 @@ public:
             const int32_t dx = int32_t( last_x_ ) - start_x_;
             const int32_t dy = int32_t( last_y_ ) - start_y_;
             auto& event = batch.events[batch.count++];
+
             event.x = static_cast<int16_t>( last_x_ );
             event.y = static_cast<int16_t>( last_y_ );
             event.dx = static_cast<int16_t>( dx );
             event.dy = static_cast<int16_t>( dy );
             event.duration_ms = now - started_ms_;
+
             if ( near_start() ) {
                 event.type = PocketOSEventType::Tap;
             } else if ( magnitude( dx ) > magnitude( dy ) ) {
@@ -117,10 +128,12 @@ public:
             } else {
                 event.type = dy < 0 ? PocketOSEventType::SwipeUp : PocketOSEventType::SwipeDown;
             }
+
             auto& drag_end = batch.events[batch.count++];
             drag_end = event;
             drag_end.type = PocketOSEventType::DragEnd;
         }
+
         previous_touch_ = down;
         return batch;
     }
@@ -134,6 +147,7 @@ public:
     }
 
 private:
+
     // Differences of two uint16_t samples fit safely in int32_t even on
     // targets where int is only 16 bits.
     static constexpr int32_t magnitude( int32_t value ) { return value < 0 ? -value : value; }

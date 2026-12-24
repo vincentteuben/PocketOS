@@ -31,20 +31,26 @@ static uint32_t perf_clock( void* user ) {
 
 static void perf_print( PocketOSAppContext& c ) {
     c.console_write( "PocketOS performance results:" );
+
     const char* category = nullptr;
+
     for ( size_t index = 0; index < PERF_SUITE.result_count(); ++index ) {
         const PocketOSPerformanceResult* result = PERF_SUITE.result( index );
         if ( !result ) continue;
+
         if ( !category || strcmp( category, result->category ) != 0 ) {
             category = result->category;
+
             char heading[32];
             snprintf( heading, sizeof( heading ), "%s:", category );
             c.console_write( heading );
         }
+
         char line[80];
         pocket_os_performance_format( *result, line, sizeof( line ) );
         c.console_write( line );
     }
+
     char summary[40];
     snprintf( summary, sizeof( summary ), "Benchmarks: %u / %u",
         static_cast<unsigned>( PERF_SUITE.result_count() ),
@@ -77,21 +83,26 @@ static void perf_update( PocketOSAppContext& c ) {
         PERF_SUITE.run_next( perf_clock, &c );
         c.invalidate();
     }
+
     if ( PERF_SUITE.finished() && !PERF_REPORTED ) perf_print( c );
 
     char status[24];
     snprintf( status, sizeof( status ), PERF_SUITE.finished() ? "COMPLETE %u / %u" : "RUNNING %u / %u",
         static_cast<unsigned>( PERF_SUITE.result_count() ),
         static_cast<unsigned>( PERF_SUITE.total_count() ) );
+
     const int count = static_cast<int>( PERF_SUITE.result_count() );
     auto view = c.gui_list_begin( PERF_LIST, "PERF", status, count, 70 );
+
     for ( int index = view.first; index <= view.last; ++index ) {
         const PocketOSPerformanceResult* result = PERF_SUITE.result( static_cast<size_t>( index ) );
         if ( !result ) continue;
+
         char rate[24];
         snprintf( rate, sizeof( rate ), "%.0f /s", result->per_second );
         c.gui_list_item( view, index, result->name, result->category, rate, false );
     }
+
     c.gui_list_end( view, PERF_LIST );
 }
 
@@ -100,6 +111,7 @@ static bool perf_event( PocketOSAppContext& c, const PocketOSEvent& event ) {
 }
 
 } // namespace
+
 
 PocketOSApp pocket_os_performance_app() {
     return pocketos_app::make_descriptor( "PERF", "On-target benchmark suite", pocket_os_app_icon( "PERF" ),

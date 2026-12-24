@@ -12,10 +12,12 @@
 
 namespace pocketos {
 enum class DisplayProfile { XXS, XS, S, M, L, XL };
+
 struct DisplayTokens {
     int titlebar, small_font, normal_font, large_font;
     int tile, icon, gap, radius;
 };
+
 constexpr DisplayProfile display_profile( int w, int h ) {
     const int s = w < h ? w : h;
     return s <= 64 ? DisplayProfile::XXS
@@ -25,6 +27,7 @@ constexpr DisplayProfile display_profile( int w, int h ) {
         : s < 900  ? DisplayProfile::L
                    : DisplayProfile::XL;
 }
+
 constexpr DisplayTokens display_tokens( DisplayProfile p ) {
     switch ( p ) {
     case DisplayProfile::XXS:
@@ -41,9 +44,11 @@ constexpr DisplayTokens display_tokens( DisplayProfile p ) {
         return { 48, 20, 24, 40, 144, 92, 20, 24 };
     }
 }
+
 constexpr DisplayTokens display_tokens( int w, int h ) {
     return display_tokens( display_profile( w, h ) );
 }
+
 // Touch-first Android launcher chrome scales from the Tab5 height, not
 // desktop XL pixel sizes. Keep app-specific layouts and other targets intact.
 constexpr DisplayTokens launcher_display_tokens( int w, int h ) {
@@ -59,6 +64,7 @@ constexpr DisplayTokens launcher_display_tokens( int w, int h ) {
 #endif
     return display_tokens( w, h );
 }
+
 static_assert( display_profile( 240, 135 ) == display_profile( 135, 240 ), "rotation invariant" );
 static_assert( display_tokens( 240, 135 ).small_font == 8, "Cardputer typography" );
 static_assert( display_tokens( 1280, 720 ).tile == 168, "Tab5 tile" );

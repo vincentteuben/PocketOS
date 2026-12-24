@@ -45,6 +45,7 @@ static void spectacle_exit( PocketOSAppContext& ) {
     spectacle_pixels = nullptr;
 #endif
 }
+
 static void spectacle_init( PocketOSAppContext& c ) {
     spectacle_exit( c );
     spectacle_last = c.millis();
@@ -69,10 +70,12 @@ static void spectacle_init( PocketOSAppContext& c ) {
         c.console_write( "SPECTACLE | app init | 10 chapters" );
     }
 }
+
 struct SpectacleFrame {
     double seconds;
     int width, height;
 };
+
 static bool spectacle_render( void* user, uint16_t* output ) {
     const auto& frame = *static_cast<SpectacleFrame*>( user );
 #ifdef SPECTACLE_CARDPUTER
@@ -109,8 +112,10 @@ static bool spectacle_render( void* user, uint16_t* output ) {
         for ( int y = 0; y < Show::H; ++y ) {
             const auto* src = spectacle_pixels + y * Show::W;
             auto* dst = output + 2 * y * frame.width;
+
             for ( int x = 0; x < Show::W; ++x )
                 dst[2 * x] = dst[2 * x + 1] = src[x];
+
             memcpy( dst + frame.width, dst, size_t( frame.width ) * sizeof( uint16_t ) );
         }
         return true;
@@ -131,25 +136,34 @@ static bool spectacle_render( void* user, uint16_t* output ) {
     return true;
 #endif
 }
+
 static void spectacle_update( PocketOSAppContext& c ) {
     const uint32_t now = c.millis();
+
     if ( c.animations_enabled() )
         spectacle_elapsed = ( spectacle_elapsed + now - spectacle_last ) % ( Show::duration * 1000u );
+
     spectacle_last = now;
+
     const uint32_t elapsed = spectacle_elapsed;
     SpectacleFrame frame{ elapsed / 1000.0, c.width(), c.height() };
     const bool rendered =
         !spectacle_failed && c.draw_rgb565_frame( c.width(), c.height(), spectacle_render, &frame );
+
     if ( rendered ) {
         const int chapter = elapsed / ( Show::chapter_seconds * 1000u );
+
         if ( chapter != spectacle_chapter ) {
             spectacle_chapter = chapter;
+
             char line[48];
             snprintf( line, sizeof line, "SPECTACLE | chapter %d/%d", chapter + 1, Show::chapters );
             c.console_write( line );
         }
+
         return;
     }
+
     spectacle_failed = true;
     c.clear( 0 );
     c.center_text( "SPECTACLE FAIL", 40, PocketOSTextSize::Small, 0xF800 );
@@ -157,6 +171,7 @@ static void spectacle_update( PocketOSAppContext& c ) {
 }
 
 } // namespace
+
 
 PocketOSApp pocket_os_spectacle_app() {
     return pocketos_app::make_descriptor( "SPECTACLE", "Ten-chapter RAITH demoscene",

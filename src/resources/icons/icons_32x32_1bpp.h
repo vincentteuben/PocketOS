@@ -687,6 +687,7 @@ struct PackedIcons {
 
 constexpr PackedIcons pack_icons() {
     PackedIcons packed{};
+
     for ( size_t icon = 0; icon < ICON_COUNT; ++icon ) {
         for ( size_t y = 0; y < 32; ++y ) {
             for ( size_t x = 0; x < 32; ++x ) {
@@ -696,6 +697,7 @@ constexpr PackedIcons pack_icons() {
             }
         }
     }
+
     return packed;
 }
 

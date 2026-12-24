@@ -23,7 +23,9 @@ public:
     explicit PocketOS( PocketOSPlatform platform );
     PocketOS( PocketOSPlatform platform, pocketos_peripheral::Provider peripherals );
     ~PocketOS();
+
     PocketOS( const PocketOS& ) = delete;
+
     PocketOS& operator=( const PocketOS& ) = delete;
 
     bool init();

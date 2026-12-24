@@ -50,54 +50,71 @@ long budget_semihost( long operation, void* argument ) {
 struct _reent* __getreent() {
     return _GLOBAL_REENT;
 }
+
 void* _sbrk( ptrdiff_t change ) {
     static char* top = __heap_start;
+
     if ( change > __heap_end - top || change < __heap_start - top ) {
         errno = ENOMEM;
         return (void*)-1;
     }
+
     char* previous = top;
     top += change;
     return previous;
 }
+
 // Every stream is the console: SYS_WRITE0 takes zero-terminated text.
 int _write( int, const void* data, size_t size ) {
     const char* text = static_cast<const char*>( data );
     char part[128];
+
     for ( size_t done = 0; done < size; ) {
         size_t n = 0;
+
         while ( n + 1 < sizeof( part ) && done < size )
             part[n++] = text[done++];
+
         part[n] = 0;
         budget_semihost( 0x04, part );
     }
+
     return int( size );
 }
+
 [[noreturn]] void _exit( int status ) {
     long stopped[2] = { 0x20026, status }; // application exit, with its status
     budget_semihost( 0x20, stopped );
+
     for ( ;; ) {
     }
 }
+
 int _close( int ) {
     return 0;
 }
+
 int _fstat( int, struct stat* status ) {
     status->st_mode = S_IFCHR;
     return 0;
 }
+
 int _isatty( int ) {
     return 1;
 }
+
 off_t _lseek( int, off_t, int ) {
     return 0;
 }
+
 int _read( int, void*, size_t ) {
     return 0;
 }
+
 int _getpid() {
     return 1;
 }
+
 int _kill( int, int ) {
     _exit( 4 );
 }
@@ -107,13 +124,17 @@ int _kill( int, int ) {
 void __cxa_pure_virtual() {
     abort();
 }
+
 void* __dso_handle = nullptr;
+
 int __cxa_guard_acquire( char* guard ) {
     return !*guard;
 }
+
 void __cxa_guard_release( char* guard ) {
     *guard = 1;
 }
+
 void __cxa_guard_abort( char* ) {
 }
 }
@@ -123,18 +144,23 @@ void* operator new( size_t size ) {
     if ( !p ) abort();
     return p;
 }
+
 void* operator new[]( size_t size ) {
     return operator new( size );
 }
+
 void operator delete( void* p ) noexcept {
     free( p );
 }
+
 void operator delete[]( void* p ) noexcept {
     free( p );
 }
+
 void operator delete( void* p, size_t ) noexcept {
     free( p );
 }
+
 void operator delete[]( void* p, size_t ) noexcept {
     free( p );
 }

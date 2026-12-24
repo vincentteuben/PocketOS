@@ -48,6 +48,7 @@ namespace pocketos {
 // service output is automatically scoped to this service's ID.
 class ServiceContext {
 public:
+
     ServiceContext( PocketOS* os, const char* id ) : os_( os ), id_( id ) {}
 
     bool driver_bool( const char* driver, const char* key, bool fallback = false ) const;
@@ -58,6 +59,7 @@ public:
     void push( const char* key, const PocketOSValue& value );
     PocketOSPlatformState& hw();
     PocketOSPlatform& platform();
+
     PocketOS* os() { return os_; }
 
 private:

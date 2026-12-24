@@ -20,6 +20,7 @@ namespace {
 using namespace pocketos_app;
 
 constexpr uint16_t AIR_ACCENT = 0x55BF;
+
 struct AirState {
     bool was_scanning = false;
 };
@@ -30,6 +31,7 @@ static void air_scan( PocketOSAppContext& c ) {
     return;
 #endif
     c.service_set_bool( "NETWORK", "scan_request", true );
+
     ScopedAppState<AirState> state( c );
     if ( state ) state.value.was_scanning = true;
     c.beep( 920, 18 );
@@ -57,8 +59,10 @@ static void air_update( PocketOSAppContext& c ) {
     const char* ssid = c.service_string( "NETWORK", "ssid", "-" );
 
     ScopedAppState<AirState> state( c );
+
     if ( state.value.was_scanning && !scanning ) {
         state.value.was_scanning = false;
+
         char message[48];
         snprintf( message, sizeof( message ), "%d found | %s", count, ssid );
         c.alert( "WiFi scan complete", message, 3000, AIR_ACCENT );
@@ -66,6 +70,7 @@ static void air_update( PocketOSAppContext& c ) {
 
     char count_text[12];
     char rssi_text[16];
+
     snprintf( count_text, sizeof( count_text ), "%d", count );
     snprintf( rssi_text, sizeof( rssi_text ), "%d dBm", rssi );
 
@@ -84,6 +89,7 @@ static bool air_event( PocketOSAppContext& c, const PocketOSEvent& event ) {
 }
 
 } // namespace
+
 
 PocketOSApp pocket_os_air_app() {
     return pocketos_app::make_descriptor( "AIR", "Wireless scanner", pocket_os_app_icon( "AIR" ), nullptr,

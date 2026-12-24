@@ -51,6 +51,7 @@ using Bytes = std::vector<uint8_t>;
 struct Fixture {
     uint16_t storage[8] = { 0xA55A, 0, 0, 0, 0, 0, 0, 0x5AA5 };
     std::unique_ptr<PocketOS> os;
+
     Fixture() {
         PocketOSPlatform platform{};
         platform.user = this;
@@ -65,6 +66,7 @@ struct Fixture {
         EXPECT_TRUE( os->init() );
         os->set_animations_enabled( false );
     }
+
     void expect_frame( const uint16_t ( &expected )[6] ) const {
         EXPECT_TRUE( graphics_test::matches_rgb565( storage + 1, 6, 3, 2, 3, expected ) );
         EXPECT_EQ( storage[0], 0xA55A );
@@ -76,6 +78,7 @@ void append16( Bytes& bytes, uint16_t n ) {
     bytes.push_back( static_cast<uint8_t>( n ) );
     bytes.push_back( static_cast<uint8_t>( n >> 8 ) );
 }
+
 Bytes package(
     const Bytes& code, uint16_t memory = 512, uint16_t update = 0, uint16_t event = 0, uint16_t exit = 0 ) {
     Bytes p{ 'P', 'V', 'M', '1' };
@@ -88,20 +91,25 @@ Bytes package(
     p.insert( p.end(), code.begin(), code.end() );
     return p;
 }
+
 void registry( Bytes& code, uint8_t opcode, const char* service, const char* key ) {
     code.push_back( opcode );
     append16( code, 0 );
     code.push_back( static_cast<uint8_t>( strlen( service ) ) );
     code.push_back( static_cast<uint8_t>( strlen( key ) ) );
+
     for ( ; *service; ++service )
         code.push_back( static_cast<uint8_t>( *service ) );
+
     for ( ; *key; ++key )
         code.push_back( static_cast<uint8_t>( *key ) );
 }
+
 uint32_t read32( const uint8_t* p ) {
     return uint32_t( p[0] ) | ( uint32_t( p[1] ) << 8 ) | ( uint32_t( p[2] ) << 16 ) |
         ( uint32_t( p[3] ) << 24 );
 }
+
 constexpr uint16_t red[] = { 0xf800, 0xf800, 0xf800, 0xf800, 0xf800, 0xf800 };
 constexpr uint16_t green[] = { 0x07e0, 0x07e0, 0x07e0, 0x07e0, 0x07e0, 0x07e0 };
 constexpr uint16_t blue[] = { 0x001f, 0x001f, 0x001f, 0x001f, 0x001f, 0x001f };
@@ -114,21 +122,26 @@ bool volume_policy( void*, bool, const char* service, size_t sn, const char* key
 }
 }
 
+
 TEST( VmInstance_OwnedCodeAndRealGraphicsLifecycle ) {
     static_assert(
         !std::is_copy_constructible<PocketOSVmInstance>::value, "ABI adapter has a stable address" );
     static_assert(
         !std::is_move_constructible<PocketOSVmInstance>::value, "ABI adapter has a stable address" );
+
     Fixture f;
     PocketOSVmInstance vm;
+
     {
         auto p = package( { 1, 0x00, 0xf8, 0, 1, 0xe0, 0x07, 0, 3, 0, 0, 1, 0x1f, 0x00, 0, 1, 0xff, 0xff, 0 },
             4, 4, 8, 15 );
         EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
+
         // Caller can immediately mutate and destroy the download buffer.
         for ( auto& b : p )
             b = 0xff;
     }
+
     EXPECT_EQ( vm.state(), State::Loaded );
     EXPECT_TRUE( pocket_os_runtime_valid( vm.instance() ) );
     EXPECT_EQ( vm.instance().backend, PocketOSAppBackend::PvmPackage );
@@ -137,14 +150,17 @@ TEST( VmInstance_OwnedCodeAndRealGraphicsLifecycle ) {
     EXPECT_FALSE( vm.update() );
     EXPECT_FALSE( vm.stop() );
     EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
     auto host = vm.abi();
     auto& instance = vm.instance();
+
     EXPECT_TRUE( instance.init( instance, host ) );
     f.expect_frame( red );
     EXPECT_FALSE( vm.start() );
     EXPECT_FALSE( vm.load( *f.os, "HELLO", nullptr, 0 ) ); // active package cannot be replaced
     EXPECT_TRUE( instance.tick( instance, host ) );
     f.expect_frame( green );
+
     PocketOSAbiEvent event{};
     EXPECT_FALSE( instance.event( instance, host, event ) ); // truncated ABI event
     f.expect_frame( green );
@@ -169,22 +185,27 @@ TEST( VmInstance_IdentityAndDescriptorCannotBeSubstituted ) {
     Fixture other;
     PocketOSVmInstance vm;
     auto p = package( { 1, 0, 0xf8, 0 } );
+
     EXPECT_FALSE( vm.load( *f.os, nullptr, p.data(), p.size() ) );
     EXPECT_FALSE( vm.load( *f.os, "DOESNOTEXIST", p.data(), p.size() ) );
     EXPECT_EQ( vm.vm().host_status, POCKETOS_ABI_PERMISSION_DENIED );
     EXPECT_FALSE( pocket_os_runtime_valid( vm.instance() ) );
     EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
     EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
     auto host = vm.abi();
     auto& i = vm.instance();
     auto wrong = pocket_os_application_abi( *f.os, "LAUNCHER" );
     auto different_os = pocket_os_application_abi( *other.os, "HELLO" );
     auto copied = i;
+
     EXPECT_FALSE( i.init( i, wrong ) );
     EXPECT_FALSE( i.init( i, different_os ) );
     EXPECT_FALSE( copied.init( copied, host ) );
+
     auto fake = host;
     auto graphics = *host.graphics;
+
     fake.graphics = &graphics;
     EXPECT_FALSE( i.init( i, fake ) );
     EXPECT_EQ( vm.state(), State::Loaded );
@@ -192,6 +213,7 @@ TEST( VmInstance_IdentityAndDescriptorCannotBeSubstituted ) {
     f.expect_frame( red );
     EXPECT_TRUE( f.os->app_launch( "LAUNCHER" ) );
     EXPECT_FALSE( vm.update() );
+
     // Native owner must stop before switching. Without ownership, even Exit
     // is rejected; it cannot clear/draw over another app's frame.
     EXPECT_FALSE( vm.stop() );
@@ -206,10 +228,13 @@ TEST( VmInstance_IdentityAndDescriptorCannotBeSubstituted ) {
 TEST( VmInstance_RealCoreRegistryDefaultAndExplicitPolicy ) {
     Fixture f;
     EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
     PocketOSVmInstance vm;
     Bytes code;
+
     registry( code, 4, "AUDIO", "volume" );
     code.push_back( 0 );
+
     auto p = package( code );
     EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
     EXPECT_TRUE( vm.start() );
@@ -235,6 +260,7 @@ TEST( VmInstance_RealCoreRegistryDefaultAndExplicitPolicy ) {
     EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
     EXPECT_FALSE( vm.start() );
     EXPECT_EQ( vm.vm().host_status, POCKETOS_ABI_PERMISSION_DENIED );
+
     PocketOSValue volume{};
     EXPECT_TRUE( f.os->app_service_get( "AUDIO", "volume", volume ) );
     EXPECT_EQ( volume.i, 70 );
@@ -256,15 +282,20 @@ TEST( VmInstance_RealCoreRegistryDefaultAndExplicitPolicy ) {
 TEST( VmInstance_ContractPolicyAndRealAbiTableIdentity ) {
     Fixture f;
     EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
     PocketOSVmInstance vm;
+
     // Query display width with an empty input, 4-byte result payload, and
     // recoverable 8-byte status cell. Existing policy does not grant access.
     Bytes code{ 0x13 };
     const uint16_t operation = POCKETOS_CONTRACT_DISPLAY_GET_RESOLUTION_X;
+
     for ( uint16_t word :
         { operation, uint16_t( 0 ), uint16_t( 0 ), uint16_t( 0 ), uint16_t( 4 ), uint16_t( 4 ) } )
         append16( code, word );
+
     code.push_back( 0 );
+
     const auto p = package( code, 12 );
     EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size(), volume_policy ) );
     EXPECT_TRUE( vm.start() );
@@ -277,13 +308,18 @@ TEST( VmInstance_ContractPolicyAndRealAbiTableIdentity ) {
         return op == *static_cast<const uint16_t*>( user );
     };
     uint16_t allowed = operation;
+
     EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size(), nullptr, nullptr, width_policy, &allowed ) );
+
     auto host = vm.abi();
     EXPECT_TRUE( pocketos_application_abi_contracts( &host ) != nullptr );
     if ( !host.contracts ) return; // Avoid dereference if native bridge is absent.
+
     auto fake = host;
     auto copied_contracts = *host.contracts;
+
     fake.contracts = &copied_contracts;
+
     auto& instance = vm.instance();
     EXPECT_FALSE( instance.init( instance, fake ) );
     fake = host;
@@ -293,6 +329,7 @@ TEST( VmInstance_ContractPolicyAndRealAbiTableIdentity ) {
     EXPECT_EQ( read32( vm.vm().memory ), 3u );
     EXPECT_EQ( read32( vm.vm().memory + 4 ), static_cast<uint32_t>( POCKETOS_ABI_OK ) );
     EXPECT_EQ( read32( vm.vm().memory + 8 ), 4u );
+
     // Re-evaluate the trusted operation policy each call, and clear old data.
     allowed = POCKETOS_CONTRACT_DISPLAY_GET_RESOLUTION_Y;
     EXPECT_TRUE( instance.tick( instance, host ) );
@@ -305,8 +342,10 @@ TEST( VmInstance_ContractPolicyAndRealAbiTableIdentity ) {
 TEST( VmInstance_BudgetFaultDoesNotRunExit ) {
     Fixture f;
     EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
     PocketOSVmInstance vm;
     auto p = package( { 1, 0, 0xf8, 0, 0x0c, 4, 0, 1, 0xff, 0xff, 0 }, 4, 4, 4, 7 );
+
     EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
     EXPECT_TRUE( vm.start() );
     f.expect_frame( red );

@@ -13,37 +13,47 @@
 #include <cassert>
 #include <cstdio>
 using pocketos_web::AudioPump;
+
 struct State {
     unsigned rendered = 0, received = 0;
 };
+
 void render( void* u, int16_t* p, size_t frames ) {
     auto& s = *static_cast<State*>( u );
     assert( frames <= 256 );
+
     for ( size_t i = 0; i < frames * 2; ++i )
         p[i] = int16_t( s.rendered + 1 );
+
     s.rendered += unsigned( frames );
 }
+
 void capture( void* u, const int16_t* p, size_t frames, uint32_t rate ) {
     assert( rate == 16000 && p[0] == 42 );
     static_cast<State*>( u )->received += unsigned( frames );
 }
+
 int main() {
     AudioPump p;
     State s;
     unsigned room = 0, writes = 0, reads = 0;
     bool accept = false;
     const auto start = []( bool ) { return true; };
+
     assert( p.stream( render, &s, start ) );
     assert( p.capture( capture, &s, start ) );
+
     auto pump = [&] {
         p.pump( [&] { return int( room ); },
             [&]( const int16_t* data, size_t n ) {
                 assert( n == 1024 && data[0] == 1 && data[512] == 257 );
                 ++writes;
+
                 if ( accept ) {
                     room = 0;
                     return true;
                 }
+
                 return false;
             },
             [&]( int16_t* input, size_t n ) {

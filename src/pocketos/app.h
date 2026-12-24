@@ -27,6 +27,7 @@ struct Resource;
 // Native page compositor offsets from SILK. A negative source means settled.
 struct PocketOSPageSlide {
     int source = -1, source_focus = -1, source_x = 0, target_x = 0;
+
     bool active() const { return source >= 0; }
 };
 
@@ -95,11 +96,13 @@ enum class PocketOSValueType : uint8_t { Empty, Bool, Int, Float, String };
 
 struct PocketOSValue {
     PocketOSValueType type = PocketOSValueType::Empty;
+
     union {
         bool b;
         int32_t i;
         float f;
     };
+
     char s[40] = {};
 
     static PocketOSValue boolean( bool value );
@@ -111,6 +114,7 @@ struct PocketOSValue {
 // Copy-only inspection of a registry entry. Layer disambiguates identical
 // driver/service paths; no caller receives a pointer into Core storage.
 enum class PocketOSRegistryLayer : uint8_t { Core, Drivers, Services, Apps };
+
 struct PocketOSRegistryRow {
     PocketOSRegistryLayer layer = PocketOSRegistryLayer::Core;
     char path[64] = {};
@@ -119,6 +123,7 @@ struct PocketOSRegistryRow {
 };
 
 enum class PocketOSSettingType : uint8_t { Bool, Int, Float };
+
 // Settings are deliberately plain typed metadata over stable app-owned
 // storage. PocketGUI can render them and the Core CONSOLE can enumerate/get/set
 // them without either subsystem knowing an application's implementation.
@@ -156,6 +161,7 @@ enum class PocketOSEventType : uint8_t {
     TextCancel,
     Notification // Silk-only synchronous system event, never delivered to an app.
 };
+
 struct PocketOSEvent {
     PocketOSEventType type = PocketOSEventType::Tap;
     int16_t x = 0;
@@ -175,6 +181,7 @@ struct PocketOSListViewState {
     int last_drag_y = 0;
     bool dragging = false;
 };
+
 struct PocketOSListViewLayout {
     int first = 0;
     int last = -1;
@@ -193,6 +200,7 @@ using PocketOSAppEventFn = bool ( * )( PocketOSAppContext&, const PocketOSEvent&
 using PocketOSQuickActionFn = void ( * )( PocketOSAppContext& );
 using PocketOSQuickActionValueFn = float ( * )( PocketOSAppContext& );
 using PocketOSQuickActionSetFn = void ( * )( PocketOSAppContext&, float );
+
 enum class PocketOSQuickActionKind : uint8_t { Button, Toggle, Slider };
 
 // Quick actions form the same shared control surface: the shell renders every
@@ -236,6 +244,7 @@ struct PocketOSApp {
 };
 
 enum class PocketOSCoreMode : uint8_t { OneTick, SleepyCore, NoBrakes };
+
 enum PocketOSPermission : uint16_t {
     PocketOSPermissionNone = 0,
     PocketOSPermissionNetwork = 1u << 0,
@@ -244,6 +253,7 @@ enum PocketOSPermission : uint16_t {
     PocketOSPermissionSharedMemory = 1u << 3,
     PocketOSPermissionPeripherals = 1u << 4
 };
+
 struct PocketOSIPCMessage {
     uint32_t sequence = 0;
     char sender[12] = {};
@@ -411,6 +421,7 @@ public:
     bool publish( const char* target, const char* topic, const char* payload );
     bool read_message( uint32_t after_sequence, PocketOSIPCMessage& message );
     void* private_memory( size_t requested_size = POCKETOS_PRIVATE_MEMORY_BYTES );
+
     static constexpr size_t private_memory_capacity() { return POCKETOS_PRIVATE_MEMORY_BYTES; }
 
     // Shared kernel CONSOLE state. The hosted auxiliary window and CONSOLE app use

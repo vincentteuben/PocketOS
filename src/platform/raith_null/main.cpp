@@ -83,50 +83,67 @@ constexpr pocketos::ManagedResources::Entry external_resources[] = {
 int resource_command( bool importing, const char* kind, const char* input ) {
     constexpr uint32_t limit = 64u * 1024u;
     const bool texture = std::strcmp( kind, "texture" ) == 0;
+
     if ( !texture && std::strcmp( kind, "binary" ) != 0 ) {
         std::fputs( "Resource kind must be texture or binary\n", stderr );
         return 2;
     }
+
     const auto& entry = external_resources[texture ? 0 : 1];
     const auto& other = external_resources[texture ? 1 : 0];
+
     try {
         if ( !importing ) {
             raith::linux_target::ImageFilesystem disk( "pocketos-files.rfs" );
             pocketos::ManagedResources manager( disk, external_resources, 2, limit );
             const auto* asset = manager.retrieve( entry.id );
+
             if ( !asset ) return 3;
+
             if ( texture ) {
                 const auto* image = static_cast<const PocketOSImage*>( asset->data );
                 std::printf( "RESOURCE texture %u x %u | %zu bytes\n", unsigned( image->surface->width ),
                     unsigned( image->surface->height ), image->surface->data_size );
             } else
                 std::printf( "RESOURCE binary | %u bytes\n", unsigned( asset->size ) );
+
             return 0;
         }
+
         // Read a bounded host file, validate with the same production loader,
         // and only then open the persistent guest disk for modification.
         std::ifstream source( input, std::ios::binary | std::ios::ate );
         const auto length = source.tellg();
         const auto maximum = static_cast<std::streamoff>( limit + ( texture ? 8u : 0u ) );
+
         if ( !source || length < 0 || length > maximum ) return 3;
+
         const auto bytes = static_cast<uint32_t>( length );
         std::vector<uint8_t> data( bytes );
+
         if ( !source.seekg( 0 ) ||
             ( bytes && !source.read( reinterpret_cast<char*>( data.data() ), bytes ) ) ||
             source.peek() != std::char_traits<char>::eof() || source.bad() )
             return 3;
+
         raith::null_target::NullFilesystem staging;
         if ( staging.create( entry.path, data.data(), bytes ) != FileResult::Ok ) return 3;
+
         pocketos::ManagedResources validator( staging, &entry, 1, limit );
         if ( !validator.retrieve( entry.id ) ) return 3;
+
         raith::linux_target::ImageFilesystem disk( "pocketos-files.rfs" );
         uint32_t other_size = 0;
         const auto existing = disk.get_size( other.path, other_size );
+
         if ( existing != FileResult::Ok && existing != FileResult::NotFound ) return 4;
+
         // A P565 header is not part of the decoded pixel budget.
         const auto charge = texture ? bytes - 8u : bytes;
         const auto other_charge = ( !texture && other_size >= 8u ) ? other_size - 8u : other_size;
+
         if ( other_charge > limit || charge > limit - other_charge ) return 3;
+
         auto result = disk.update( entry.path, data.data(), bytes );
         if ( result == FileResult::NotFound ) result = disk.create( entry.path, data.data(), bytes );
         if ( result != FileResult::Ok ) return 4;
@@ -187,9 +204,11 @@ struct Adapter {
     uint64_t stream_frames = 0;
     unsigned tone_hz = 0;
     uint64_t tone_left = 0, tone_phase = 0;
+
     explicit Adapter( Computer& machine )
         : vm( machine ), resources( vm.filesystem, external_resources, 2, 64u * 1024u ) {}
 };
+
 Adapter& a( void* p ) {
     return *static_cast<Adapter*>( p );
 }
@@ -217,6 +236,7 @@ void audio_update( Adapter& t ) {
         // Respect partial writes without rendering a replacement for frames
         // the sink has not yet accepted. Never retain whole songs.
         size_t remaining = count;
+
         while ( remaining ) {
             if ( t.stream_offset == t.stream_count ) {
                 t.stream_count = std::min<size_t>( remaining, 256 );
@@ -224,17 +244,22 @@ void audio_update( Adapter& t ) {
                 t.stream_render( t.stream_user, t.stream_block.data(), t.stream_count );
                 t.stream_frames += t.stream_count;
             }
+
             const size_t want = std::min( remaining, t.stream_count - t.stream_offset );
             const size_t wrote = vm.audio.write( t.stream_block.data() + 2 * t.stream_offset, want );
+
             t.stream_offset += wrote;
             t.audio_frames += wrote;
             remaining -= wrote;
             if ( wrote < want ) break;
         }
+
         return;
     }
+
     std::array<int16_t, 8192> block{};
     uint32_t generated = 0;
+
     for ( uint32_t i = 0; i < count; ++i ) {
         if ( t.pcm && t.pcm_cursor / Audio::SAMPLE_RATE < t.pcm_count ) {
             const auto idx = ( t.pcm_cursor / Audio::SAMPLE_RATE ) * t.pcm_channels;
@@ -242,6 +267,7 @@ void audio_update( Adapter& t ) {
             block[2 * i + 1] = t.pcm[idx + ( t.pcm_channels == 2 )];
             t.pcm_edge.apply( block[2 * i], block[2 * i + 1] );
             t.pcm_cursor += t.pcm_rate;
+
             if ( t.pcm_loop && t.pcm_cursor >= t.pcm_count * Audio::SAMPLE_RATE ) {
                 t.pcm_cursor %= t.pcm_count * Audio::SAMPLE_RATE;
                 if ( t.pending_frames ) {
@@ -252,6 +278,7 @@ void audio_update( Adapter& t ) {
                     t.pcm_cursor %= t.pcm_count * Audio::SAMPLE_RATE;
                 }
             }
+
             generated = i + 1;
         } else if ( t.tone_left ) {
             const int16_t sample =
@@ -262,8 +289,10 @@ void audio_update( Adapter& t ) {
             generated = i + 1;
         }
     }
+
     const uint32_t written = vm.audio.write( block.data(), generated );
     t.audio_frames += written;
+
     if ( written ) {
         t.last_pcm_left = block[2 * ( written - 1 )];
         t.last_pcm_right = block[2 * ( written - 1 ) + 1];
@@ -273,6 +302,7 @@ void audio_update( Adapter& t ) {
 void update( void* p, PocketOSPlatformState* s ) {
     auto& t = a( p );
     auto& vm = t.vm;
+
     audio_update( t );
     s->video_ready = s->touch_ready = s->buttons_ready = s->audio_ready = s->storage_ready = s->serial_ready =
         true;
@@ -284,6 +314,7 @@ void update( void* p, PocketOSPlatformState* s ) {
 #endif
     Touch::Contact contact{};
     s->touching = vm.touch.get( &contact, 1 ) == 1;
+
     if ( s->touching ) {
         int x = contact.x, y = contact.y;
 #ifdef POCKETOS_RAITH_LINUX
@@ -308,8 +339,10 @@ void update( void* p, PocketOSPlatformState* s ) {
     s->hardware_keyboard = SDL_HasKeyboard();
 #endif
     Keyboard::Event key{};
+
     while ( vm.keyboard.read( key ) ) {
         if ( !key.pressed ) continue;
+
         if ( s->field_text_focus ) {
             const auto code =
                 pocket_os_hid_text_key( key.key, vm.keyboard.is_down( 225 ) || vm.keyboard.is_down( 229 ) );
@@ -333,20 +366,25 @@ void update( void* p, PocketOSPlatformState* s ) {
         if ( key.key == 44 ) ++s->jump_count;
         if ( key.key == 40 ) ++s->primary_count;
     }
+
     s->move_x = float( vm.keyboard.is_down( 79 ) ) - float( vm.keyboard.is_down( 80 ) );
     s->move_y = float( vm.keyboard.is_down( 82 ) ) - float( vm.keyboard.is_down( 81 ) );
+
     Gamepad::State game{};
+
     if ( vm.gamepad.get( game ) ) {
         if ( !s->move_x ) s->move_x = game.left_x / 32767.0f;
         if ( !s->move_y ) s->move_y = game.left_y / 32767.0f;
         s->look_x = game.right_x / 32767.0f;
         s->look_y = game.right_y / 32767.0f;
     }
+
     float ax = 0, ay = 0, az = 0;
     s->imu_ready = vm.accelerometer.get( ax, ay, az ) && vm.gyroscope.get( s->gyro_x, s->gyro_y, s->gyro_z );
     s->accel_x = ax / 9.80665f;
     s->accel_y = ay / 9.80665f;
     s->accel_z = az / 9.80665f;
+
     Clock::DateTime time{};
     s->rtc_ready = vm.clock.get( time );
     s->rtc_hour = time.time.hour;
@@ -364,6 +402,7 @@ void update( void* p, PocketOSPlatformState* s ) {
     if ( s->rtc_ready ) {
         const auto utc = static_cast<std::time_t>( vm.clock.now() );
         const std::tm* local = std::localtime( &utc );
+
         if ( local ) {
             s->rtc_year = static_cast<uint16_t>( local->tm_year + 1900 );
             s->rtc_month = static_cast<uint8_t>( local->tm_mon + 1 );
@@ -380,16 +419,21 @@ void update( void* p, PocketOSPlatformState* s ) {
     s->battery_percent = battery;
     s->charging = vm.power.is_charging();
     s->usb_power = vm.power.is_external_power();
+
     const auto storage_free = vm.filesystem.free_bytes();
     s->storage_mb = storage_free / 1048576u;
     s->storage_free_mb = pocket_os_storage_mib( storage_free );
+
     // The pinned RAITH filesystem exposes free bytes but not total capacity.
     s->storage_total_mb = -1;
+
     int16_t samples[128];
     const uint32_t count = vm.microphone.read( samples, 128 );
     float peak = 0;
+
     for ( uint32_t i = 0; i < count; ++i )
         peak = std::max( peak, std::abs( float( samples[i] ) ) / 32768.0f );
+
     s->microphone_level = peak;
 #ifdef POCKETOS_RAITH_LINUX
     if ( t.microphone_capture && t.capture_receive ) {
@@ -398,10 +442,13 @@ void update( void* p, PocketOSPlatformState* s ) {
         for ( unsigned block = 0; block < 16; ++block ) {
             const int got = SDL_GetAudioStreamData( t.microphone_capture, input, sizeof input );
             if ( got <= 0 ) break;
+
             const size_t frames = size_t( got ) / sizeof( int16_t );
+
             for ( size_t j = 0; j < frames; ++j )
                 s->microphone_level =
                     std::max( s->microphone_level, std::abs( float( input[j] ) ) / 32768.f );
+
             t.capture_receive( t.capture_user, input, frames, 16000 );
         }
     }
@@ -410,29 +457,37 @@ void update( void* p, PocketOSPlatformState* s ) {
     s->wifi_count = vm.network.is_connected() ? 1 : 0;
     s->wifi_rssi = vm.network.is_connected() ? -40 : 0;
     std::snprintf( s->wifi_ssid, sizeof s->wifi_ssid, "%s", vm.network.is_connected() ? "RAITH-NULL" : "-" );
+
     // Feed the original console parser using the virtual byte stream.
     uint8_t ch = 0;
+
     while ( s->console_text_length < sizeof( s->console_text ) - 1 && vm.console.read( &ch, 1 ) == 1 ) {
         if ( ch == '\n' ) {
             ++s->console_submit_count;
             break;
         }
+
         if ( ch == '\b' ) {
             ++s->console_backspace_count;
             break;
         }
+
         if ( ch >= 32 ) s->console_text[s->console_text_length++] = static_cast<char>( ch );
     }
+
     s->console_text[s->console_text_length] = 0;
 }
+
 bool init( void* p, PocketOSPlatformState* s ) {
     if ( !s ) return false;
     update( p, s );
     return true;
 }
+
 uint32_t millis( void* p ) {
     return static_cast<uint32_t>( a( p ).vm.timer.millis() );
 }
+
 uint64_t micros64( void* p ) {
 #if defined( POCKETOS_RAITH_LINUX ) && !defined( _WIN32 )
     // Account for actual CPU/render time before SleepyCore computes its budget.
@@ -440,9 +495,11 @@ uint64_t micros64( void* p ) {
 #endif
     return a( p ).vm.timer.micros();
 }
+
 uint32_t micros( void* p ) {
     return static_cast<uint32_t>( micros64( p ) );
 }
+
 void delay( void* p, uint32_t ms ) {
 #ifdef POCKETOS_RAITH_LINUX
     auto& t = a( p );
@@ -458,17 +515,22 @@ void delay( void* p, uint32_t ms ) {
     a( p ).vm.timer.advance( uint64_t( ms ) * 1000 );
 #endif
 }
+
 uint16_t* framebuffer( void* p, size_t* n ) {
     if ( n ) *n = W * H;
     return a( p ).native.data();
 }
+
 void orientation( void* p, int d ) {
     a( p ).orientation = d;
 }
+
 void blit( void* p, int x, int y, int w, int h, const uint16_t* src, int stride ) {
     auto& t = a( p );
     if ( !src || w <= 0 || h <= 0 || stride < w ) return;
+
     auto& d = t.vm.display;
+
     if ( t.orientation == 90 ) {
         // RAITH accepts a tightly packed rectangle in one call. Retain the
         // row path for damage rectangles referencing a wider framebuffer.
@@ -481,75 +543,97 @@ void blit( void* p, int x, int y, int w, int h, const uint16_t* src, int stride 
         for ( int j = 0; j < h; ++j )
             for ( int i = 0; i < w; ++i ) {
                 int px = x + i, py = y + j, dx = px, dy = py;
+
                 if ( t.orientation == 0 ) {
                     dx = W - 1 - py;
                     dy = px;
                 }
+
                 if ( t.orientation == 180 ) {
                     dx = py;
                     dy = H - 1 - px;
                 }
+
                 if ( t.orientation == 270 ) {
                     dx = W - 1 - px;
                     dy = H - 1 - py;
                 }
+
                 d.set_pixel( dx, dy, src[j * stride + i] );
             }
     }
+
     ++t.presents;
 }
+
 void console_write( void* p, const char* text ) {
     if ( !text ) return;
+
     auto& c = a( p ).vm.console;
     c.write( text, static_cast<uint32_t>( std::strlen( text ) ) );
     c.write( "\n", 1 );
 }
+
 bool storage_read( void* p, const char* path, void* out, size_t cap, size_t* n ) {
     uint32_t size = 0;
     if ( n ) *n = 0;
     if ( cap > UINT32_MAX ) return false;
+
     auto r = a( p ).vm.filesystem.read( path, out, static_cast<uint32_t>( cap ), size );
     if ( n ) *n = size;
     return r == FileResult::Ok;
 }
+
 PocketOSStorageReadResult storage_read_checked(
     void* p, const char* path, void* out, size_t cap, size_t* n ) {
     using R = PocketOSStorageReadResult;
     if ( n ) *n = 0;
     if ( !path || !out || !n || !cap || cap > UINT32_MAX ) return R::InvalidArgument;
+
     uint32_t size = 0;
     const auto result = a( p ).vm.filesystem.read( path, out, static_cast<uint32_t>( cap ), size );
+
     *n = size;
     if ( result == FileResult::Ok ) return R::Ok;
     if ( result == FileResult::NotFound ) return R::Missing;
     return R::IoError;
 }
+
 bool storage_write( void* p, const char* path, const void* data, size_t n ) {
     if ( n > UINT32_MAX ) return false;
+
     auto& fs = a( p ).vm.filesystem;
     auto r = fs.update( path, data, static_cast<uint32_t>( n ) );
+
     if ( r == FileResult::NotFound ) r = fs.create( path, data, static_cast<uint32_t>( n ) );
     return r == FileResult::Ok;
 }
+
 int http( void* p, const char* method, const char* url, const char*, char* out, size_t cap ) {
     if ( !out || !cap || cap > UINT32_MAX ) return -1;
     out[0] = 0;
     if ( !method || std::strcmp( method, "GET" ) ) return -1;
+
     uint32_t n = 0;
     uint16_t status = 0;
+
     if ( !a( p ).vm.http.get( url, out, static_cast<uint32_t>( cap - 1 ), n, status, 1000 ) ) return -1;
     out[n] = 0;
     return status;
 }
+
 void scan( void* ) {
 } // Network has connection state, not a scan method.
+
 bool play( void* p, const int16_t* data, size_t count, uint32_t rate, uint8_t channels ) {
     if ( !data || !count || !rate || ( channels != 1 && channels != 2 ) ) return false;
+
     auto& t = a( p );
 #ifdef POCKETOS_RAITH_LINUX
     if ( !t.vm.audio.ready() ) return false;
 #endif
     if ( t.stream_render ) return false;
+
     const bool replacing = t.pcm && t.pcm_cursor / Audio::SAMPLE_RATE < t.pcm_count;
     t.pcm_edge.begin( replacing ? t.last_pcm_left : 0, replacing ? t.last_pcm_right : 0 );
     t.pcm = data;
@@ -561,8 +645,10 @@ bool play( void* p, const int16_t* data, size_t count, uint32_t rate, uint8_t ch
     t.pending_frames = 0;
     return true;
 }
+
 bool loop_pcm( void* p, const int16_t* data, size_t count, uint32_t rate, uint8_t channels ) {
     auto& t = a( p );
+
     if ( !data && !count ) {
         if ( t.pcm_loop ) {
             t.pcm = nullptr;
@@ -573,20 +659,26 @@ bool loop_pcm( void* p, const int16_t* data, size_t count, uint32_t rate, uint8_
         }
         return true;
     }
+
     if ( count > UINT32_MAX || rate < 8000 || rate > 192000 || !play( p, data, count, rate, channels ) )
         return false;
+
     t.pcm_loop = true;
     return true;
 }
+
 bool queue_loop_pcm( void* p, const int16_t* data, size_t count, uint32_t rate, uint8_t channels ) {
     auto& t = a( p );
+
     if ( !t.pcm_loop || !data || !count || rate != t.pcm_rate || channels != t.pcm_channels ||
         ( channels != 1 && channels != 2 ) || count > Adapter::queue_capacity / channels )
         return false;
+
     std::copy_n( data, count * channels, t.loop_clips[1 - t.loop_clip_index].data() );
     t.pending_frames = count;
     return true;
 }
+
 bool stream_pcm( void* p, void ( *render )( void*, int16_t*, size_t ), void* user ) {
     auto& t = a( p );
 #ifdef POCKETOS_RAITH_LINUX
@@ -598,6 +690,7 @@ bool stream_pcm( void* p, void ( *render )( void*, int16_t*, size_t ), void* use
     t.stream_user = render ? user : nullptr;
     t.stream_offset = t.stream_count = 0;
     if ( !render ) t.tone_left = 0;
+
     if ( render ) {
         t.pcm = nullptr;
         t.pcm_count = t.pcm_cursor = 0;
@@ -606,28 +699,35 @@ bool stream_pcm( void* p, void ( *render )( void*, int16_t*, size_t ), void* use
         t.tone_left = 0;
         t.audio_anchor = t.vm.timer.micros();
     }
+
     return true;
 }
 #ifdef POCKETOS_RAITH_LINUX
 bool capture_pcm( void* p, void ( *receive )( void*, const int16_t*, size_t, uint32_t ), void* user ) {
     auto& t = a( p );
+
     if ( t.microphone_capture ) {
         SDL_DestroyAudioStream( t.microphone_capture );
         t.microphone_capture = nullptr;
     }
+
     t.capture_receive = nullptr;
     t.capture_user = nullptr;
     if ( !receive ) return true;
+
     SDL_AudioSpec spec{};
     spec.format = SDL_AUDIO_S16;
     spec.channels = 1;
     spec.freq = 16000;
+
     auto* stream = SDL_OpenAudioDeviceStream( SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, nullptr, nullptr );
     if ( !stream ) return false;
+
     if ( !SDL_ResumeAudioStreamDevice( stream ) ) {
         SDL_DestroyAudioStream( stream );
         return false;
     }
+
     t.microphone_capture = stream;
     t.capture_receive = receive;
     t.capture_user = user;
@@ -643,6 +743,7 @@ void tone( void* p, int hz, int ms ) {
     t.tone_left = hz > 0 && ms > 0 ? uint64_t( ms ) * Audio::SAMPLE_RATE / 1000 : 0;
     t.tone_phase = 0;
 }
+
 void volume( void* p, int v ) {
     auto& t = a( p );
 #ifdef POCKETOS_RAITH_LINUX
@@ -652,9 +753,11 @@ void volume( void* p, int v ) {
     t.vm.audio.set_volume( static_cast<uint8_t>( std::clamp( v, 0, 100 ) ) );
 #endif
 }
+
 void restart( void* p ) {
     a( p ).vm.system.reset();
 }
+
 bool quit( void* p ) {
     return a( p ).vm.system.request != raith::null_target::NullSystem::Request::None;
 }
@@ -691,6 +794,7 @@ PocketOSPlatform platform( Adapter& t ) {
     p.storage_open = []( void* user, const char* path, uint8_t mode, void*& handle ) -> uint8_t {
         File* file = nullptr;
         const auto result = a( user ).vm.filesystem.open( path, static_cast<File::Mode>( mode ), file );
+
         handle = file;
         return static_cast<uint8_t>( result );
     };
@@ -731,46 +835,60 @@ PocketOSPlatform platform( Adapter& t ) {
 bool equal_pixels( const Adapter& t ) {
     const auto* bytes = static_cast<const uint8_t*>( t.vm.display.pixels() );
     const int width = t.orientation % 180 ? W : H, height = t.orientation % 180 ? H : W;
+
     for ( int y = 0; y < height; ++y )
         for ( int x = 0; x < width; ++x ) {
             int dx = x, dy = y;
+
             if ( t.orientation == 0 ) {
                 dx = W - 1 - y;
                 dy = x;
             }
+
             if ( t.orientation == 180 ) {
                 dx = y;
                 dy = H - 1 - x;
             }
+
             if ( t.orientation == 270 ) {
                 dx = W - 1 - x;
                 dy = H - 1 - y;
             }
+
             const size_t j = static_cast<size_t>( dy * W + dx ) * 2;
             const uint16_t v = t.native[y * width + x];
+
             if ( bytes[j] != ( v >> 8 ) || bytes[j + 1] != ( v & 255u ) ) return false;
         }
+
     return true;
 }
+
 bool capture( const Adapter& t, const char* path ) {
     std::ofstream out( path, std::ios::binary );
     out << "P6\n" << W << " " << H << "\n255\n";
+
     const auto* bytes = static_cast<const uint8_t*>( t.vm.display.pixels() );
+
     for ( size_t i = 0; i < t.native.size(); ++i ) {
         uint16_t v = static_cast<uint16_t>( ( uint16_t( bytes[2 * i] ) << 8 ) | bytes[2 * i + 1] );
         unsigned r = v >> 11, g = ( v >> 5 ) & 63, b = v & 31;
         const unsigned char rgb[] = { static_cast<unsigned char>( ( r << 3 ) | ( r >> 2 ) ),
             static_cast<unsigned char>( ( g << 2 ) | ( g >> 4 ) ),
             static_cast<unsigned char>( ( b << 3 ) | ( b >> 2 ) ) };
+
         out.write( reinterpret_cast<const char*>( rgb ), sizeof rgb );
     }
+
     out.close();
     return out.good();
 }
+
 bool command( Computer& vm, const std::string& line ) {
     return vm.console.input.push( reinterpret_cast<const uint8_t*>( line.data() ), line.size() ) ==
         line.size();
 }
+
 bool active( PocketOS& os, const char* id ) {
     auto* s = pocketos::S( &os );
     return !s->boot_active && s->app_count && s->current_app >= 0 &&
@@ -783,33 +901,42 @@ void write_be32( std::ostream& out, uint32_t v ) {
         static_cast<unsigned char>( v >> 8 ), static_cast<unsigned char>( v ) };
     out.write( reinterpret_cast<const char*>( b ), 4 );
 }
+
 void png_chunk( std::ostream& out, const char* type, const std::vector<uint8_t>& data ) {
     write_be32( out, static_cast<uint32_t>( data.size() ) );
     out.write( type, 4 );
     if ( !data.empty() ) out.write( reinterpret_cast<const char*>( data.data() ), data.size() );
+
     uint32_t crc = host_png::crc_update( 0xffffffffu, reinterpret_cast<const uint8_t*>( type ), 4 );
     crc = host_png::crc_update( crc, data.data(), data.size() );
     write_be32( out, crc ^ 0xffffffffu );
 }
+
 bool screenshot_png( Adapter& t ) {
     // Export the presented RGB565 display, not SDL's window or decorations.
     std::error_code ec;
     std::filesystem::create_directories( "screenshots", ec );
     if ( ec ) return false;
+
     char path[64];
+
     do {
         if ( t.screenshot_seq >= 999999 ) return false;
         snprintf( path, sizeof( path ), "screenshots/screenshot-%06u.png", ++t.screenshot_seq );
     } while ( std::filesystem::exists( path, ec ) && !ec );
+
     if ( ec ) return false;
+
     const auto* bytes = static_cast<const uint8_t*>( t.vm.display.pixels() );
     std::vector<uint8_t> rgb( H * ( W * 3 + 1 ), 0 );
+
     for ( int y = 0; y < H; ++y )
         for ( int x = 0; x < W; ++x ) {
             const size_t i = static_cast<size_t>( y * W + x ) * 2;
             const uint16_t v = static_cast<uint16_t>( ( uint16_t( bytes[i] ) << 8 ) | bytes[i + 1] );
             const unsigned r = v >> 11, g = ( v >> 5 ) & 63, b = v & 31;
             const size_t j = static_cast<size_t>( y ) * ( W * 3 + 1 ) + 1 + x * 3;
+
             rgb[j] = static_cast<uint8_t>( ( r << 3 ) | ( r >> 2 ) );
             rgb[j + 1] = static_cast<uint8_t>( ( g << 2 ) | ( g >> 4 ) );
             rgb[j + 2] = static_cast<uint8_t>( ( b << 3 ) | ( b >> 2 ) );
@@ -827,18 +954,22 @@ bool screenshot_png( Adapter& t ) {
 #endif
     std::ofstream out( path, std::ios::binary | std::ios::trunc );
     const unsigned char signature[] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+
     out.write( reinterpret_cast<const char*>( signature ), 8 );
     png_chunk( out, "IHDR", host_png::rgb8_ihdr( W, H ) );
     png_chunk( out, "IDAT", compressed );
     png_chunk( out, "IEND", {} );
     out.close();
+
     if ( !out.good() ) {
         std::filesystem::remove( path, ec );
         return false;
     }
+
     std::printf( "F7 | %s\n", path );
     return true;
 }
+
 uint64_t host_cpu_us() {
 #ifdef _WIN32
     FILETIME creation{}, exit{}, kernel{}, user{};
@@ -851,16 +982,21 @@ uint64_t host_cpu_us() {
     return static_cast<uint64_t>( double( value ) * 1000000.0 / CLOCKS_PER_SEC );
 #endif
 }
+
 void sample_host_perf( PocketOS& os, Adapter& t ) {
     auto* s = pocketos::S( &os );
     if ( !s->host_perf_visible ) return;
+
     const auto now = t.vm.timer.micros();
     const auto cpu = host_cpu_us();
+
     if ( t.perf_sample_us && now - t.perf_sample_us < 500000 ) return;
+
     if ( t.perf_sample_us && now > t.perf_sample_us && cpu != UINT64_MAX && t.perf_sample_cpu != UINT64_MAX &&
         cpu >= t.perf_sample_cpu )
         s->host_cpu_percent = static_cast<float>(
             100.0 * double( cpu - t.perf_sample_cpu ) / double( now - t.perf_sample_us ) );
+
     t.perf_sample_us = now;
     t.perf_sample_cpu = cpu;
 #ifdef _WIN32
@@ -875,6 +1011,7 @@ void sample_host_perf( PocketOS& os, Adapter& t ) {
 #endif
     os.invalidate();
 }
+
 void sync_host_mute( PocketOS& os, Adapter& t ) {
     const bool muted = pocketos::S( &os )->service_registry.get_bool( "/AUDIO/muted", false );
     if ( muted != t.host_muted ) {
@@ -882,19 +1019,24 @@ void sync_host_mute( PocketOS& os, Adapter& t ) {
         volume( &t, t.requested_volume );
     }
 }
+
 void host_functions( PocketOS& os, Adapter& t ) {
     auto* s = pocketos::S( &os );
     const uint16_t pending = t.function_pending;
+
     t.function_pending = 0;
+
     if ( pending & 1u ) {
         pocketos::shell_host_home( os );
         os.app_restart();
         return;
     }
+
     if ( !s->boot_active && s->app_count ) {
         if ( pending & ( 1u << 1 ) ) pocketos::shell_host_home( os );
         if ( pending & ( 1u << 2 ) ) pocketos::shell_toggle_pulse( os );
         if ( pending & ( 1u << 3 ) ) os.app_service_set( "THEME", "toggle", PocketOSValue::boolean( true ) );
+
         if ( pending & ( 1u << 4 ) ) {
             if ( !std::strcmp( s->apps[s->current_app].id, "CONSOLE" ) ) {
                 const int i = t.console_return;
@@ -908,24 +1050,29 @@ void host_functions( PocketOS& os, Adapter& t ) {
                 pocketos::shell_launch_app( os, "CONSOLE" );
             }
         }
+
         if ( pending & ( 1u << 5 ) ) {
             s->host_perf_visible = !s->host_perf_visible;
             t.perf_sample_us = 0;
             s->host_cpu_percent = -1;
             os.invalidate();
         }
+
         if ( ( pending & ( 1u << 6 ) ) && !screenshot_png( t ) )
             std::fputs( "F7 | screenshot failed\n", stderr );
+
         if ( pending & ( 1u << 7 ) ) {
             os.app_service_set( "ORIENT", "locked", PocketOSValue::boolean( true ) );
             os.app_service_set(
                 "VIDEO", "orientation", PocketOSValue::integer( ( s->display_orientation + 90 ) % 360 ) );
             os.invalidate();
         }
+
         if ( pending & ( 1u << 8 ) )
             os.app_service_set( "AUDIO", "muted",
                 PocketOSValue::boolean( !s->service_registry.get_bool( "/AUDIO/muted", false ) ) );
     }
+
     sync_host_mute( os, t );
     sample_host_perf( os, t );
 }
@@ -961,16 +1108,20 @@ bool tick( PocketOS& os, Adapter& t, unsigned count ) {
     }
     return true;
 }
+
 // Smoke checks need a settled live frame before interacting with an app.
 // Keep the original minimum sample window, then follow Silk's transition
 // state (bounded so a stuck transition still fails acceptance).
 bool tick_app( PocketOS& os, Adapter& t, const char* id ) {
     if ( !tick( os, t, 18 ) ) return false;
+
     for ( unsigned i = 0; i < 32 && !active( os, id ); ++i ) {
         if ( !tick( os, t, 1 ) ) return false;
     }
+
     return active( os, id );
 }
+
 struct Context {
     int32_t ( *entry )( void* );
     Bootloader* boot = nullptr;
@@ -985,58 +1136,76 @@ struct Context {
 // transport-only mock. Run after normal visual acceptance, on guest fixtures.
 bool vm_contract_acceptance( PocketOS& os, Adapter& t ) {
     if ( !os.app_launch( "HELLO" ) ) return false;
+
     auto& app = os.state_->apps[os.state_->current_app];
     const auto old = app.permissions;
+
     app.permissions = PocketOSPermissionNetwork | PocketOSPermissionPeripherals |
         PocketOSPermissionStorageRead | PocketOSPermissionStorageWrite;
+
     const auto policy = []( void*, uint16_t ) { return true; };
     const uint8_t input[] = { 1, 2, 3, 4 };
     const int16_t samples[] = { -123, 456 };
+
     t.contract_console.input.push( input, 4 );
     t.contract_keyboard.inject( 4, true );
     t.contract_microphone.samples.push( samples, 2 );
     t.vm.http.fixture( "http://127.0.0.1/", 404, "NULL" );
+
     unsigned checked = 0;
+
     for ( const auto& e : pvm_contract_example_data::examples ) {
         const auto id = e.operation;
         const bool extended = id <= 4 || ( id >= 12 && id <= 24 ) || id == 45 || id == 47 || id == 48 ||
             ( id >= 49 && id <= 63 ) || ( id >= 75 && id <= 79 ) || id >= 85;
+
         if ( !extended || ( id >= 76 && id <= 79 ) ) continue;
+
         if ( id == 45 || id == 47 ) {
             if ( t.vm.filesystem.create( "appdata/HELLO/example.bin", input, 4 ) != FileResult::Ok )
                 return false;
         }
+
         // The raw camera contract promises a complete frame. The simulated
         // camera's frame is larger than PVM1's 512-byte bounded transport.
         const auto expected =
             id == POCKETOS_CONTRACT_CAMERA_CAPTURE ? POCKETOS_ABI_BUFFER_TOO_SMALL : POCKETOS_ABI_OK;
         PocketOSVmInstance instance;
+
         if ( !instance.load( os, "HELLO", e.package, e.package_size, nullptr, nullptr, policy ) ||
             !instance.start() )
             return false;
+
         const auto* memory = instance.vm().memory;
         const uint32_t status = uint32_t( memory[504] ) | ( uint32_t( memory[505] ) << 8 ) |
             ( uint32_t( memory[506] ) << 16 ) | ( uint32_t( memory[507] ) << 24 );
+
         if ( status != uint32_t( expected ) ) {
             std::fprintf( stderr, "NULL PVM %u %s: %d\n", unsigned( id ), e.name, int32_t( status ) );
             return false;
         }
+
         if ( ( id == 45 || id == 47 || id == 48 ) && memory[128] != uint8_t( FileResult::Ok ) ) return false;
         if ( !instance.stop() ) return false;
         ++checked;
     }
+
     // Real TCP loopback under one VM lease, with a returned token of 1.
     std::vector<uint8_t> code;
+
     for ( const auto& e : pvm_contract_example_data::examples )
         if ( e.operation >= 75 && e.operation <= 79 )
             code.insert( code.end(), e.package + 16, e.package + e.package_size - 1 );
+
     code.push_back( 0 );
+
     std::vector<uint8_t> package = { 'P', 'V', 'M', '1' };
     auto append = [&]( uint16_t n ) {
         package.push_back( uint8_t( n ) );
         package.push_back( uint8_t( n >> 8 ) );
     };
     const auto halt = uint16_t( code.size() - 1 );
+
     append( 512 );
     append( uint16_t( code.size() ) );
     append( 0 );
@@ -1044,14 +1213,19 @@ bool vm_contract_acceptance( PocketOS& os, Adapter& t ) {
     append( halt );
     append( halt );
     package.insert( package.end(), code.begin(), code.end() );
+
     PocketOSVmInstance instance;
+
     if ( !instance.load( os, "HELLO", package.data(), package.size(), nullptr, nullptr, policy ) ||
         !instance.start() )
         return false;
+
     const auto* memory = instance.vm().memory;
+
     if ( memory[128] != uint8_t( Socket::Result::Ok ) || memory[129] != 4 ||
         std::memcmp( memory + 133, "test", 4 ) || memory[504] || !instance.stop() )
         return false;
+
     app.permissions = old;
     std::printf(
         "PVM1 RAITH NULL | %u extended IDs + 4 socket operations | scoped loopback PASS\n", checked );
@@ -1072,6 +1246,7 @@ int32_t run( void* opaque ) {
     if ( c.expect_persistence ) {
         char persisted[8]{};
         uint32_t size = 0;
+
         if ( vm->filesystem.read( "apps/probe", persisted, sizeof persisted, size ) != FileResult::Ok ||
             size != 5 || std::strcmp( persisted, "null" ) )
             return -13;
@@ -1094,6 +1269,7 @@ int32_t run( void* opaque ) {
             t->defer_frame_sleep = false;
             host_functions( *os, *t );
             if ( host_escape( *os, *t ) ) break;
+
             const bool presented = t->presents != before;
             if ( presented && !vm->present() ) return -12;
 #ifndef _WIN32
@@ -1108,6 +1284,7 @@ int32_t run( void* opaque ) {
             vm->delay( 1 );
 #endif
         }
+
         c.fullscreen = vm->fullscreen();
         c.reset = vm->system.request == raith::null_target::NullSystem::Request::Reset;
         return MAGIC;
@@ -1267,9 +1444,12 @@ int32_t run( void* opaque ) {
 #if POCKET_OS_APP_RIDDIM
         if ( id == "RIDDIM" ) {
             if ( !capture( *t, "riddim-pattern.ppm" ) ) return -20;
+
             PocketOSAppContext app( os.get(), "RIDDIM" );
             auto& current = s->apps[s->current_app];
+
             if ( !current.fullscreen ) return -20;
+
             if ( app.width() >= 800 && app.height() >= 480 ) {
                 // The default large-screen RIDDIM is now the real V2 workspace,
                 // with V1-style pads. Send native scaled taps through SILK.
@@ -1286,21 +1466,26 @@ int32_t run( void* opaque ) {
                     return t
                         ->native[size_t( 160 * app.height() / 480 ) * app.width() + 190 * app.width() / 800];
                 };
+
                 if ( t->native[0] != 0xffff || pad() != 0xe75d || !tap( 190, 170 ) || pad() != 0x047f ||
                     !tap( 190, 170 ) || pad() != 0xe75d )
                     return -20;
+
                 const auto before = t->stream_frames;
+
                 if ( !tap( 716, 25 ) || !t->stream_render || t->pcm || !tick( *os, *t, 8 ) ||
                     t->stream_frames <= before )
                     return -33;
                 if ( !tap( 386, 420 ) || !capture( *t, "riddim-mixer.ppm" ) || !t->stream_render ) return -14;
                 if ( !tap( 48, 25 ) || !tap( 716, 25 ) || t->stream_render || t->pcm ) return -33;
                 std::puts( "RIDDIM default V2 pad RGB565, native PCM stream, mixer and stop PASS" );
+
                 // The V2 synth audition is still real stereo PCM with live edits
                 // queued at the loop boundary, and stop fences borrowed clips.
                 if ( !tap( 216, 83 ) || !tap( 710, 25 ) || !t->pcm_loop || !t->pcm || t->pcm_rate != 16000 ||
                     t->pcm_channels != 2 || t->pcm_count != 16000 )
                     return -18;
+
                 const auto* old_pcm = t->pcm;
                 if ( !tap( 210, 190 ) || !t->pcm_loop || t->pcm != old_pcm || !t->pending_frames ) return -18;
                 if ( std::equal(
@@ -1309,34 +1494,42 @@ int32_t run( void* opaque ) {
                 if ( !tap( 710, 25 ) || t->pcm_loop || t->pcm || t->pending_frames || !tap( 48, 25 ) )
                     return -18;
                 if ( !tap( 68, 83 ) || !tap( 160, 300 ) ) return -16;
+
                 std::vector<uint8_t> project( 66560 );
                 size_t n = 0;
+
                 if ( !app.read_file( "apps/riddim-v2.project", project.data(), project.size(), n ) || !n ||
                     !tap( 600, 300 ) || !tap( 48, 25 ) )
                     return -16;
                 if ( !tap( 716, 25 ) || !t->stream_render || !tap( 48, 25 ) ||
                     !tick_app( *os, *t, "LAUNCHER" ) || t->stream_render || t->pcm_loop )
                     return -20;
+
                 std::puts(
                     "RIDDIM V2 live audition edit, project storage and direct HOME stream cleanup PASS" );
             } else {
                 // Legacy compact layouts retain their own original UI regressions.
                 if ( t->native[0] != pocketos::rgb565( 18, 23, 29 ) ) return -20;
+
                 PocketOSEvent preview{};
                 preview.type = PocketOSEventType::Tap;
                 preview.x = 50;
                 preview.y = 52;
+
                 if ( pocketos::dispatch_shell_event( *os, preview ) !=
                         pocketos::SilkDispatchResult::Handled ||
                     !t->pcm || t->pcm_count != 25600 || t->pcm_rate != 16000 || t->pcm_channels != 1 ) {
                     std::fprintf( stderr, "RIDDIM preview PCM submission failed\n" );
                     return -13;
                 }
+
                 if ( !tick( *os, *t, 8 ) || !t->pcm_cursor ) {
                     std::fprintf( stderr, "RIDDIM preview PCM did not advance\n" );
                     return -13;
                 }
+
                 std::puts( "RIDDIM preview PCM submission and consumption PASS" );
+
                 auto tap = [&]( int x, int y ) {
                     PocketOSEvent e{};
                     e.type = PocketOSEventType::Tap;
@@ -1346,18 +1539,25 @@ int32_t run( void* opaque ) {
                 };
                 const int row = ( int( app.height() ) - 152 ) / 8;
                 const int tab = int( app.width() ) - 98, mute = int( app.width() ) - 114;
+
                 if ( !tap( tab, 52 ) || !tick( *os, *t, 2 ) || !capture( *t, "riddim-mixer.ppm" ) )
                     return -14;
+
                 for ( int track = 0; track < 8; ++track )
                     if ( !tap( mute, 109 + track * row ) ) return -14;
+
                 if ( !tap( 50, 52 ) || !t->pcm ) return -14;
+
                 for ( uint64_t i = 0; i < t->pcm_count; ++i )
                     if ( t->pcm[i] != 0 ) return -14;
+
                 for ( int track = 0; track < 8; ++track )
                     if ( !tap( mute, 109 + track * row ) ) return -14;
+
                 if ( !tap( tab, 52 ) ) return -14;
                 std::puts( "RIDDIM mixer mute UI and silent PCM PASS" );
                 if ( !tap( 320, 52 ) || !t->pcm_loop || !t->pcm_count ) return -15;
+
                 // Put the source one sample before its boundary and let the normal
                 // hosted audio pump cross it, without waiting a whole musical bar.
                 const uint64_t end = t->pcm_count * Audio::SAMPLE_RATE;
@@ -1369,9 +1569,11 @@ int32_t run( void* opaque ) {
                 current.exit( app );
                 if ( t->pcm_loop || t->pcm ) return -15;
                 std::puts( "RIDDIM loop wrap, stop and exit PASS" );
+
                 // Slot two is independent from slot one; prove save/load restores
                 // the selected pattern and its exact rendered audio.
                 if ( !tap( 140, 87 ) || !tap( 214, 87 ) || !tap( 50, 52 ) || !t->pcm ) return -16;
+
                 std::vector<int16_t> saved( t->pcm, t->pcm + t->pcm_count );
                 if ( !tap( 78, 109 ) || !tap( 50, 52 ) || !t->pcm ) return -16;
                 if ( std::equal( saved.begin(), saved.end(), t->pcm ) ) return -16;
@@ -1381,21 +1583,27 @@ int32_t run( void* opaque ) {
                 if ( !tap( 30, 87 ) || !tap( 214, 87 ) ) return -16;
                 std::puts( "RIDDIM bank UI and storage roundtrip PASS" );
                 if ( !tap( 320, 52 ) || !t->pcm_loop ) return -17;
+
                 const auto* old_pcm = t->pcm;
                 if ( !tap( 140, 87 ) || !t->pending_frames || t->pcm != old_pcm ) return -17;
+
                 // Last edit wins, and the playing pointer remains unchanged.
                 if ( !tap( 78, 109 ) || !t->pending_frames || t->pcm != old_pcm ) return -17;
+
                 const auto expected = t->loop_clips[1 - t->loop_clip_index][1];
                 t->pcm_cursor = t->pcm_count * Audio::SAMPLE_RATE - t->pcm_rate;
+
                 if ( !tick( *os, *t, 8 ) || t->pending_frames || t->pcm == old_pcm || t->pcm[1] != expected )
                     return -17;
                 if ( !tap( 30, 87 ) || !t->pending_frames || !tap( 320, 52 ) || t->pending_frames ||
                     t->pcm_loop )
                     return -17;
+
                 // Restore the saved bank after editing.
                 if ( !tap( 298, 87 ) ) return -17;
                 std::puts( "RIDDIM queued pattern/edit boundary and cancel PASS" );
                 if ( !tap( 50, 52 ) || !t->pcm ) return -18;
+
                 std::vector<int16_t> before_synth( t->pcm, t->pcm + t->pcm_count );
                 if ( !tap( 390, 87 ) || !tap( 100, 109 ) || !tap( 50, 52 ) || !t->pcm ) return -18;
                 if ( t->pcm_count != before_synth.size() ||
@@ -1403,22 +1611,28 @@ int32_t run( void* opaque ) {
                     return -18;
                 if ( !tap( 298, 87 ) || !tap( 390, 87 ) ) return -18;
                 std::puts( "RIDDIM synth editor PCM change PASS" );
+
                 if ( !tap( 510, 87 ) || !tap( 60, 132 ) || !t->pcm_loop || t->pcm_count != 4 * 25600u )
                     return -19;
                 if ( !tap( 60, 132 ) || t->pcm_loop ) return -19;
                 if ( !tap( 60, 172 ) || !tap( 350, 132 ) || !tap( 60, 172 ) || !tap( 450, 132 ) ) return -19;
                 if ( !tap( 60, 132 ) || !t->pcm_loop || t->pcm_count != 4 * 25600u ) return -19;
+
                 // P02 is empty: the first bar must be silent, second must sound.
                 for ( size_t i = 0; i < 25600; ++i )
                     if ( t->pcm[i] ) return -19;
+
                 bool nonzero = false;
+
                 for ( size_t i = 25600; i < 51200; ++i )
                     nonzero |= t->pcm[i] != 0;
+
                 if ( !nonzero || !tap( 60, 132 ) || !tap( 510, 87 ) ) return -19;
                 std::puts( "RIDDIM song arrangement, playback and storage PASS" );
                 if ( !tap( 320, 52 ) || !t->pcm_loop ) return -20;
                 if ( !tap( int( app.width() ) - 48, 17 ) || !tick_app( *os, *t, "LAUNCHER" ) || t->pcm_loop )
                     return -20;
+
                 std::puts( "RIDDIM compact fullscreen HOME and loop cleanup PASS" );
             }
         }
@@ -1427,13 +1641,17 @@ int32_t run( void* opaque ) {
         if ( id == "SPECTACLE" ) {
             // Letterbox the 16:9 native show only on a taller guest.
             if ( !capture( *t, "spectacle.ppm" ) ) return -21;
+
             if ( H * 16 > W * 9 )
                 for ( int x = 0; x < W; ++x )
                     if ( t->native[x] != 0 ) return -21;
+
             bool colored = false;
+
             for ( int y = 15; y < H - 15; ++y )
                 for ( int x = 0; x < W; ++x )
                     colored |= t->native[y * W + x] != 0;
+
             if ( !colored ) return -21;
             std::puts( "SPECTACLE desktop letterboxed frame PASS" );
         }
@@ -1455,12 +1673,15 @@ int32_t run( void* opaque ) {
                 return std::vector<uint16_t>( t->native.begin() + 60 * W, t->native.begin() + 420 * W );
             };
             const bool original_dark = s->theme_dark;
+
             s->theme_dark = false;
             os->invalidate();
             if ( !tick( *os, *t, 20 ) || !capture( *t, "store-light.ppm" ) ) return -42;
+
             const auto home = body();
             if ( !tap( 208, 343 ) || body() != home ) return -42;
             if ( !tap( 591, 343 ) || body() == home || !capture( *t, "chronicles-light.ppm" ) ) return -42;
+
             const auto chapter = body();
             if ( !tap( 685, 430 ) || body() == chapter || !tap( 115, 430 ) || body() != chapter ) return -42;
             if ( !tap( 85, 67 ) || body() != home ) return -42;
@@ -1622,9 +1843,12 @@ int32_t run( void* opaque ) {
             unsigned( POCKETOS_SERVICE_REGISTRY_CAPACITY ) );
         vm->keyboard.inject( static_cast<uint16_t>( 57 + n ), true );
         vm->keyboard.inject( static_cast<uint16_t>( 57 + n ), false );
+
         bool ok = tick( *os, *t, frames );
+
         for ( unsigned i = 0; ok && i < 32 && s->silk.transition_active(); ++i )
             ok = tick( *os, *t, 1 );
+
         ok = ok && !s->silk.transition_active();
         std::fprintf( stderr, "F%u | tick=%u app=%s pulse=%u dark=%u orient=%d mute=%u perf=%u\n",
             unsigned( n ), unsigned( ok ), s->apps[s->current_app].id,
@@ -1709,15 +1933,18 @@ int main( int argc, char** argv ) {
         return resource_command( true, argv[2], argv[3] );
     if ( argc == 3 && !std::strcmp( argv[1], "--check-resource" ) )
         return resource_command( false, argv[2], nullptr );
+
     const bool install = argc == 2 && !std::strcmp( argv[1], "--install" );
     const bool expect_persistence = argc == 2 && !std::strcmp( argv[1], "--smoke-restart" );
     const bool smoke = expect_persistence || ( argc == 2 && !std::strcmp( argv[1], "--smoke" ) );
     const bool fullscreen = argc == 2 && !std::strcmp( argv[1], "--fullscreen" );
+
     if ( argc != 1 && !install && !smoke && !fullscreen ) {
         std::fputs(
             "Usage: PocketOS-RAITH [--fullscreen | --install | --smoke | --smoke-restart]\n", stderr );
         return 1;
     }
+
     constexpr char storage[] = "raith-boot.bin";
 #ifdef _WIN32
     constexpr uint8_t image[] = { 0x42, 0x4f, 0x4f, 0x54, 0x04, 0x00, 0x03, 0x00, 0x02, 0x00, 0x00, 0x00,
@@ -1730,6 +1957,7 @@ int main( int argc, char** argv ) {
         std::fputs( "ATUM: no installed image; run --install explicitly\n", stderr );
         return 2;
     }
+
     Context c{ run };
     c.smoke = smoke;
     c.expect_persistence = expect_persistence;
@@ -1741,10 +1969,12 @@ int main( int argc, char** argv ) {
 #endif
     c.boot = &atum;
     if ( !atum.capacity() ) return 3;
+
     if ( install ) {
         for ( size_t i = 0; i < sizeof image; ++i )
             if ( !atum.write( i, image[i] ) ) return 4;
     }
+
     for ( size_t i = 0; i < sizeof image; ++i ) {
         uint8_t value = 0;
         if ( !atum.read( i, &value ) || value != image[i] ) {
@@ -1752,11 +1982,15 @@ int main( int argc, char** argv ) {
             return 5;
         }
     }
+
     if ( install ) return 0;
+
     do {
         c.calls = 0;
         c.reset = false;
+
         int32_t result = -1;
+
         if ( !atum.boot( 0, &result ) || result != MAGIC || c.calls != 1 ) {
             std::fprintf( stderr, "ATUM -> RAITH -> PocketOS failed: %d\n", result );
             return 6;
@@ -1776,17 +2010,23 @@ int main() {
         0x42, 0x4f, 0x4f, 0x54, 4, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0x4e, 0xc9, 0x25, 0x57, 0xff, 0x27 };
     Context c{ run };
     PosixBootloader atum( "storage.bin", &c );
+
     c.boot = &atum;
     if ( !atum.capacity() ) return 1;
+
     for ( size_t i = 0; i < sizeof image; ++i )
         if ( !atum.write( i, image[i] ) ) return 2;
+
     int32_t result = -1;
+
     if ( !atum.write( 12, 1 ) || atum.boot( 0, &result ) || result != -1 || c.calls || !atum.write( 12, 0 ) )
         return 3;
+
     if ( !atum.boot( 0, &result ) || result != MAGIC || c.calls != 1 ) {
         std::fprintf( stderr, "NULL boot returned %d\n", result );
         return 4;
     }
+
     std::puts( "ATUM -> RAITH NULL -> PocketOS PASS | 0x1337" );
 }
 

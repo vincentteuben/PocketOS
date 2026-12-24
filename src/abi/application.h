@@ -158,6 +158,7 @@ static inline PocketOSAbiStatus pocketos_application_abi_validate( const PocketO
         return POCKETOS_ABI_UNSUPPORTED_VERSION;
     if ( !abi->handle || !abi->system || !abi->services || !abi->graphics || !abi->io )
         return POCKETOS_ABI_INVALID_ARGUMENT;
+
     return POCKETOS_ABI_OK;
 }
 

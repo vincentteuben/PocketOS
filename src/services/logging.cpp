@@ -16,6 +16,7 @@ namespace {
 constexpr const char* levels[] = { "TRC", "DBG", "INF", "WRN", "ERR" };
 }
 
+
 bool service_logging_init( ServiceContext& c ) {
     c.push( "count", PocketOSValue::integer( 0 ) );
     c.push( "view_offset", PocketOSValue::integer( 0 ) );
@@ -25,18 +26,25 @@ bool service_logging_init( ServiceContext& c ) {
 void service_logging_update( ServiceContext& c ) {
     auto* s = S( c.os() );
     const int count = static_cast<int>( s->log_count );
+
     c.push( "count", PocketOSValue::integer( count ) );
+
     const int original = s->service_registry.get_int( "/LOG/view_offset", 0 );
     const int offset = clamp_int( original, 0, count > 0 ? count - 1 : 0 );
+
     if ( offset != original ) c.push( "view_offset", PocketOSValue::integer( offset ) );
+
     for ( int row = 0; row < 7; ++row ) {
         char key[20], meta[24] = {};
         const auto* record = log_at_age( *s, static_cast<unsigned>( offset + row ) );
+
         snprintf( key, sizeof( key ), "view%d", row );
         c.push( key, PocketOSValue::string( record ? record->message : "" ) );
+
         if ( record )
             snprintf( meta, sizeof( meta ), "%s  %.8s",
                 levels[clamp_int( static_cast<int>( record->level ), 0, 4 )], record->source );
+
         snprintf( key, sizeof( key ), "view%d_meta", row );
         c.push( key, PocketOSValue::string( meta ) );
     }

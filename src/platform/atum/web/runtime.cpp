@@ -17,22 +17,27 @@ extern "C" {
 
 void* memset( void* destination, int value, size_t count ) {
     auto* output = static_cast<unsigned char*>( destination );
+
     for ( size_t i = 0; i < count; ++i )
         output[i] = static_cast<unsigned char>( value );
+
     return destination;
 }
 
 void* memcpy( void* destination, const void* source, size_t count ) {
     auto* output = static_cast<unsigned char*>( destination );
     const auto* input = static_cast<const unsigned char*>( source );
+
     for ( size_t i = 0; i < count; ++i )
         output[i] = input[i];
+
     return destination;
 }
 
 void* memmove( void* destination, const void* source, size_t count ) {
     auto* output = static_cast<unsigned char*>( destination );
     const auto* input = static_cast<const unsigned char*>( source );
+
     if ( output < input ) {
         for ( size_t i = 0; i < count; ++i )
             output[i] = input[i];
@@ -40,13 +45,16 @@ void* memmove( void* destination, const void* source, size_t count ) {
         for ( size_t i = count; i > 0; --i )
             output[i - 1] = input[i - 1];
     }
+
     return destination;
 }
 
 size_t strlen( const char* text ) {
     size_t length = 0;
+
     while ( text && text[length] )
         ++length;
+
     return length;
 }
 
@@ -61,10 +69,12 @@ int strcmp( const char* left, const char* right ) {
 char* strncat( char* destination, const char* source, size_t count ) {
     char* output = destination + strlen( destination );
     size_t i = 0;
+
     while ( i < count && source[i] ) {
         output[i] = source[i];
         ++i;
     }
+
     output[i] = 0;
     return destination;
 }
@@ -72,36 +82,47 @@ char* strncat( char* destination, const char* source, size_t count ) {
 int abs( int value ) {
     return value < 0 ? -value : value;
 }
+
 float fabsf( float value ) {
     return value < 0.0f ? -value : value;
 }
+
 float fminf( float left, float right ) {
     return left < right ? left : right;
 }
+
 float fmaxf( float left, float right ) {
     return left > right ? left : right;
 }
+
 float floorf( float value ) {
     return __builtin_floorf( value );
 }
+
 float roundf( float value ) {
     return static_cast<float>( static_cast<int>( value + ( value < 0.0f ? -0.5f : 0.5f ) ) );
 }
 
 float sqrtf( float value ) {
     if ( value <= 0.0f ) return 0.0f;
+
     float estimate = value > 1.0f ? value : 1.0f;
+
     for ( int i = 0; i < 10; ++i )
         estimate = 0.5f * ( estimate + value / estimate );
+
     return estimate;
 }
 
 float sinf( float value ) {
     constexpr float PI = 3.14159265358979323846f;
+
     while ( value > PI )
         value -= 2.0f * PI;
+
     while ( value < -PI )
         value += 2.0f * PI;
+
     const float squared = value * value;
     return value *
         ( 1.0f - squared / 6.0f + squared * squared / 120.0f - squared * squared * squared / 5040.0f );
@@ -118,6 +139,7 @@ namespace {
 
 class Output {
 public:
+
     Output( char* buffer, size_t capacity ) : buffer_( buffer ), capacity_( capacity ) {}
 
     void put( char value ) {
@@ -148,56 +170,73 @@ private:
 int unsigned_text( uint64_t value, char* output ) {
     char reverse[24];
     int length = 0;
+
     do {
         reverse[length++] = static_cast<char>( '0' + value % 10u );
         value /= 10u;
     } while ( value );
+
     for ( int i = 0; i < length; ++i )
         output[i] = reverse[length - i - 1];
+
     output[length] = 0;
     return length;
 }
 
 int float_text( double value, int precision, bool force_sign, char* output ) {
     int position = 0;
+
     if ( value < 0.0 ) {
         output[position++] = '-';
         value = -value;
     } else if ( force_sign ) {
         output[position++] = '+';
     }
+
     uint64_t scale = 1;
+
     for ( int i = 0; i < precision; ++i )
         scale *= 10u;
+
     uint64_t rounded = static_cast<uint64_t>( value * scale + 0.5 );
     const uint64_t integer = scale ? rounded / scale : rounded;
     const uint64_t fraction = scale ? rounded % scale : 0;
+
     position += unsigned_text( integer, output + position );
+
     if ( precision > 0 ) {
         output[position++] = '.';
+
         uint64_t divisor = scale / 10u;
+
         while ( divisor ) {
             output[position++] = static_cast<char>( '0' + ( fraction / divisor ) % 10u );
             divisor /= 10u;
         }
+
         output[position] = 0;
     }
+
     return position;
 }
 
 void padded( Output& output, const char* text, int length, int width, bool left, char fill ) {
     const int padding = width > length ? width - length : 0;
+
     if ( !left )
         for ( int i = 0; i < padding; ++i )
             output.put( fill );
+
     for ( int i = 0; i < length; ++i )
         output.put( text[i] );
+
     if ( left )
         for ( int i = 0; i < padding; ++i )
             output.put( ' ' );
 }
 
 } // namespace
+
 
 extern "C" int vsnprintf( char* buffer, size_t capacity, const char* format, va_list arguments ) {
     Output output( buffer, capacity );
@@ -229,6 +268,7 @@ extern "C" int vsnprintf( char* buffer, size_t capacity, const char* format, va_
         if ( *format == '.' ) {
             ++format;
             precision = 0;
+
             while ( *format >= '0' && *format <= '9' ) {
                 precision = precision * 10 + ( *format++ - '0' );
             }
@@ -287,6 +327,7 @@ extern "C" int vsnprintf( char* buffer, size_t capacity, const char* format, va_
 extern "C" int snprintf( char* buffer, size_t capacity, const char* format, ... ) {
     va_list arguments;
     va_start( arguments, format );
+
     const int length = vsnprintf( buffer, capacity, format, arguments );
     va_end( arguments );
     return length;
@@ -299,5 +340,6 @@ extern "C" [[noreturn]] void __cxa_pure_virtual() {
 
 void operator delete( void* ) noexcept {
 }
+
 void operator delete( void*, size_t ) noexcept {
 }

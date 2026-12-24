@@ -47,14 +47,17 @@ bool service_input_init( ServiceContext& c ) {
 
 void service_input_update( ServiceContext& c ) {
     publish_input( c );
+
     auto* state = S( c.os() );
     const bool requested = state->service_registry.get_bool( "/INPUT/text_focus", false );
+
     if ( requested != c.hw().text_input_focus ) {
         c.hw().text_input_focus = requested;
         if ( c.platform().virtual_keyboard ) {
             c.platform().virtual_keyboard( c.platform().user, requested );
         }
     }
+
     c.push( "text_focus", PocketOSValue::boolean( requested ) );
 }
 

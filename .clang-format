@@ -41,5 +41,7 @@ InsertBraces: false
 RemoveBracesLLVM: false
 RemoveParentheses: Leave
 RemoveSemicolon: false
+# Preserve deliberately separated logic; tools/review_spacing.py adds missing gaps.
+SeparateDefinitionBlocks: Leave
 MaxEmptyLinesToKeep: 2
 InsertNewlineAtEOF: true

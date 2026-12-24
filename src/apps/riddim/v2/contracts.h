@@ -24,10 +24,14 @@ enum class Result : uint8_t { Ok, Invalid, NotFound, Capacity, InUse, Unsupporte
 // indices are enumeration positions only, not IDs.
 template <class Tag> struct Id {
     uint32_t value = 0;
+
     constexpr explicit operator bool() const { return value != 0; }
+
     constexpr bool operator==( Id other ) const { return value == other.value; }
+
     constexpr bool operator!=( Id other ) const { return !( *this == other ); }
 };
+
 using ChannelId = Id<struct ChannelTag>;
 using InstrumentId = Id<struct InstrumentTag>;
 using PatternId = Id<struct PatternTag>;
@@ -37,28 +41,40 @@ using VoiceId = Id<struct VoiceTag>;
 template <size_t N> struct Text {
     static_assert( N > 1, "Text needs content and terminator" );
     char value[N]{};
+
     // Reject empty or overlong strings, never truncate and never change
     // the value on failure. Input must be a readable C string.
     bool assign( const char* source ) {
         if ( !source || !*source ) return false;
+
         size_t n = 0;
+
         while ( n < N && source[n] )
             ++n;
+
         if ( n == N ) return false;
+
         char copy[N]{};
+
         for ( size_t i = 0; i < n; ++i )
             copy[i] = source[i];
+
         for ( size_t i = 0; i < N; ++i )
             value[i] = copy[i];
+
         return true;
     }
+
     bool valid() const {
         if ( !value[0] ) return false;
+
         for ( char c : value )
             if ( !c ) return true;
+
         return false;
     }
 };
+
 using Name = Text<48>; // UTF-8 bytes + NUL
 using ResourceKey = Text<96>; // logical resource identity, never an OS pointer
 
@@ -83,6 +99,7 @@ struct Limits {
 };
 
 enum class InstrumentType : uint8_t { Synth, Bank, Sample };
+
 enum class Waveform : uint8_t { Sine, Triangle, Saw, Square, Noise };
 
 struct ADSR {
@@ -91,12 +108,14 @@ struct ADSR {
     uint16_t sustain_permille = 700;
     uint16_t release_ms = 420;
 };
+
 struct SynthPatch {
     Waveform waveform = Waveform::Saw;
     uint16_t cutoff_hz = 6200;
     uint16_t resonance_permille = 650; // normalized control, not filter Q
     ADSR envelope{};
 };
+
 struct BankPatch {
     ResourceKey bank{}; // e.g. a provider-independent logical GM bank
     uint8_t bank_msb = 0;
@@ -104,11 +123,14 @@ struct BankPatch {
     uint8_t program = 0; // MIDI wire 0..127; UI presents 001..128
     bool percussion = false;
 };
+
 enum class SampleMode : uint8_t { OneShot, Loop };
+
 // Sample-only amplification must cover a quiet PCM16 microphone recording.
 // Mixer/master keep their original +12 dB limit. The project wire field is
 // still the existing signed centidB integer; no extra PCM copy is required.
 constexpr int16_t sample_gain_min = -9600, sample_gain_max = 9000;
+
 struct SamplePatch {
     SampleId sample{};
     uint32_t start_frame = 0;
@@ -130,6 +152,7 @@ struct Instrument {
     BankPatch bank{};
     SamplePatch sample{};
 };
+
 struct Sample {
     SampleId id{};
     Name name{};
@@ -138,29 +161,36 @@ struct Sample {
     uint32_t sample_rate = 44100;
     uint8_t channels = 1; // source PCM channels; 1 or 2
 };
+
 struct Mix {
     int16_t gain_centidb = 0; // -9600..+1200; mute is independent
     int16_t pan_permille = 0; // -1000 left, 0 center, +1000 right
     bool mute = false;
     bool solo = false;
 };
+
 struct Master {
     int16_t gain_centidb = 0;
     bool mute = false;
 };
+
 struct Channel {
     ChannelId id{};
     Name name{};
     InstrumentId instrument{}; // exactly one assignment
     Mix mix{};
 };
+
 struct Pattern {
     PatternId id{};
     Name name{};
     uint16_t steps = default_steps;
+
     constexpr Tick lengthTicks() const { return Tick( steps ) * ticks_per_step; }
 };
+
 enum class EventType : uint8_t { Note, Release };
+
 struct Event {
     ChannelId channel{};
     Tick tick = 0;
@@ -171,6 +201,7 @@ struct Event {
     // Release explicitly releases all gated voices on the channel;
     // pitch, velocity and duration must be zero for Release.
 };
+
 struct OrderEntry {
     PatternId pattern{};
     uint8_t repeats = 1; // total plays of pattern, 1..255
@@ -181,7 +212,9 @@ struct OrderEntry {
 // Failed queries/edits leave output values and Song state unchanged.
 class SongView {
 public:
+
     virtual ~SongView() = default;
+
     virtual Limits limits() const = 0;
     virtual Name name() const = 0;
     virtual uint16_t bpm() const = 0;
@@ -239,14 +272,17 @@ struct EngineLimits {
     uint16_t recorded_capacity = 64;
     uint16_t max_tail_ms = 5000;
 };
+
 struct AudioFormat {
     uint32_t sample_rate = 44100;
     // The internal mix and PCM sink are always interleaved stereo frames.
 };
+
 struct StereoFrame {
     int32_t left = 0;
     int32_t right = 0; // signed Q1.30, nominal [-2^30, 2^30-1]
 };
+
 enum class RenderMode : uint8_t { LocalPCM, ExternalEvents };
 
 // One prepared runtime per channel (independent voices even when two
@@ -255,7 +291,9 @@ enum class RenderMode : uint8_t { LocalPCM, ExternalEvents };
 // Calls are serialized by the Player, not made directly by the GUI.
 class InstrumentRuntime {
 public:
+
     virtual ~InstrumentRuntime() = default;
+
     virtual RenderMode mode() const = 0;
     virtual Result noteOn( VoiceId voice, uint8_t pitch, uint8_t velocity, Frame when ) = 0;
     virtual void noteOff( VoiceId voice, Frame when ) = 0; // release exact voice
@@ -269,11 +307,14 @@ public:
 };
 
 enum class TransportMode : uint8_t { Stopped, Pattern, Song, Finishing };
+
 enum class CommandType : uint8_t { PlayPattern, PlaySong, Stop, RecordOn, RecordOff };
+
 struct TransportCommand {
     CommandType type = CommandType::Stop;
     PatternId pattern{}; // only for PlayPattern
 };
+
 struct TransportState {
     TransportMode mode = TransportMode::Stopped;
     bool recording = false;
@@ -286,18 +327,21 @@ struct TransportState {
     Result last_error = Result::Ok; // asynchronous failure, not queue acceptance
     uint32_t record_dropped = 0; // observable completed-note queue overflow
 };
+
 struct Level {
     int16_t peak_left_centidbfs = -9600;
     int16_t peak_right_centidbfs = -9600;
     bool clipped = false; // measured before saturation
     bool available = false; // e.g. false for uncaptured external hardware
 };
+
 struct LiveNote {
     ChannelId channel{};
     VoiceId voice{}; // caller supplies distinct nonzero input-session token
     uint8_t pitch = 60;
     uint8_t velocity = 100;
 };
+
 struct RecordedNote {
     PatternId pattern{};
     Event event{}; // completed and quantized note, no Song mutation on RT
@@ -308,7 +352,9 @@ struct RecordedNote {
 // stopped; the implementation preallocates working storage for the profile.
 class Player {
 public:
+
     virtual ~Player() = default;
+
     virtual Result prepare( AudioFormat, const Limits&, const EngineLimits& ) = 0;
     // Synchronously copy/validate SongView into bounded owned storage off RT;
     // accepted strictly increasing nonzero generation becomes active at a safe pattern boundary (or

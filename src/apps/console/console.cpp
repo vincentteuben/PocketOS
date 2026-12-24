@@ -42,8 +42,10 @@ static PocketOSSetting CONSOLE_SETTINGS[] = { { "show_hint", "Show keyboard hint
 
 static void console_update( PocketOSAppContext& c ) {
     c.gui_page( "Console", CONSOLE_SHOW_HINT ? "TYPE IN CONSOLE WINDOW" : "KERNEL" );
+
     const int output_y = 78;
     const int output_height = 276;
+
     c.gui_panel( 14, output_y, c.width() - 28, output_height, 18, false );
 
     const int line_height = c.text_height( PocketOSTextSize::Small ) + 2;
@@ -51,6 +53,7 @@ static void console_update( PocketOSAppContext& c ) {
     const int count = static_cast<int>( c.console_output_count() );
     const int first = count > visible ? count - visible : 0;
     int y = output_y + 10;
+
     for ( int index = first; index < count; ++index ) {
         c.text( 24, y, PocketOSTextSize::Small, c.theme_color( STD1 ),
             c.console_output_line( static_cast<size_t>( index ) ) );
@@ -71,6 +74,7 @@ static bool console_event( PocketOSAppContext& c, const PocketOSEvent& event ) {
 }
 
 } // namespace
+
 
 PocketOSApp pocket_os_console_app() {
     return pocketos_app::make_descriptor( "CONSOLE", "Kernel command interface",

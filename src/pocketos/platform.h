@@ -49,6 +49,7 @@ inline uint16_t pocket_os_hid_text_key( uint16_t usage, bool shift = false ) {
     if ( usage >= 4 && usage <= 29 ) return uint16_t( ( shift ? 'A' : 'a' ) + usage - 4 );
     if ( usage >= 30 && usage <= 39 ) return ( shift ? "!@#$%^&*()" : "1234567890" )[usage - 30];
     if ( usage >= 45 && usage <= 56 ) return ( shift ? "_+{}|~:\"~<>?" : "-=[]\\#;'`,./" )[usage - 45];
+
     switch ( usage ) {
     case 40:
         return TextKeySubmit;
@@ -196,12 +197,14 @@ struct PocketOSPresentProfile {
         Diff = 1u << 5,
         Shadow = 1u << 6
     };
+
     uint32_t valid_mask = 0, rotate_us = 0, copy_us = 0, cache_us = 0, submit_us = 0, fence_us = 0;
     int32_t rotate_path = -1; // 0 none, 1 CPU, 2 PPA, -1 unknown
     uint32_t diff_us = 0, shadow_us = 0;
     int32_t changed_permille = -1, rotated_permille = -1; // fraction of screen, -1 unknown
     bool skipped = false; // measured identical content, no hardware presentation
 };
+
 struct PocketOSPlatform {
     void* user = nullptr;
     uint16_t video_width = 368;

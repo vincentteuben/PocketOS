@@ -61,6 +61,7 @@ static uint32_t fountain_hash( uint32_t value ) {
 static void fountain_reset_particle( PocketOSAppContext& c, int index, uint32_t tick, bool staggered ) {
     FountainParticle& particle = FOUNTAIN_PARTICLES[index];
     const uint32_t seed = fountain_hash( tick * 131u + static_cast<uint32_t>( index * 17 + 3 ) );
+
     particle.x = c.width() * 0.5f + static_cast<float>( static_cast<int>( seed % 121u ) - 60 );
     particle.y =
         static_cast<float>( c.height() + ( staggered ? static_cast<int>( ( seed >> 8 ) % 140u ) : 0 ) );
@@ -86,6 +87,7 @@ static void fountain_reset_particle( PocketOSAppContext& c, int index, uint32_t 
 static void fountain_init( PocketOSAppContext& c ) {
     FOUNTAIN_LAST_MS = c.millis();
     FOUNTAIN_TICK = 1;
+
     for ( int i = 0; i < FOUNTAIN_PARTICLE_COUNT; ++i ) {
         fountain_reset_particle( c, i, FOUNTAIN_TICK + static_cast<uint32_t>( i ), true );
     }
@@ -93,11 +95,14 @@ static void fountain_init( PocketOSAppContext& c ) {
 
 static void fountain_update( PocketOSAppContext& c ) {
     c.clear( c.theme_color( BG0 ) );
+
     const uint32_t now = c.millis();
     float dt = static_cast<float>( now - FOUNTAIN_LAST_MS ) / 16.0f;
+
     if ( dt < 0.25f ) dt = 0.25f;
     if ( dt > 2.5f ) dt = 2.5f;
     FOUNTAIN_LAST_MS = now;
+
     if ( c.animations_enabled() )
         ++FOUNTAIN_TICK;
     else
@@ -112,11 +117,13 @@ static void fountain_update( PocketOSAppContext& c ) {
         particle.x += particle.vx * dt;
         particle.y += particle.vy * dt;
         particle.vy += FOUNTAIN_GRAVITY * dt;
+
         if ( dt > 0.0f &&
             ( particle.y < -44.0f || particle.x < -44.0f || particle.x > c.width() + 44.0f ||
                 particle.y > c.height() + 12.0f ) ) {
             fountain_reset_particle( c, i, FOUNTAIN_TICK + static_cast<uint32_t>( i ), false );
         }
+
         const auto icon = FOUNTAIN_ICONS[particle.icon_index];
         const auto* asset =
             c.retrieve_resource( pocket_os_icon_resource_id( static_cast<uint32_t>( icon ) ) );
@@ -124,12 +131,14 @@ static void fountain_update( PocketOSAppContext& c ) {
                 asset->size == sizeof( PocketOSImage ) && asset->data
             ? *static_cast<const PocketOSImage*>( asset->data )
             : pocket_os_icon( icon );
+
         c.draw_icon_chip( image, static_cast<int>( particle.x ), static_cast<int>( particle.y ),
             particle.radius, particle.circle, particle.icon, particle.icon_size );
     }
 }
 
 } // namespace
+
 
 PocketOSApp pocket_os_fountain_app() {
     return pocketos_app::make_descriptor( "FOUNTAIN", "Icon fountain performance demo",

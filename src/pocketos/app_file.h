@@ -28,6 +28,7 @@ inline File::Result pocket_os_open_file(
     PocketOSAppContext& context, const char* path, File::Mode mode, File*& file ) {
     void* handle = nullptr;
     file = nullptr;
+
     const auto result =
         static_cast<File::Result>( context.open_file_handle( path, static_cast<uint8_t>( mode ), handle ) );
     if ( result == File::Result::Ok ) file = static_cast<File*>( handle );

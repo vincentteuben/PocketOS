@@ -17,6 +17,7 @@
 // No heap, callbacks or per-entry metadata are needed on constrained targets.
 namespace pocketos_registry {
 using Type = PocketOSValueType;
+
 struct Control {
     const char* service;
     const char* key;
@@ -57,36 +58,46 @@ inline constexpr Control controls[] = {
     { "SYSREG", "view_start", Type::Int, INT32_MIN, INT32_MAX, 1, "row", true, false },
     { "LOG", "view_offset", Type::Int, INT32_MIN, INT32_MAX, 1, "row", POCKET_OS_SERVICE_LOGGING, false },
 };
+
 inline bool equal( const char* a, const char* b ) {
     if ( !a || !b ) return false;
+
     while ( *a && *a == *b ) {
         ++a;
         ++b;
     }
+
     return *a == *b;
 }
+
 inline const Control* find( const char* service, const char* key ) {
     for ( const auto& c : controls )
         if ( equal( c.service, service ) && equal( c.key, key ) ) return &c;
     return nullptr;
 }
+
 inline bool valid( const Control& c, const PocketOSValue& v ) {
     if ( !c.enabled || v.type != c.type ) return false;
     if ( v.type == Type::Bool ) return true;
     return v.i >= c.minimum && v.i <= c.maximum && ( !equal( c.key, "orientation" ) || v.i % 90 == 0 );
 }
+
 inline int number( const PocketOSValue& v ) {
     return v.type == Type::Bool ? int( v.b ) : v.i;
 }
+
 inline PocketOSValue value( const Control& c, int n ) {
     return c.type == Type::Bool ? PocketOSValue::boolean( n != 0 ) : PocketOSValue::integer( n );
 }
+
 inline int edit_min( const Control& c ) {
     return equal( c.service, "SILK" ) && c.type == Type::Int ? 0 : c.minimum;
 }
+
 inline int edit_max( const Control& c ) {
     return equal( c.service, "SILK" ) && c.type == Type::Int ? 2 : c.maximum;
 }
+
 inline const char* type_name( Type t ) {
     switch ( t ) {
     case Type::Bool:

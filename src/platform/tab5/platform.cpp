@@ -47,9 +47,11 @@ uint32_t interval_peak_scanout_us = 0;
 unsigned interval_dma_frames = 0;
 uint64_t interval_stage_us = 0, interval_copy_us = 0;
 Tab5CopyBenchmark copy_benchmark, rotation_benchmark;
+
 // USB CDC must never hold the render loop hostage when the host disconnects.
 void serial_log( const char* message ) {
     if ( !message || !Serial ) return;
+
     // Never block the video loop on USB CDC: drop the entire line when the
     // host is absent or its transmit queue cannot accept it immediately.
     const size_t length = std::strlen( message );
@@ -57,6 +59,7 @@ void serial_log( const char* message ) {
     Serial.write( reinterpret_cast<const uint8_t*>( message ), length );
     Serial.write( reinterpret_cast<const uint8_t*>( "\r\n" ), 2 );
 }
+
 bool direct_failed = false;
 unsigned interval_direct_frames = 0;
 uint64_t interval_direct_us = 0;
@@ -79,85 +82,110 @@ void update( void*, PocketOSPlatformState* s ) {
     } else if ( first_space || space_now - previous_space >= 5000 ) {
         first_space = false;
         previous_space = space_now;
+
         const uint64_t total = SD.totalBytes(), used = SD.usedBytes();
         s->storage_total_mb = total ? pocket_os_storage_mib( total ) : -1;
         s->storage_free_mb = total && used <= total ? pocket_os_storage_mib( total - used ) : -1;
     }
 #endif
     s->touching = false;
+
     for ( int i = 0; i < M5.Touch.getCount(); ++i ) {
         auto t = M5.Touch.getDetail( i );
         if ( !t.isPressed() ) continue;
+
         int x = t.x, y = t.y;
+
         if ( rotation == 0 ) {
             x = t.y;
             y = W - 1 - t.x;
         }
+
         if ( rotation == 180 ) {
             x = H - 1 - t.y;
             y = t.x;
         }
+
         if ( rotation == 270 ) {
             x = W - 1 - t.x;
             y = H - 1 - t.y;
         }
+
         s->touch_x = static_cast<uint16_t>( std::clamp( x, 0, ( rotation % 180 ? W : H ) - 1 ) );
         s->touch_y = static_cast<uint16_t>( std::clamp( y, 0, ( rotation % 180 ? H : W ) - 1 ) );
         s->touching = true;
         break;
     }
+
     while ( Serial.available() && s->console_text_length < sizeof( s->console_text ) - 1 ) {
         const int c = Serial.read();
         if ( c == '\r' ) continue;
+
         if ( c == '\n' ) {
             ++s->console_submit_count;
             break;
         }
+
         if ( c == 8 || c == 127 ) {
             ++s->console_backspace_count;
             break;
         }
+
         if ( c >= 32 && c < 127 ) s->console_text[s->console_text_length++] = char( c );
     }
+
     s->console_text[s->console_text_length] = 0;
 }
+
 bool init( void* p, PocketOSPlatformState* s ) {
     update( p, s );
     return display_ready;
 }
+
 uint32_t ms( void* ) {
     return ::millis();
 }
+
 uint32_t us( void* ) {
     return ::micros();
 }
+
 void wait_ms( void*, uint32_t n ) {
     delay( n );
 }
+
 uint16_t* framebuffer( void*, size_t* n ) {
     if ( n ) *n = fb ? PIXELS : 0;
     return fb;
 }
+
 void orientation( void*, int degrees ) {
     rotation = degrees;
 }
+
 void brightness( void*, int percent ) {
     M5.Display.setBrightness( static_cast<uint8_t>( std::clamp( percent, 0, 100 ) * 255 / 100 ) );
 }
+
 void blit( void*, int x, int y, int w, int h, const uint16_t* src, int stride ) {
     if ( !display_ready || !scanout || !src || w <= 0 || h <= 0 ) return;
+
     const int lw = rotation % 180 ? W : H, lh = rotation % 180 ? H : W;
+
     if ( x < 0 || y < 0 || x + w > lw || y + h > lh || stride != lw || src != fb + y * stride + x ) {
         display_ready = false;
         serial_log( "TAB5 | invalid RGB565 region" );
         return;
     }
+
     const uint32_t start = ::micros();
     const bool full = ( rotation != 90 ) || ( x == 0 && y == 0 && w == W && h == H );
     const bool compare_rotation = full && rotation == 90 && copy_benchmark.done() && !direct_failed;
     const bool try_direct = compare_rotation && rotation_benchmark.use_dma();
+
     // Benchmark end-to-end direct rotation against the winning staged route.
     bool direct = false;
+
     if ( try_direct ) {
         direct = scanout->present_full_direct( src ) == ESP_OK;
         if ( !direct ) {
@@ -165,9 +193,12 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* src, int stride ) 
             serial_log( "TAB5 | direct rotation rejected; staged fallback" );
         }
     }
+
     // Compare the same native portrait transfer, not tiled versus DMA.
     scanout->enable_native_dma( full && copy_benchmark.use_dma() );
+
     uint32_t staged = start;
+
     if ( !direct ) {
         if ( rotation == 90 ) {
             if ( x == 0 && y == 0 && w == W && h == H ) {
@@ -186,32 +217,41 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* src, int stride ) 
             for ( int py = 0; py < lh; ++py )
                 for ( int px = 0; px < lw; ++px ) {
                     int dx = px, dy = py;
+
                     if ( rotation == 0 ) {
                         dx = W - 1 - py;
                         dy = px;
                     }
+
                     if ( rotation == 180 ) {
                         dx = py;
                         dy = H - 1 - px;
                     }
+
                     if ( rotation == 270 ) {
                         dx = W - 1 - px;
                         dy = H - 1 - py;
                     }
+
                     rotated[dy * W + dx] = fb[py * lw + px];
                 }
+
             scanout->blit_rgb565( 0, 0, W, H, rotated );
             scanout->end_native_frame();
         }
+
         staged = ::micros();
+
         if ( scanout->present() != ESP_OK ) {
             display_ready = false;
             serial_log( "TAB5 | RAITH present FAIL" );
             return;
         }
     }
+
     const uint32_t finished = ::micros();
     const uint32_t elapsed = finished - start;
+
     if ( direct ) {
         ++interval_direct_frames;
         interval_direct_us += elapsed;
@@ -219,6 +259,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* src, int stride ) 
         interval_stage_us += staged - start;
         interval_copy_us += finished - staged;
     }
+
     if ( compare_rotation && !rotation_benchmark.done() ) {
         if ( rotation_benchmark.record( elapsed, direct ) ) {
             if ( Serial && Serial.availableForWrite() >= 160 )
@@ -229,6 +270,7 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* src, int stride ) 
                     rotation_benchmark.use_dma() && !direct_failed ? "DIRECT" : "STAGED" );
         }
     }
+
     if ( full && !copy_benchmark.done() ) {
         if ( copy_benchmark.record( finished - staged, scanout->last_present_dma() ) ) {
             if ( Serial && Serial.availableForWrite() >= 128 )
@@ -238,18 +280,22 @@ void blit( void*, int x, int y, int w, int h, const uint16_t* src, int stride ) 
                     copy_benchmark.use_dma() ? "DMA" : "CPU" );
         }
     }
+
     interval_scanout_us += elapsed;
     interval_scanout_bytes += scanout->presented_bytes();
     if ( scanout->last_present_dma() ) ++interval_dma_frames;
     if ( elapsed > interval_peak_scanout_us ) interval_peak_scanout_us = elapsed;
     if ( ++frames == 1 ) serial_log( "TAB5 | PocketOS first RAITH RGB565 frame PASS" );
 }
+
 void print( void*, const char* text ) {
     serial_log( text );
 }
+
 void restart( void* ) {
     ESP.restart();
 }
+
 PocketOSPlatform platform() {
     PocketOSPlatform p{};
     p.video_width = W;
@@ -276,35 +322,45 @@ PocketOSPlatform platform() {
 #endif
     return p;
 }
+
 void fail( const char* reason ) {
     Serial.printf( "TAB5 | FAIL | %s\n", reason );
     M5.Display.fillScreen( 0xF800 );
 }
 }
+
+
 void setup() {
     Serial.begin( 115200 );
     M5.begin( M5.config() );
     M5.Display.setRotation( 1 );
     Serial.println( "PocketOS TAB5 | native first-light | direct boot (no ATUM P4)" );
+
     if ( M5.Display.width() != W || M5.Display.height() != H ) {
         fail( "display geometry" );
         return;
     }
+
     scanout = new ( std::nothrow ) Tab5Framebuffer();
+
     if ( !scanout || !scanout->valid() ) {
         fail( "RAITH DSI framebuffer" );
         return;
     }
+
     scanout->enable_native_dma( false );
     fb = static_cast<uint16_t*>(
         heap_caps_aligned_alloc( 128, PIXELS * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT ) );
     rotated = static_cast<uint16_t*>(
         heap_caps_aligned_alloc( 128, PIXELS * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT ) );
+
     void* state = heap_caps_aligned_alloc( 16, sizeof( PocketOS ), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT );
+
     if ( !fb || !rotated || !state ) {
         fail( "PSRAM allocation" );
         return;
     }
+
     std::memset( fb, 0, PIXELS * 2 );
     display_ready = true;
 #ifdef POCKETOS_TAB5_SD_RESOURCES
@@ -323,30 +379,37 @@ void setup() {
     }
 #endif
     os = new ( state ) PocketOS( platform() );
+
     if ( !os->init() ) {
         os = nullptr;
         display_ready = false;
         fail( "PocketOS init" );
         return;
     }
+
     os->set_target_fps( 30 );
     Serial.printf( "TAB5 | core init PASS | PSRAM free %u | internal free %u\n",
         unsigned( heap_caps_get_free_size( MALLOC_CAP_SPIRAM ) ),
         unsigned( heap_caps_get_free_size( MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT ) ) );
     last_report = millis();
 }
+
 void loop() {
     if ( !os || !display_ready ) {
         delay( 100 );
         return;
     }
+
     os->loop();
+
     const uint32_t now = ::millis();
     const uint32_t elapsed = now - last_report;
+
     if ( elapsed >= 5000 ) {
         const unsigned n = frames - reported_frames, staged_n = n - interval_direct_frames;
         constexpr auto psram = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
         constexpr auto internal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+
         if ( Serial && Serial.availableForWrite() >= 384 )
             Serial.printf(
                 "TAB5 | frames %u | FPS %.2f | scanout mean %.2f ms peak %.2f ms | stage %.2f ms copy %.2f ms | direct %.2f ms (%u/%u) | bytes/frame %u | DMA %u/%u | PPA rotation %u | PSRAM free %u largest %u | internal free %u largest %u\n",
@@ -360,6 +423,7 @@ void loop() {
                 unsigned( heap_caps_get_largest_free_block( psram ) ),
                 unsigned( heap_caps_get_free_size( internal ) ),
                 unsigned( heap_caps_get_largest_free_block( internal ) ) );
+
         reported_frames = frames;
         interval_scanout_us = interval_scanout_bytes = 0;
         interval_stage_us = interval_copy_us = 0;
@@ -369,5 +433,6 @@ void loop() {
         interval_direct_us = 0;
         last_report = now;
     }
+
     delay( 1 );
 }

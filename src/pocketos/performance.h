@@ -49,7 +49,9 @@ public:
 
     bool finished() const;
     size_t total_count() const;
+
     size_t result_count() const { return result_count_; }
+
     const PocketOSPerformanceResult* result( size_t index ) const;
 
 private:

@@ -13,6 +13,7 @@
 #include "pocketos/internal.h"
 #include <cstring>
 PocketOSPlatform pocket_os_platform_null();
+
 int main() {
     PocketOS os( pocket_os_platform_null() );
     if ( !os.init() ) return 1;

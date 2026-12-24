@@ -28,20 +28,24 @@ char lower_ascii( char value ) {
 
 bool equal_ci( const char* left, const char* right ) {
     if ( !left || !right ) return false;
+
     while ( *left && *right && lower_ascii( *left ) == lower_ascii( *right ) ) {
         ++left;
         ++right;
     }
+
     return *left == 0 && *right == 0;
 }
 
 bool starts_ci( const char* value, const char* prefix ) {
     if ( !value || !prefix ) return false;
+
     while ( *prefix ) {
         if ( !*value || lower_ascii( *value++ ) != lower_ascii( *prefix++ ) ) {
             return false;
         }
     }
+
     return true;
 }
 
@@ -58,18 +62,24 @@ int hex_value( char value ) {
 
 bool is_color_token( const char* value ) {
     if ( !value || value[0] != '#' ) return false;
+
     int digits = 0;
+
     while ( value[digits + 1] && is_hex( value[digits + 1] ) )
         ++digits;
+
     return value[digits + 1] == 0 && ( digits == 3 || digits == 4 || digits == 6 || digits == 8 );
 }
 #endif
 
 bool is_color_at( const char* value ) {
     if ( !value || value[0] != '#' ) return false;
+
     int digits = 0;
+
     while ( is_hex( value[digits + 1] ) )
         ++digits;
+
     const char next = value[digits + 1];
     return ( next == 0 || next == ' ' || next == '\t' ) &&
         ( digits == 3 || digits == 4 || digits == 6 || digits == 8 );
@@ -77,10 +87,13 @@ bool is_color_at( const char* value ) {
 
 bool tokenize( const char* line, Tokens& tokens ) {
     if ( !line ) return true;
+
     size_t position = 0;
+
     while ( line[position] ) {
         while ( line[position] == ' ' || line[position] == '\t' )
             ++position;
+
         if ( !line[position] ) break;
         if ( line[position] == '#' && !is_color_at( line + position ) ) break;
         if ( tokens.count >= MAX_TOKENS ) return false;
@@ -89,6 +102,7 @@ bool tokenize( const char* line, Tokens& tokens ) {
         size_t length = 0;
         const char quote = line[position] == '\'' || line[position] == '"' ? line[position++] : 0;
         bool quote_closed = !quote;
+
         while ( line[position] ) {
             if ( quote ) {
                 if ( line[position] == quote ) {
@@ -100,65 +114,84 @@ bool tokenize( const char* line, Tokens& tokens ) {
                 if ( line[position] == ' ' || line[position] == '\t' ) break;
                 if ( line[position] == '#' && !is_color_at( line + position ) ) break;
             }
+
             if ( line[position] == '\\' && quote && line[position + 1] ) {
                 ++position;
             }
+
             if ( length + 1 < TOKEN_BYTES ) output[length++] = line[position];
             ++position;
         }
+
         output[length] = 0;
         if ( !quote_closed ) return false;
         if ( !quote && line[position] == '#' && !is_color_at( line + position ) ) break;
     }
+
     return true;
 }
 
 bool parse_int( const char* text, int& output ) {
     if ( !text || !*text ) return false;
+
     int sign = 1;
+
     if ( *text == '-' ) {
         sign = -1;
         ++text;
     } else if ( *text == '+' ) {
         ++text;
     }
+
     if ( !*text ) return false;
+
     int value = 0;
+
     while ( *text ) {
         if ( *text < '0' || *text > '9' ) return false;
         value = value * 10 + ( *text++ - '0' );
     }
+
     output = value * sign;
     return true;
 }
 
 bool parse_float( const char* text, float& output ) {
     if ( !text || !*text ) return false;
+
     float sign = 1.0f;
+
     if ( *text == '-' ) {
         sign = -1.0f;
         ++text;
     } else if ( *text == '+' ) {
         ++text;
     }
+
     if ( !*text ) return false;
+
     float value = 0.0f;
     float scale = 0.0f;
+
     while ( *text ) {
         if ( *text == '.' && scale == 0.0f ) {
             scale = 1.0f;
             ++text;
             continue;
         }
+
         if ( *text < '0' || *text > '9' ) return false;
+
         if ( scale == 0.0f ) {
             value = value * 10.0f + ( *text - '0' );
         } else {
             scale *= 0.1f;
             value += ( *text - '0' ) * scale;
         }
+
         ++text;
     }
+
     output = value * sign;
     return true;
 }
@@ -169,23 +202,29 @@ bool parse_bool( const char* text, bool& output ) {
         output = true;
         return true;
     }
+
     if ( equal_ci( text, "off" ) || equal_ci( text, "false" ) || equal_ci( text, "no" ) ||
         equal_ci( text, "0" ) ) {
         output = false;
         return true;
     }
+
     return false;
 }
 
 PocketOSValue parse_public_value( const char* text ) {
     bool boolean = false;
     if ( parse_bool( text, boolean ) ) return PocketOSValue::boolean( boolean );
+
     int integer = 0;
     if ( parse_int( text, integer ) ) return PocketOSValue::integer( integer );
+
     bool decimal = false;
+
     for ( const char* cursor = text; cursor && *cursor; ++cursor ) {
         if ( *cursor == '.' ) decimal = true;
     }
+
     float real = 0.0f;
     if ( decimal && parse_float( text, real ) ) return PocketOSValue::real( real );
     return PocketOSValue::string( text );
@@ -194,24 +233,29 @@ PocketOSValue parse_public_value( const char* text ) {
 #if POCKET_OS_DRIVER_VIDEO
 bool parse_color( const char* text, uint16_t& output ) {
     if ( !is_color_token( text ) ) return false;
+
     int digits = 0;
     uint32_t value = 0;
+
     while ( text[digits + 1] ) {
         value = ( value << 4 ) | static_cast<uint32_t>( hex_value( text[digits + 1] ) );
         ++digits;
     }
+
     if ( digits == 4 ) {
         output = static_cast<uint16_t>( value );
     } else if ( digits == 3 ) {
         const uint8_t r = static_cast<uint8_t>( ( ( value >> 8 ) & 0xF ) * 17 );
         const uint8_t g = static_cast<uint8_t>( ( ( value >> 4 ) & 0xF ) * 17 );
         const uint8_t b = static_cast<uint8_t>( ( value & 0xF ) * 17 );
+
         output = pocketos::rgb565( r, g, b );
     } else {
         if ( digits == 8 ) value >>= 8; // Ignore CSS alpha on an opaque RGB565 target.
         output = pocketos::rgb565( static_cast<uint8_t>( value >> 16 ), static_cast<uint8_t>( value >> 8 ),
             static_cast<uint8_t>( value ) );
     }
+
     return true;
 }
 #endif
@@ -308,9 +352,11 @@ const PocketOSConsoleCommandInfo COMMANDS[] = {
 
 PocketOSApp* find_app( PocketOS& os, const char* id ) {
     auto* state = os.state_;
+
     for ( size_t index = 0; index < state->app_count; ++index ) {
         if ( equal_ci( state->apps[index].id, id ) ) return &state->apps[index];
     }
+
     return nullptr;
 }
 
@@ -337,6 +383,7 @@ void value_text( const PocketOSValue& value, char* output, size_t capacity ) {
 void write_format( PocketOS& os, const char* format, ... ) {
     char line[PocketOS::State::CONSOLE_LINE_BYTES];
     va_list arguments;
+
     va_start( arguments, format );
     vsnprintf( line, sizeof( line ), format, arguments );
     va_end( arguments );
@@ -346,6 +393,7 @@ void write_format( PocketOS& os, const char* format, ... ) {
 int command_words( const char* command ) {
     int words = 0;
     bool in_word = false;
+
     while ( command && *command ) {
         if ( *command == ' ' ) {
             in_word = false;
@@ -355,31 +403,38 @@ int command_words( const char* command ) {
         }
         ++command;
     }
+
     return words;
 }
 
 bool command_matches( const PocketOSConsoleCommandInfo& command, const Tokens& tokens ) {
     int token = 0;
     size_t position = 0;
+
     while ( command.name[position] ) {
         char word[TOKEN_BYTES] = {};
         size_t length = 0;
+
         while ( command.name[position] == ' ' )
             ++position;
+
         while ( command.name[position] && command.name[position] != ' ' ) {
             if ( length + 1 < sizeof( word ) ) word[length++] = command.name[position];
             ++position;
         }
+
         if ( token >= tokens.count || !equal_ci( word, tokens.value[token++] ) ) {
             return false;
         }
     }
+
     return token == command_words( command.name );
 }
 
 const PocketOSConsoleCommandInfo* find_command( const Tokens& tokens ) {
     const PocketOSConsoleCommandInfo* found = nullptr;
     int best_words = 0;
+
     for ( const auto& command : COMMANDS ) {
         const int words = command_words( command.name );
         if ( words > best_words && command_matches( command, tokens ) ) {
@@ -387,21 +442,25 @@ const PocketOSConsoleCommandInfo* find_command( const Tokens& tokens ) {
             best_words = words;
         }
     }
+
     return found;
 }
 
 void show_help( PocketOS& os, const char* filter ) {
     const char* category = nullptr;
     char line[PocketOS::State::CONSOLE_LINE_BYTES];
+
     for ( const auto& command : COMMANDS ) {
         if ( filter && *filter && !starts_ci( command.category, filter ) &&
             !starts_ci( command.name, filter ) )
             continue;
+
         if ( !category || !equal_ci( category, command.category ) ) {
             category = command.category;
             snprintf( line, sizeof( line ), "%s commands:", category );
             pocket_os_console_write( os, line );
         }
+
         snprintf( line, sizeof( line ), "%s - %s", command.usage, command.description );
         pocket_os_console_write( os, line );
     }
@@ -412,28 +471,34 @@ void show_registry( PocketOS& os, const char* group, const char* id,
     const pocketos::FixedRegistry<POCKETOS_SERVICE_REGISTRY_CAPACITY>* service ) {
     char prefix[24];
     snprintf( prefix, sizeof( prefix ), "/%s/", id );
+
     bool any = false;
     const size_t count = driver ? driver->size() : service->size();
+
     for ( size_t index = 0; index < count; ++index ) {
         const pocketos::RegistryEntry* entry = driver ? driver->nth( index ) : service->nth( index );
         if ( !entry || !starts_ci( entry->path, prefix ) ) continue;
+
         char value[48];
         value_text( entry->value, value, sizeof( value ) );
         write_format( os, "%s %s = %s", group, entry->path + pocketos::str_len( prefix ), value );
         any = true;
     }
+
     if ( !any ) pocket_os_console_write( os, "No values." );
 }
 
 #if POCKET_OS_DRIVER_VIDEO
 void append_draw( PocketOS& os, const pocketos::ConsoleDrawOp& operation ) {
     auto* state = os.state_;
+
     if ( state->console_draw_count ==
         sizeof( state->console_draw_ops ) / sizeof( state->console_draw_ops[0] ) ) {
         memmove( &state->console_draw_ops[0], &state->console_draw_ops[1],
             sizeof( state->console_draw_ops ) - sizeof( state->console_draw_ops[0] ) );
         --state->console_draw_count;
     }
+
     state->console_draw_ops[state->console_draw_count++] = operation;
     state->console_canvas_enabled = true;
     os.invalidate();
@@ -441,15 +506,18 @@ void append_draw( PocketOS& os, const pocketos::ConsoleDrawOp& operation ) {
 
 bool parse_draw_numbers( const Tokens& tokens, int first, int count, int* values, uint16_t& color ) {
     if ( tokens.count != first + count + 1 ) return false;
+
     for ( int index = 0; index < count; ++index ) {
         if ( !parse_int( tokens.value[first + index], values[index] ) ) return false;
     }
+
     return parse_color( tokens.value[first + count], color );
 }
 #endif
 
 bool setting_value( PocketOSSetting& setting, const char* text ) {
     if ( !setting.storage || !text ) return false;
+
     switch ( setting.type ) {
     case PocketOSSettingType::Bool: {
         bool value = false;
@@ -473,6 +541,7 @@ bool setting_value( PocketOSSetting& setting, const char* text ) {
         return true;
     }
     }
+
     return false;
 }
 
@@ -495,23 +564,28 @@ void print_setting( PocketOS& os, const PocketOSSetting& setting ) {
 bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, const Tokens& tokens ) {
     auto* state = os.state_;
     const char* name = command.name;
+
     if ( equal_ci( name, "reset" ) ) {
         pocket_os_console_write( os, "Resetting PocketOS..." );
         os.app_restart();
         return true;
     }
+
     if ( equal_ci( name, "version" ) ) {
         write_format( os, "PocketOS %s", pocket_os_version() );
         return true;
     }
+
     if ( equal_ci( name, "help" ) ) {
         show_help( os, tokens.count > 1 ? tokens.value[1] : nullptr );
         return true;
     }
+
     if ( equal_ci( name, "clear" ) ) {
         pocket_os_console_clear( os );
         return true;
     }
+
     if ( equal_ci( name, "core status" ) ) {
         pocketos::publish_core_bridge( os );
         write_format( os, "drivers %d, services %d, apps %d",
@@ -537,33 +611,45 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
             state->service_registry.get_float( "/SYSINFO/cpu_load_pct" ) );
         return true;
     }
+
     if ( equal_ci( name, "core fps" ) ) {
         if ( tokens.count > 2 ) {
             int fps = 0;
+
             if ( tokens.count != 3 || !parse_int( tokens.value[2], fps ) || fps < 10 || fps > 60 )
                 return false;
+
             os.set_target_fps( fps );
         }
+
         write_format( os, "%d FPS", os.target_fps() );
         return true;
     }
+
     if ( equal_ci( name, "core animations" ) ) {
         bool enabled = os.animations_enabled();
+
         if ( tokens.count > 2 ) {
             if ( tokens.count != 3 ) return false;
+
             if ( equal_ci( tokens.value[2], "toggle" ) )
                 enabled = !enabled;
             else if ( !parse_bool( tokens.value[2], enabled ) )
                 return false;
+
             os.set_animations_enabled( enabled );
         }
+
         pocket_os_console_write( os, enabled ? "on" : "off" );
         return true;
     }
+
     if ( equal_ci( name, "core mode" ) ) {
         PocketOSCoreMode mode = os.core_mode();
+
         if ( tokens.count > 2 ) {
             if ( tokens.count != 3 ) return false;
+
             if ( equal_ci( tokens.value[2], "one_tick" ) ) {
                 mode = PocketOSCoreMode::OneTick;
             } else if ( equal_ci( tokens.value[2], "sleepy" ) ) {
@@ -572,59 +658,77 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
                 mode = PocketOSCoreMode::NoBrakes;
             } else
                 return false;
+
             os.set_core_mode( mode );
         }
+
         pocket_os_console_write( os,
             mode == PocketOSCoreMode::OneTick
                 ? "ONE_TICK"
                 : ( mode == PocketOSCoreMode::NoBrakes ? "NO_BRAKES" : "SLEEPY_CORE" ) );
         return true;
     }
+
     if ( equal_ci( name, "app list" ) ) {
         for ( size_t index = 0; index < state->app_count; ++index ) {
             write_format( os, "%s - %s", state->apps[index].id, state->apps[index].description );
         }
         return true;
     }
+
     if ( equal_ci( name, "app launch" ) ) {
         if ( tokens.count != 3 || !os.app_launch( tokens.value[2] ) ) return false;
         pocket_os_console_write( os, "OK." );
         return true;
     }
+
     if ( equal_ci( name, "app next" ) || equal_ci( name, "app previous" ) ) {
         if ( tokens.count != 2 || !state->app_count ) return false;
+
         const int count = static_cast<int>( state->app_count );
         const int delta = equal_ci( name, "app next" ) ? 1 : -1;
         const int next = ( state->current_app + delta + count ) % count;
+
         if ( !os.app_launch( state->apps[next].id ) ) return false;
         write_format( os, "%s", state->apps[state->current_app].id );
         return true;
     }
+
     if ( equal_ci( name, "app quick" ) ) {
         if ( tokens.count < 3 ) return false;
+
         PocketOSApp* app = find_app( os, tokens.value[2] );
         if ( !app ) return false;
+
         if ( tokens.count == 3 ) {
             if ( !app->quick_action_count ) pocket_os_console_write( os, "No quick actions." );
+
             for ( uint8_t index = 0; index < app->quick_action_count; ++index ) {
                 write_format(
                     os, "%s - %s", app->quick_actions[index].id, app->quick_actions[index].description );
             }
+
             return true;
         }
+
         PocketOSQuickAction* action = nullptr;
+
         for ( uint8_t index = 0; index < app->quick_action_count; ++index ) {
             if ( equal_ci( app->quick_actions[index].id, tokens.value[3] ) ) {
                 action = &app->quick_actions[index];
                 break;
             }
         }
+
         if ( !action ) return false;
+
         PocketOSAppContext context( &os, app->id );
+
         if ( action->kind == PocketOSQuickActionKind::Button ) {
             if ( action->invoke ) action->invoke( context );
         } else if ( action->kind == PocketOSQuickActionKind::Toggle ) {
             float value = action->value ? action->value( context ) : 0.0f;
+
             if ( tokens.count > 4 ) {
                 bool boolean = false;
                 if ( !parse_bool( tokens.value[4], boolean ) ) return false;
@@ -632,6 +736,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
             } else {
                 value = value >= 0.5f ? 0.0f : 1.0f;
             }
+
             if ( action->set_value ) action->set_value( context, value );
         } else {
             float value = 0.0f;
@@ -639,22 +744,30 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
             value = pocketos::clamp_float( value, action->minimum, action->maximum );
             if ( action->set_value ) action->set_value( context, value );
         }
+
         os.invalidate();
         pocket_os_console_write( os, "OK." );
         return true;
     }
+
     if ( equal_ci( name, "app settings" ) || equal_ci( name, "app setting" ) ) {
         if ( tokens.count < 3 ) return false;
+
         PocketOSApp* app = find_app( os, tokens.value[2] );
         if ( !app ) return false;
+
         if ( equal_ci( name, "app settings" ) ) {
             if ( !app->setting_count ) pocket_os_console_write( os, "No settings." );
+
             for ( uint8_t index = 0; index < app->setting_count; ++index ) {
                 print_setting( os, app->settings[index] );
             }
+
             return true;
         }
+
         if ( tokens.count < 4 ) return false;
+
         for ( uint8_t index = 0; index < app->setting_count; ++index ) {
             PocketOSSetting& setting = app->settings[index];
             if ( !equal_ci( setting.key, tokens.value[3] ) ) continue;
@@ -663,39 +776,48 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
             os.invalidate();
             return true;
         }
+
         return false;
     }
+
     if ( equal_ci( name, "driver list" ) ) {
         for ( size_t index = 0; index < state->driver_count; ++index ) {
             write_format( os, "%s - %s", state->drivers[index].id, state->drivers[index].description );
         }
         return true;
     }
+
     if ( equal_ci( name, "driver status" ) ) {
         if ( tokens.count != 3 ) return false;
         show_registry( os, "DRIVER", tokens.value[2], &state->driver_registry, nullptr );
         return true;
     }
+
     if ( equal_ci( name, "service list" ) ) {
         for ( size_t index = 0; index < state->service_count; ++index ) {
             write_format( os, "%s - %s", state->services[index].id, state->services[index].description );
         }
         return true;
     }
+
     if ( equal_ci( name, "service status" ) ) {
         if ( tokens.count != 3 ) return false;
         show_registry( os, "SERVICE", tokens.value[2], nullptr, &state->service_registry );
         return true;
     }
+
     if ( equal_ci( name, "service set" ) ) {
         if ( tokens.count != 5 ) return false;
+
         const char* service_id = nullptr;
+
         for ( size_t index = 0; index < state->service_count; ++index ) {
             if ( equal_ci( state->services[index].id, tokens.value[2] ) ) {
                 service_id = state->services[index].id;
                 break;
             }
         }
+
         if ( !service_id ) {
             if ( equal_ci( tokens.value[2], "SILK" ) )
                 service_id = "SILK";
@@ -704,26 +826,33 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
             else if ( equal_ci( tokens.value[2], "SYSREG" ) )
                 service_id = "SYSREG";
         }
+
         if ( !service_id ) return false;
         if ( !os.app_service_set_checked(
                  service_id, tokens.value[3], parse_public_value( tokens.value[4] ) ) )
             return false;
+
         pocket_os_console_write( os, "OK." );
         return true;
     }
+
     if ( equal_ci( name, "registry get" ) ) {
         if ( tokens.count != 3 ) return false;
+
         PocketOSValue value;
         bool found = state->core_registry.get( tokens.value[2], value ) ||
             state->driver_registry.get( tokens.value[2], value ) ||
             state->service_registry.get( tokens.value[2], value ) ||
             state->app_registry.get( tokens.value[2], value );
+
         if ( !found && strlen( tokens.value[2] ) >= 8 && tokens.value[2][0] == '/' &&
             tokens.value[2][1] == 'S' && tokens.value[2][2] == 'Y' && tokens.value[2][3] == 'S' &&
             tokens.value[2][4] == 'R' && tokens.value[2][5] == 'E' && tokens.value[2][6] == 'G' &&
             tokens.value[2][7] == '/' )
             found = os.app_service_get( "SYSREG", tokens.value[2] + 8, value );
+
         if ( !found ) return false;
+
         char output[48];
         value_text( value, output, sizeof( output ) );
         write_format( os, "%s = %s", tokens.value[2], output );
@@ -744,6 +873,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
             if ( !parse_int( tokens.value[2], value ) || value < 5 || value > 100 ) return false;
             os.app_service_set( "VIDEO", "brightness", PocketOSValue::integer( value ) );
         }
+
         write_format(
             os, "%d%%", state->service_registry.get_int( "/VIDEO/brightness", state->display_brightness ) );
         return true;
@@ -751,12 +881,15 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
     if ( equal_ci( name, "video orientation" ) ) {
         if ( tokens.count > 2 ) {
             int value = 0;
+
             if ( !parse_int( tokens.value[2], value ) ||
                 ( value != 0 && value != 90 && value != 180 && value != 270 ) ) {
                 return false;
             }
+
             os.app_service_set( "VIDEO", "orientation", PocketOSValue::integer( value ) );
         }
+
         write_format( os, "%d degrees",
             state->service_registry.get_int( "/VIDEO/orientation", state->display_orientation ) );
         return true;
@@ -786,10 +919,12 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
         int x = 0;
         int y = 0;
         int scale = 1;
+
         if ( ( tokens.count != 4 && tokens.count != 5 ) || !parse_int( tokens.value[2], x ) ||
             !parse_int( tokens.value[3], y ) ||
             ( tokens.count == 5 && !parse_int( tokens.value[4], scale ) ) || scale < 1 || scale > 8 )
             return false;
+
         pocketos::ConsoleDrawOp operation;
         operation.type = pocketos::ConsoleDrawType::Crown;
         operation.a = static_cast<int16_t>( x );
@@ -801,12 +936,15 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
     }
     if ( equal_ci( name, "gfx icon" ) ) {
         if ( tokens.count < 5 || tokens.count > 7 ) return false;
+
         int x = 0, y = 0, size = 32;
         uint16_t color = 0xFFFF;
+
         if ( !parse_int( tokens.value[3], x ) || !parse_int( tokens.value[4], y ) ||
             ( tokens.count > 5 && !parse_int( tokens.value[5], size ) ) ||
             ( tokens.count > 6 && !parse_color( tokens.value[6], color ) ) || size < 1 || size > 256 )
             return false;
+
         pocketos::ConsoleDrawOp operation;
         operation.type = pocketos::ConsoleDrawType::Icon;
         operation.a = (int16_t)x;
@@ -822,6 +960,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
         pocketos::ConsoleDrawOp operation;
         int values[6] = {};
         uint16_t color = 0;
+
         if ( equal_ci( name, "gfx pixel" ) ) {
             if ( !parse_draw_numbers( tokens, 2, 2, values, color ) ) return false;
             operation.type = pocketos::ConsoleDrawType::Pixel;
@@ -847,6 +986,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
         } else {
             return false;
         }
+
         operation.a = static_cast<int16_t>( values[0] );
         operation.b = static_cast<int16_t>( values[1] );
         operation.c = static_cast<int16_t>( values[2] );
@@ -863,6 +1003,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
         operation.type = pocketos::ConsoleDrawType::Text;
         operation.color = 0xFFFF;
         operation.text_size = PocketOSTextSize::Normal;
+
         if ( tokens.count == 3 ) {
             operation.a = -1;
             operation.b = static_cast<int16_t>( ( state->graphics.height() - 32 ) / 2 );
@@ -870,9 +1011,11 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
         } else if ( tokens.count == 7 ) {
             int x = 0;
             int y = 0;
+
             if ( !parse_int( tokens.value[2], x ) || !parse_int( tokens.value[3], y ) ||
                 !parse_color( tokens.value[5], operation.color ) )
                 return false;
+
             if ( equal_ci( tokens.value[4], "small" ) )
                 operation.text_size = PocketOSTextSize::Small;
             else if ( equal_ci( tokens.value[4], "normal" ) )
@@ -881,30 +1024,37 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
                 operation.text_size = PocketOSTextSize::Big;
             else
                 return false;
+
             operation.a = static_cast<int16_t>( x );
             operation.b = static_cast<int16_t>( y );
             pocketos::str_copy( operation.text, sizeof( operation.text ), tokens.value[6] );
         } else {
             return false;
         }
+
         append_draw( os, operation );
         pocket_os_console_write( os, "OK." );
         return true;
     }
     if ( equal_ci( name, "gui panel" ) || equal_ci( name, "gui button" ) ) {
         const bool button = equal_ci( name, "gui button" );
+
         if ( ( !button && tokens.count != 6 ) || ( button && tokens.count != 7 && tokens.count != 8 ) )
             return false;
+
         int values[4] = {};
+
         for ( int index = 0; index < 4; ++index ) {
             if ( !parse_int( tokens.value[index + 2], values[index] ) ) return false;
         }
+
         pocketos::ConsoleDrawOp operation;
         operation.type = button ? pocketos::ConsoleDrawType::Button : pocketos::ConsoleDrawType::Panel;
         operation.a = static_cast<int16_t>( values[0] );
         operation.b = static_cast<int16_t>( values[1] );
         operation.c = static_cast<int16_t>( values[2] );
         operation.d = static_cast<int16_t>( values[3] );
+
         if ( button ) {
             pocketos::str_copy( operation.text, sizeof( operation.text ), tokens.value[6] );
             if ( tokens.count == 8 ) {
@@ -916,17 +1066,22 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
                     return false;
             }
         }
+
         append_draw( os, operation );
         pocket_os_console_write( os, "OK." );
         return true;
     }
     if ( equal_ci( name, "gui progress" ) ) {
         if ( tokens.count != 6 ) return false;
+
         int values[4] = {};
+
         for ( int index = 0; index < 4; ++index ) {
             if ( !parse_int( tokens.value[index + 2], values[index] ) ) return false;
         }
+
         if ( values[3] < 0 || values[3] > 100 ) return false;
+
         pocketos::ConsoleDrawOp operation;
         operation.type = pocketos::ConsoleDrawType::Progress;
         operation.a = static_cast<int16_t>( values[0] );
@@ -942,6 +1097,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
     if ( equal_ci( name, "audio beep" ) ) {
         int hz = state->ui_beep_hz;
         int duration = 24;
+
         if ( tokens.count > 2 && !parse_int( tokens.value[2], hz ) ) return false;
         if ( tokens.count > 3 && !parse_int( tokens.value[3], duration ) ) return false;
         if ( tokens.count > 4 || hz <= 0 || duration <= 0 ) return false;
@@ -951,6 +1107,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
     }
     if ( equal_ci( name, "audio mute" ) ) {
         bool muted = state->service_registry.get_bool( "/AUDIO/muted", state->audio_muted );
+
         if ( tokens.count > 2 ) {
             if ( equal_ci( tokens.value[2], "toggle" ) )
                 muted = !muted;
@@ -958,16 +1115,19 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
                 return false;
             os.app_service_set( "AUDIO", "muted", PocketOSValue::boolean( muted ) );
         }
+
         write_format( os, "%s", muted ? "muted" : "unmuted" );
         return true;
     }
     if ( equal_ci( name, "audio volume" ) ) {
         int volume = state->service_registry.get_int( "/AUDIO/volume", state->audio_volume );
+
         if ( tokens.count > 2 ) {
             if ( tokens.count != 3 || !parse_int( tokens.value[2], volume ) || volume < 0 || volume > 100 )
                 return false;
             os.app_service_set( "AUDIO", "volume", PocketOSValue::integer( volume ) );
         }
+
         write_format( os, "%d%%", volume );
         return true;
     }
@@ -986,6 +1146,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
 #if POCKET_OS_SERVICE_THEME
     if ( equal_ci( name, "theme" ) ) {
         bool dark = state->theme_dark;
+
         if ( tokens.count > 1 ) {
             if ( equal_ci( tokens.value[1], "toggle" ) )
                 dark = !dark;
@@ -999,6 +1160,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
                 os.app_service_set( "THEME", "toggle", PocketOSValue::boolean( true ) );
             }
         }
+
         write_format( os, "%s", dark ? "DARK" : "LIGHT" );
         return true;
     }
@@ -1061,6 +1223,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
     }
     if ( equal_ci( name, "orientation lock" ) ) {
         bool locked = state->service_registry.get_bool( "/ORIENT/locked" );
+
         if ( tokens.count > 2 ) {
             if ( equal_ci( tokens.value[2], "toggle" ) ) {
                 locked = !locked;
@@ -1069,6 +1232,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
             }
             os.app_service_set( "ORIENT", "locked", PocketOSValue::boolean( locked ) );
         }
+
         pocket_os_console_write( os, locked ? "LOCKED" : "AUTO" );
         return true;
     }
@@ -1078,9 +1242,12 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
         int count = 8;
         if ( tokens.count > 2 && !parse_int( tokens.value[2], count ) ) return false;
         count = pocketos::clamp_int( count, 1, 24 );
+
         const int available = static_cast<int>( state->log_count );
         if ( count > available ) count = available;
+
         static const char* LEVELS[] = { "TRC", "DBG", "INF", "WRN", "ERR" };
+
         for ( int age = count - 1; age >= 0; --age ) {
             const auto* record = pocketos::log_at_age( *state, static_cast<unsigned>( age ) );
             if ( record ) {
@@ -1089,36 +1256,47 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
                     record->message );
             }
         }
+
         return true;
     }
     if ( equal_ci( name, "log level" ) ) {
         static const char* LEVELS[] = { "trace", "debug", "info", "warn", "error" };
+
         if ( tokens.count > 2 ) {
             if ( tokens.count != 3 ) return false;
+
             int level = -1;
+
             for ( int index = 0; index < 5; ++index ) {
                 if ( equal_ci( tokens.value[2], LEVELS[index] ) ) level = index;
             }
+
             if ( level < 0 ) return false;
             state->log_min_level = level;
         }
+
         pocket_os_console_write( os, LEVELS[pocketos::clamp_int( state->log_min_level, 0, 4 )] );
         return true;
     }
     if ( equal_ci( name, "log serial" ) ) {
         bool enabled = state->log_serial;
+
         if ( tokens.count > 2 ) {
             if ( tokens.count != 3 ) return false;
+
             if ( equal_ci( tokens.value[2], "toggle" ) )
                 enabled = !enabled;
             else if ( !parse_bool( tokens.value[2], enabled ) )
                 return false;
+
             state->log_serial = enabled;
+
             if ( os.platform_.diagnostic_enable ) {
                 state->log_serial_pending = 0;
                 os.platform_.diagnostic_enable( os.platform_.user, enabled );
             }
         }
+
         pocket_os_console_write( os, enabled ? "on" : "off" );
         return true;
     }
@@ -1127,6 +1305,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
 }
 
 } // namespace
+
 
 const char* pocket_os_version() {
     return POCKETOS_VERSION_STRING;
@@ -1151,24 +1330,30 @@ void pocket_os_console_clear( PocketOS& os ) {
 void pocket_os_console_write( PocketOS& os, const char* text ) {
     auto* state = os.state_;
     if ( !text ) text = "";
+
     do {
         char line[PocketOS::State::CONSOLE_LINE_BYTES] = {};
         size_t length = 0;
+
         while ( *text && *text != '\n' ) {
             if ( length + 1 < sizeof( line ) ) line[length++] = *text;
             ++text;
         }
+
         if ( *text == '\n' ) ++text;
         pocketos::str_copy(
             state->console_output[state->console_output_head], PocketOS::State::CONSOLE_LINE_BYTES, line );
         state->console_output_head =
             ( state->console_output_head + 1 ) % PocketOS::State::CONSOLE_OUTPUT_LINES;
+
         if ( state->console_output_count < PocketOS::State::CONSOLE_OUTPUT_LINES ) {
             ++state->console_output_count;
         }
+
         if ( os.platform_.console_write ) {
             os.platform_.console_write( os.platform_.user, line );
         }
+
         state->console_dirty = true;
     } while ( *text );
 }
@@ -1179,6 +1364,7 @@ size_t pocket_os_console_output_count( const PocketOS& os ) {
 
 const char* pocket_os_console_output_line( const PocketOS& os, size_t index ) {
     if ( !os.state_ || index >= os.state_->console_output_count ) return nullptr;
+
     const size_t oldest = ( os.state_->console_output_head + PocketOS::State::CONSOLE_OUTPUT_LINES -
                               os.state_->console_output_count ) %
         PocketOS::State::CONSOLE_OUTPUT_LINES;
@@ -1191,30 +1377,38 @@ const char* pocket_os_console_input( const PocketOS& os ) {
 
 bool pocket_os_console_execute( PocketOS& os, const char* line ) {
     Tokens tokens;
+
     if ( !tokenize( line, tokens ) ) {
         pocket_os_console_write( os, "ERROR: invalid quoting or too many arguments." );
         return false;
     }
+
     if ( !tokens.count ) return true;
     write_format( os, "> %s", line );
+
     if ( tokens.count == 1 && equal_ci( tokens.value[0], "?" ) ) {
         show_help( os, nullptr );
         return true;
     }
+
     const PocketOSConsoleCommandInfo* command = find_command( tokens );
+
     if ( !command || !execute_command( os, *command, tokens ) ) {
         pocket_os_console_write( os, "ERROR: invalid command or arguments. Type ? for help." );
         return false;
     }
+
     return true;
 }
 
 bool pocket_os_console_execute_script( PocketOS& os, const char* script ) {
     if ( !script ) return false;
+
     while ( *script ) {
         char line[PocketOS::State::CONSOLE_LINE_BYTES] = {};
         size_t length = 0;
         bool overflow = false;
+
         while ( *script && *script != '\n' ) {
             if ( *script != '\r' ) {
                 if ( length + 1 < sizeof( line ) )
@@ -1224,13 +1418,17 @@ bool pocket_os_console_execute_script( PocketOS& os, const char* script ) {
             }
             ++script;
         }
+
         if ( *script == '\n' ) ++script;
+
         if ( overflow ) {
             pocket_os_console_write( os, "ERROR: script line is too long." );
             return false;
         }
+
         if ( !pocket_os_console_execute( os, line ) ) return false;
     }
+
     return true;
 }
 
@@ -1239,7 +1437,9 @@ bool pocket_os_console_execute_package( PocketOS& os, const char* package, size_
         pocket_os_console_write( os, "ERROR: invalid or oversized .pos package." );
         return false;
     }
+
     char bounded[POCKETOS_POS_MAX_BYTES + 1] = {};
+
     for ( size_t i = 0; i < size; ++i ) {
         if ( package[i] == 0 ) {
             pocket_os_console_write( os, "ERROR: malformed .pos package." );
@@ -1249,10 +1449,12 @@ bool pocket_os_console_execute_package( PocketOS& os, const char* package, size_
     }
 
     const char* cursor = bounded;
+
     while ( *cursor ) {
         char line[PocketOS::State::CONSOLE_LINE_BYTES] = {};
         size_t length = 0;
         bool overflow = false;
+
         while ( *cursor && *cursor != '\n' ) {
             if ( *cursor != '\r' ) {
                 if ( length + 1 < sizeof( line ) )
@@ -1262,66 +1464,85 @@ bool pocket_os_console_execute_package( PocketOS& os, const char* package, size_
             }
             ++cursor;
         }
+
         if ( *cursor == '\n' ) ++cursor;
+
         if ( overflow ) {
             pocket_os_console_write( os, "ERROR: .pos line is too long." );
             return false;
         }
+
         const char* command = line;
+
         while ( *command == ' ' || *command == '\t' )
             ++command;
+
         if ( !*command || *command == '#' ) continue;
+
         const bool graphics = command[0] == 'g' && command[1] == 'f' && command[2] == 'x' &&
             ( command[3] == ' ' || command[3] == '\t' );
         const bool gui = command[0] == 'g' && command[1] == 'u' && command[2] == 'i' &&
             ( command[3] == ' ' || command[3] == '\t' );
+
         if ( !graphics && !gui ) {
             pocket_os_console_write( os, "ERROR: .pos command is outside the graphics/GUI subset." );
             return false;
         }
+
         if ( !pocket_os_console_execute( os, line ) ) return false;
     }
+
     return true;
 }
+
 
 namespace pocketos {
 
 void init_console( PocketOS& os ) {
     auto* state = S( &os );
+
     if ( P( &os ).console_framebuffer && P( &os ).console_width && P( &os ).console_height ) {
         size_t capacity = 0;
         uint16_t* framebuffer = P( &os ).console_framebuffer( P( &os ).user, &capacity );
+
         state->console_graphics.attach(
             framebuffer, capacity, P( &os ).console_width, P( &os ).console_height );
     }
+
     pocket_os_console_clear( os );
     pocket_os_console_write( os, "OK." );
 }
 
 void update_console( PocketOS& os ) {
     auto* state = S( &os );
+
     if ( state->hw.console_history_delta && state->console_history_count ) {
         if ( state->console_history_cursor < 0 ) {
             state->console_history_cursor = static_cast<int>( state->console_history_count );
         }
+
         state->console_history_cursor =
             clamp_int( state->console_history_cursor + state->hw.console_history_delta, 0,
                 static_cast<int>( state->console_history_count ) );
+
         if ( state->console_history_cursor == static_cast<int>( state->console_history_count ) ) {
             state->console_input[0] = 0;
         } else {
             str_copy( state->console_input, sizeof( state->console_input ),
                 state->console_history[state->console_history_cursor] );
         }
+
         state->console_input_length = strlen( state->console_input );
         state->console_dirty = true;
     }
+
     for ( uint8_t count = 0; count < state->hw.console_backspace_count; ++count ) {
         if ( state->console_input_length ) {
             state->console_input[--state->console_input_length] = 0;
             state->console_dirty = true;
         }
     }
+
     for ( uint8_t index = 0; index < state->hw.console_text_length; ++index ) {
         const char value = state->hw.console_text[index];
         if ( value >= 32 && state->console_input_length + 1 < sizeof( state->console_input ) ) {
@@ -1330,6 +1551,7 @@ void update_console( PocketOS& os ) {
             state->console_dirty = true;
         }
     }
+
     for ( uint8_t count = 0; count < state->hw.console_submit_count; ++count ) {
         if ( state->console_input_length ) {
             if ( state->console_history_count == POCKETOS_CONSOLE_HISTORY_CAPACITY ) {
@@ -1337,15 +1559,18 @@ void update_console( PocketOS& os ) {
                     sizeof( state->console_history ) - sizeof( state->console_history[0] ) );
                 --state->console_history_count;
             }
+
             str_copy( state->console_history[state->console_history_count++],
                 PocketOS::State::CONSOLE_LINE_BYTES, state->console_input );
             pocket_os_console_execute( os, state->console_input );
         }
+
         state->console_history_cursor = -1;
         state->console_input_length = 0;
         state->console_input[0] = 0;
         state->console_dirty = true;
     }
+
     state->hw.console_backspace_count = 0;
     state->hw.console_text_length = 0;
     state->hw.console_text[0] = 0;
@@ -1384,14 +1609,17 @@ void render_console_console( PocketOS& os ) {
     const int count = static_cast<int>( state->console_output_count );
     const int first = count > visible ? count - visible : 0;
     int y = margin + 10;
+
     for ( int index = first; index < count; ++index ) {
         graphics.text( margin + 10, y, PocketOSTextSize::Small, foreground,
             pocket_os_console_output_line( os, static_cast<size_t>( index ) ) );
         y += line_height;
     }
+
     graphics.text( margin + 10, height - margin - input_height + 13, PocketOSTextSize::Small, accent, ">" );
     graphics.text( margin + 30, height - margin - input_height + 13, PocketOSTextSize::Small, foreground,
         state->console_input );
+
     const int cursor_x = margin + 30 + graphics.text_width( state->console_input, PocketOSTextSize::Small );
     graphics.fill_rect( cursor_x, height - margin - input_height + 12, 2,
         graphics.text_height( PocketOSTextSize::Small ), accent );
@@ -1403,8 +1631,10 @@ void render_console_console( PocketOS& os ) {
 void render_console_overlay( PocketOS& os ) {
     auto* state = S( &os );
     if ( !state->console_canvas_enabled ) return;
+
     Graphics& graphics = state->graphics;
     if ( state->console_canvas_clear ) graphics.clear( state->console_canvas_color );
+
     for ( size_t index = 0; index < state->console_draw_count; ++index ) {
         const ConsoleDrawOp& operation = state->console_draw_ops[index];
         switch ( operation.type ) {
@@ -1444,9 +1674,11 @@ void render_console_overlay( PocketOS& os ) {
             break;
         case ConsoleDrawType::Text: {
             int x = operation.a;
+
             if ( x < 0 ) {
                 x = ( graphics.width() - graphics.text_width( operation.text, operation.text_size ) ) / 2;
             }
+
             graphics.text( x, operation.b, operation.text_size, operation.color, operation.text );
             break;
         }

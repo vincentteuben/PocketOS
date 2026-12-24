@@ -30,25 +30,30 @@ static void value_text( const PocketOSValue& v, char* out, size_t n ) {
         break;
     }
 }
+
 size_t registry_count( const PocketOS& os ) {
     const auto* s = os.state_;
     return s->core_registry.size() + s->driver_registry.size() + s->service_registry.size() +
         s->app_registry.size();
 }
+
 bool registry_read( const PocketOS& os, size_t i, PocketOSRegistryRow& out ) {
     const auto* s = os.state_;
     const RegistryEntry* e = nullptr;
     auto layer = PocketOSRegistryLayer::Core;
+
     if ( i < s->core_registry.size() )
         e = s->core_registry.nth( i );
     else {
         i -= s->core_registry.size();
         layer = PocketOSRegistryLayer::Drivers;
+
         if ( i < s->driver_registry.size() )
             e = s->driver_registry.nth( i );
         else {
             i -= s->driver_registry.size();
             layer = PocketOSRegistryLayer::Services;
+
             if ( i < s->service_registry.size() )
                 e = s->service_registry.nth( i );
             else {
@@ -58,6 +63,7 @@ bool registry_read( const PocketOS& os, size_t i, PocketOSRegistryRow& out ) {
             }
         }
     }
+
     out = {};
     if ( !e ) return false;
     out.layer = layer;
@@ -66,6 +72,7 @@ bool registry_read( const PocketOS& os, size_t i, PocketOSRegistryRow& out ) {
     out.changed_ms = e->changed_ms;
     return true;
 }
+
 // Backwards-compatible service view, generated on read instead of writing
 // 21 mirror keys into the registry every 50 ms.
 bool registry_projection( const PocketOS& os, const char* key, PocketOSValue& out ) {
@@ -73,13 +80,16 @@ bool registry_projection( const PocketOS& os, const char* key, PocketOSValue& ou
         out = PocketOSValue::integer( static_cast<int>( registry_count( os ) ) );
         return true;
     }
+
     if ( str_eq( key, "view_start" ) ) {
         out = PocketOSValue::integer( os.state_->registry_view_start );
         return true;
     }
+
     if ( !key || strlen( key ) < 5 || key[0] != 'r' || key[1] != 'o' || key[2] != 'w' || key[3] < '0' ||
         key[3] > '6' || key[4] != '_' )
         return false;
+
     const char* field = key + 5;
     PocketOSRegistryRow r{};
     const size_t count = registry_count( os );
@@ -87,6 +97,7 @@ bool registry_projection( const PocketOS& os, const char* key, PocketOSValue& ou
         clamp_int( os.state_->registry_view_start, 0, count ? static_cast<int>( count - 1 ) : 0 );
     const bool found = registry_read( os, static_cast<size_t>( start ) + ( key[3] - '0' ), r );
     const char* groups[] = { "CORE", "DRIVERS", "SERVICES", "APPS" };
+
     if ( str_eq( field, "group" ) )
         out = PocketOSValue::string( found ? groups[static_cast<unsigned>( r.layer )] : "" );
     else if ( str_eq( field, "path" ) )
@@ -97,21 +108,26 @@ bool registry_projection( const PocketOS& os, const char* key, PocketOSValue& ou
         out = PocketOSValue::string( text );
     } else
         return false;
+
     return true;
 }
+
 void publish_registry_metadata( PocketOS& os ) {
     auto* s = S( &os );
     if ( s->app_metadata_published ) return;
     s->app_metadata_published = true;
+
     const uint32_t now = os.clock_millis();
     s->service_registry.set( "/SYSINFO/version", PocketOSValue::string( pocket_os_version() ), now );
     s->service_registry.set( "/IDENTITY/address", PocketOSValue::string( POCKETOS_IDENTITY_ADDRESS ), now );
     s->service_registry.set( "/IDENTITY/owner", PocketOSValue::string( POCKETOS_IDENTITY_OWNER ), now );
     s->service_registry.set(
         "/APPMGR/count", PocketOSValue::integer( static_cast<int>( s->app_count ) ), now );
+
     for ( size_t i = 0; i < s->app_count; ++i ) {
         char p[64];
         const auto& app = s->apps[i];
+
         snprintf( p, sizeof( p ), "/APPMGR/item%u_id", (unsigned)i );
         s->service_registry.set( p, PocketOSValue::string( app.id ), now );
         snprintf( p, sizeof( p ), "/APPMGR/item%u_name", (unsigned)i );
@@ -123,12 +139,14 @@ void publish_registry_metadata( PocketOS& os ) {
         s->service_registry.set( p, PocketOSValue::integer( app.accent ), now );
     }
 }
+
 void publish_core_bridge( PocketOS& os ) {
     auto* s = S( &os );
     uint32_t now = os.clock_millis();
     const uint64_t rejected = uint64_t( s->registry_invalid_writes ) + s->core_registry.rejected_writes() +
         s->driver_registry.rejected_writes() + s->service_registry.rejected_writes() +
         s->app_registry.rejected_writes();
+
     s->service_registry.set( "/SYSINFO/registry_rejected",
         PocketOSValue::integer( static_cast<int32_t>( rejected > INT32_MAX ? INT32_MAX : rejected ) ), now );
     s->service_registry.set( "/SYSINFO/fps", PocketOSValue::real( s->fps ), now );
@@ -158,8 +176,10 @@ void publish_core_bridge( PocketOS& os ) {
     s->service_registry.set( "/SYSINFO/framebuffer_bytes",
         PocketOSValue::integer( s->graphics.ready() ? s->graphics.width() * s->graphics.height() * 2 : 0 ),
         now );
+
     const int budget_us = 1000000 / clamp_int( s->target_fps, 10, 60 );
     const float workload = clamp_float( s->loop_us * 100.0f / budget_us, 0.0f, 100.0f );
+
     s->hw.cpu_load_percent = workload;
     s->service_registry.set( "/SYSINFO/workload_pct", PocketOSValue::real( workload ), now );
     s->service_registry.set( "/SYSINFO/current_app",
@@ -170,6 +190,7 @@ void publish_core_bridge( PocketOS& os ) {
         ( !s->last_hardware_registry_ms || now - s->last_hardware_registry_ms >= 250 ) ) {
         s->last_hardware_registry_ms = now;
         namespace hw = pocketos_peripheral;
+
         hw::Snapshot snapshot{};
         const auto result = hw::dispatch( s->peripherals, hw::read( hw::Op::Snapshot, snapshot ), true );
         const bool ready = result.status == hw::Status::Ok;

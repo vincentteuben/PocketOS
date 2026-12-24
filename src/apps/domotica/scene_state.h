@@ -25,27 +25,33 @@ struct SceneState {
     int pending = -1;
 
     static bool valid( int i ) { return i >= 0 && i < count; }
+
     static bool success( int status ) { return status >= 200 && status < 300; }
 
     template <class Request> SceneResult start( int i, bool asynchronous, Request request ) {
         if ( !valid( i ) || pending >= 0 ) return {};
+
         if ( asynchronous ) {
             pending = i;
             return poll( request );
         }
+
         return finish( i, request( i ) );
     }
 
     template <class Request> SceneResult poll( Request request ) {
         if ( !valid( pending ) ) return {};
+
         const int i = pending;
         const int status = request( i );
+
         if ( status == -2 ) return {};
         pending = -1;
         return finish( i, status );
     }
 
 private:
+
     SceneResult finish( int i, int status ) {
         if ( success( status ) ) selected = i;
         return { i, status, true };

@@ -25,16 +25,20 @@ static void log_update( PocketOSAppContext& c ) {
     ScopedListState list( c );
     const int count = c.service_int( "LOG", "count" );
     auto view = c.gui_list_begin( list.value, "LOG", "SERVICE", count, 92 );
+
     if ( count <= 0 ) return;
 
     c.service_set_int( "LOG", "view_offset", view.first );
+
     for ( int i = view.first; i <= view.last; ++i ) {
         char key[20];
         snprintf( key, sizeof( key ), "view%d", i - view.first );
+
         const char* message = c.service_string( "LOG", key, "" );
         snprintf( key, sizeof( key ), "view%d_meta", i - view.first );
         c.gui_list_item( view, i, message, c.service_string( "LOG", key, "" ), nullptr, false );
     }
+
     c.gui_list_end( view, list.value );
 }
 
@@ -44,6 +48,7 @@ static bool log_event( PocketOSAppContext& c, const PocketOSEvent& event ) {
 }
 
 } // namespace
+
 
 PocketOSApp pocket_os_log_app() {
     return pocketos_app::make_descriptor( "LOG", "Logging monitor", pocket_os_app_icon( "LOG" ), nullptr,

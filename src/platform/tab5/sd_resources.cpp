@@ -25,12 +25,16 @@ constexpr pocketos::ManagedResources::Entry entries[] = {
         "resources/data.bin" } };
 pocketos::ManagedResources resources( volume, entries, 2, 64u * 1024u );
 }
+
+
 const Resource* tab5_sd_resource( void*, uint32_t id ) {
     return resources.retrieve( id );
 }
+
 uint8_t tab5_sd_open( void*, const char* path, uint8_t mode, void*& handle ) {
     File* file = nullptr;
     auto r = volume.open( path, static_cast<File::Mode>( mode ), file );
+
     handle = file;
     return static_cast<uint8_t>( r );
 }

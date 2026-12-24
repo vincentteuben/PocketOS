@@ -24,6 +24,8 @@ struct PocketOSContractFileScope {
     Socket* socket = nullptr;
     uint32_t socket_handle = 0;
     uint32_t socket_token = 0;
+
     bool leased() const { return file || socket_handle; }
+
     void release();
 };

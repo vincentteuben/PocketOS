@@ -21,6 +21,7 @@
 namespace {
 
 using Status = PocketOSVmStatus;
+
 enum Opcode : uint8_t {
     Halt = 0x00,
     Clear = 0x01,
@@ -53,50 +54,63 @@ constexpr uint16_t max_draw_extent = 4096;
 uint16_t u16( const uint8_t* p ) {
     return static_cast<uint16_t>( uint16_t( p[0] ) | ( uint16_t( p[1] ) << 8 ) );
 }
+
 int32_t i16( const uint8_t* p ) {
     const uint16_t u = u16( p );
     return u < 0x8000u ? int32_t( u ) : int32_t( u ) - 0x10000;
 }
+
 uint32_t u32( const uint8_t* p ) {
     return uint32_t( p[0] ) | ( uint32_t( p[1] ) << 8 ) | ( uint32_t( p[2] ) << 16 ) |
         ( uint32_t( p[3] ) << 24 );
 }
+
 void put32( uint8_t* p, uint32_t value ) {
     for ( unsigned i = 0; i < 4; ++i )
         p[i] = static_cast<uint8_t>( value >> ( i * 8 ) );
 }
+
 void put64( uint8_t* p, uint64_t value ) {
     for ( unsigned i = 0; i < 8; ++i )
         p[i] = static_cast<uint8_t>( value >> ( i * 8 ) );
 }
+
 bool room( size_t pc, size_t need, size_t size ) {
     return pc <= size && need <= size - pc;
 }
+
 bool mem_room( const PocketOSVm& vm, const uint8_t* p, size_t bytes ) {
     return room( u16( p ), bytes, vm.memory_size );
 }
+
 // The ranges were checked against VM memory first, so additions are bounded.
 bool overlaps( size_t a, size_t a_size, size_t b, size_t b_size ) {
     return a_size && b_size && a < b + b_size && b < a + a_size;
 }
+
 void mark_start( PocketOSVm& vm, size_t pc ) {
     vm.instruction_starts[pc / 8] |= static_cast<uint8_t>( 1u << ( pc % 8 ) );
 }
+
 bool is_start( const PocketOSVm& vm, size_t pc ) {
     return pc < vm.code_size && ( vm.instruction_starts[pc / 8] & ( 1u << ( pc % 8 ) ) ) != 0;
 }
+
 bool no_zero( const uint8_t* data, size_t count ) {
     for ( size_t i = 0; i < count; ++i )
         if ( !data[i] ) return false;
     return true;
 }
+
 bool finite_bits( uint32_t bits ) {
     return ( bits & 0x7f800000u ) != 0x7f800000u;
 }
+
 bool coord( const uint8_t* p ) {
     const int32_t x = i16( p );
     return x >= -int32_t( max_draw_extent ) && x <= int32_t( max_draw_extent );
 }
+
 bool valid_xy( const uint8_t* p ) {
     return coord( p ) && coord( p + 2 );
 }
@@ -110,11 +124,14 @@ struct Instruction {
     size_t target;
     bool branch;
 };
+
 Status decode( const PocketOSVm& vm, size_t pc, Instruction& ins ) {
     if ( !room( pc, 1, vm.code_size ) ) return Status::InvalidPackage;
     ins = { static_cast<Opcode>( vm.code[pc++] ), vm.code + pc, 0, 0, false };
+
     const uint8_t* p = ins.args;
     size_t n = 0;
+
     switch ( ins.op ) {
     case Halt:
     case Invalidate:
@@ -184,14 +201,17 @@ Status decode( const PocketOSVm& vm, size_t pc, Instruction& ins ) {
         n = 12;
         if ( !room( pc, n, vm.code_size ) ) return Status::InvalidPackage;
         if ( !pocketos_contract_operation_known( u16( p ) ) ) return Status::InvalidInstruction;
+
         const size_t in = u16( p + 2 ), in_size = u16( p + 4 );
         const size_t out = u16( p + 6 ), out_cap = u16( p + 8 );
         const size_t result = u16( p + 10 );
         constexpr size_t result_size = POCKETOS_VM_CONTRACT_RESULT_BYTES;
+
         if ( !room( in, in_size, vm.memory_size ) || !room( out, out_cap, vm.memory_size ) ||
             !room( result, result_size, vm.memory_size ) || overlaps( in, in_size, out, out_cap ) ||
             overlaps( in, in_size, result, result_size ) || overlaps( out, out_cap, result, result_size ) )
             return Status::MemoryBounds;
+
         break;
     }
     case U32Const:
@@ -246,8 +266,10 @@ Status decode( const PocketOSVm& vm, size_t pc, Instruction& ins ) {
     default:
         return Status::InvalidInstruction;
     }
+
     if ( !room( pc, n, vm.code_size ) ) return Status::InvalidPackage;
     ins.next = pc + n;
+
     // Every fallthrough must land inside code; a final unconditional jump is OK.
     if ( ins.next == vm.code_size && ins.op != Halt && ins.op != Jump ) return Status::InvalidPackage;
     return Status::Ready;
@@ -257,14 +279,18 @@ template <class T> PocketOSAbiStatus table_status( const T* table ) {
     if ( !table || table->struct_size < sizeof( T ) ) return POCKETOS_ABI_INVALID_ARGUMENT;
     if ( table->version < POCKETOS_APP_ABI_MIN_VERSION || table->version > POCKETOS_APP_ABI_VERSION )
         return POCKETOS_ABI_UNSUPPORTED_VERSION;
+
     return POCKETOS_ABI_OK;
 }
+
 PocketOSAbiStatus table_status( const PocketOSAbiSystemApi* table ) {
     if ( !table || table->struct_size < POCKETOS_ABI_SYSTEM_V1_SIZE ) return POCKETOS_ABI_INVALID_ARGUMENT;
     if ( table->version < POCKETOS_APP_ABI_MIN_VERSION || table->version > POCKETOS_APP_ABI_VERSION )
         return POCKETOS_ABI_UNSUPPORTED_VERSION;
+
     return POCKETOS_ABI_OK;
 }
+
 Status host_failure( PocketOSVm& vm, PocketOSAbiStatus status ) {
     vm.host_status = status;
     return vm.status = Status::HostFailure;
@@ -272,8 +298,10 @@ Status host_failure( PocketOSVm& vm, PocketOSAbiStatus status ) {
 
 bool encode_value( uint8_t* dst, const PocketOSAbiValue& value ) {
     if ( value.struct_size < sizeof( value ) || value.type > POCKETOS_ABI_VALUE_STRING ) return false;
+
     uint32_t bits = 0;
     size_t len = 0;
+
     switch ( value.type ) {
     case POCKETOS_ABI_VALUE_BOOL:
         if ( value.int_value != 0 && value.int_value != 1 ) return false;
@@ -294,12 +322,15 @@ bool encode_value( uint8_t* dst, const PocketOSAbiValue& value ) {
     default:
         break;
     }
+
     memset( dst, 0, POCKETOS_VM_VALUE_BYTES );
     put32( dst, value.type );
+
     if ( value.type == POCKETOS_ABI_VALUE_STRING )
         memcpy( dst + 4, value.string_value, len );
     else
         put32( dst + 4, bits );
+
     return true;
 }
 
@@ -307,7 +338,9 @@ bool decode_value( const uint8_t* src, PocketOSAbiValue& value ) {
     value = {};
     value.struct_size = sizeof( value );
     value.type = u32( src );
+
     const uint32_t bits = u32( src + 4 );
+
     switch ( value.type ) {
     case POCKETOS_ABI_VALUE_BOOL:
         if ( bits > 1 ) return false;
@@ -324,12 +357,15 @@ bool decode_value( const uint8_t* src, PocketOSAbiValue& value ) {
         return true;
     case POCKETOS_ABI_VALUE_STRING: {
         size_t len = 0;
+
         while ( len < POCKETOS_ABI_STRING_BYTES && src[4 + len] )
             ++len;
+
         if ( len == POCKETOS_ABI_STRING_BYTES ) return false;
         memcpy( value.string_value, src + 4, len );
         return true;
     }
+
     // EMPTY is a valid read/constant, not a writable service value.
     default:
         return false;
@@ -338,25 +374,33 @@ bool decode_value( const uint8_t* src, PocketOSAbiValue& value ) {
 
 } // namespace
 
+
 bool pocket_os_vm_load( PocketOSVm& vm, const void* data, size_t size ) {
     vm = PocketOSVm{};
+
     if ( !data || size < POCKETOS_VM_HEADER_BYTES || size > POCKETOS_VM_CODE_BYTES ) {
         vm.status = Status::InvalidPackage;
         return false;
     }
+
     const auto* p = static_cast<const uint8_t*>( data );
+
     if ( p[0] != 'P' || p[1] != 'V' || p[2] != 'M' || p[3] != '1' ) {
         vm.status = Status::InvalidPackage;
         return false;
     }
+
     vm.memory_size = u16( p + 4 );
     vm.code_size = u16( p + 6 );
+
     if ( vm.memory_size > POCKETOS_VM_MEMORY_BYTES || vm.code_size != size - POCKETOS_VM_HEADER_BYTES ) {
         vm.status = Status::MemoryBounds;
         return false;
     }
+
     for ( unsigned i = 0; i < 4; ++i )
         vm.entry[i] = u16( p + 8 + i * 2 );
+
     memcpy( vm.code, p + POCKETOS_VM_HEADER_BYTES, vm.code_size );
     return pocket_os_vm_validate( vm );
 }
@@ -366,12 +410,14 @@ bool pocket_os_vm_validate( PocketOSVm& vm ) {
         vm.status = Status::MemoryBounds;
         return false;
     }
+
     if ( !vm.code_size ) {
         vm.status = Status::InvalidPackage;
         return false;
     }
 
     memset( vm.instruction_starts, 0, sizeof( vm.instruction_starts ) );
+
     // Decode the entire code segment, not just paths that happen to execute.
     // No instruction may start inside another instruction's literal bytes.
     for ( size_t pc = 0; pc < vm.code_size; ) {
@@ -381,21 +427,26 @@ bool pocket_os_vm_validate( PocketOSVm& vm ) {
         mark_start( vm, pc );
         pc = ins.next;
     }
+
     for ( size_t entry : vm.entry )
         if ( !is_start( vm, entry ) ) {
             vm.status = Status::InvalidPackage;
             return false;
         }
+
     for ( size_t pc = 0; pc < vm.code_size; ) {
         Instruction ins{};
         vm.status = decode( vm, pc, ins );
         if ( vm.status != Status::Ready ) return false;
+
         if ( ins.branch && !is_start( vm, ins.target ) ) {
             vm.status = Status::InvalidPackage;
             return false;
         }
+
         pc = ins.next;
     }
+
     vm.host_status = POCKETOS_ABI_OK;
     vm.status = Status::Ready;
     return true;
@@ -412,16 +463,19 @@ PocketOSVmStatus pocket_os_vm_run(
     if ( vm.status != Status::Ready && vm.status != Status::Halted ) return vm.status;
     if ( vm.memory_size > POCKETOS_VM_MEMORY_BYTES || vm.code_size > POCKETOS_VM_BODY_BYTES )
         return vm.status = Status::MemoryBounds;
+
     const unsigned index = static_cast<unsigned>( life );
     if ( index >= 4 || !is_start( vm, vm.entry[index] ) ) return vm.status = Status::InvalidPackage;
     if ( event && event->struct_size < sizeof( *event ) )
         return host_failure( vm, POCKETOS_ABI_INVALID_ARGUMENT );
+
     const auto abi_status = pocketos_application_abi_validate( &host );
     if ( abi_status != POCKETOS_ABI_OK ) return host_failure( vm, abi_status );
 
     size_t pc = vm.entry[index];
     vm.host_status = POCKETOS_ABI_OK;
     vm.status = Status::Running;
+
     const uint32_t limit = vm.budget < POCKETOS_VM_DEFAULT_BUDGET ? vm.budget : POCKETOS_VM_DEFAULT_BUDGET;
 
     // Check table version/size and the individual callback before dispatch.
@@ -439,12 +493,16 @@ PocketOSVmStatus pocket_os_vm_run(
 
     for ( uint32_t used = 0; used < limit; ++used ) {
         if ( !is_start( vm, pc ) ) return vm.status = Status::InvalidPackage;
+
         Instruction ins{};
         const auto decoded = decode( vm, pc, ins );
+
         if ( decoded != Status::Ready ) return vm.status = decoded;
         if ( ins.branch && !is_start( vm, ins.target ) ) return vm.status = Status::InvalidPackage;
+
         const uint8_t* p = ins.args;
         pc = ins.next;
+
         switch ( ins.op ) {
         case Halt:
             return vm.status = Status::Halted;
@@ -458,6 +516,7 @@ PocketOSVmStatus pocket_os_vm_run(
         case EventX: {
             uint8_t* dst = vm.memory + u16( p );
             const uint16_t x = event ? static_cast<uint16_t>( event->x ) : 0;
+
             dst[0] = static_cast<uint8_t>( x );
             dst[1] = static_cast<uint8_t>( x >> 8 );
             break;
@@ -467,12 +526,16 @@ PocketOSVmStatus pocket_os_vm_run(
             const auto* service = reinterpret_cast<const char*>( p + 4 );
             const auto* key = service + p[2];
             const bool write = ins.op == RegistrySet;
+
             if ( !vm.service_policy ||
                 !vm.service_policy( vm.service_policy_user, write, service, p[2], key, p[3] ) )
                 return host_failure( vm, POCKETOS_ABI_PERMISSION_DENIED );
+
             uint8_t* cell = vm.memory + u16( p );
             PocketOSAbiValue value{};
+
             value.struct_size = sizeof( value );
+
             if ( write ) {
                 if ( !decode_value( cell, value ) ) return vm.status = Status::InvalidValue;
                 CALL_HOST( services, set, service, p[2], key, p[3], &value );
@@ -480,20 +543,24 @@ PocketOSVmStatus pocket_os_vm_run(
                 CALL_HOST( services, get, service, p[2], key, p[3], &value );
                 if ( !encode_value( cell, value ) ) return vm.status = Status::InvalidValue;
             }
+
             break;
         }
         case ValueConst: {
             uint8_t* cell = vm.memory + u16( p );
             memset( cell, 0, POCKETOS_VM_VALUE_BYTES );
             put32( cell, p[2] );
+
             if ( p[2] == POCKETOS_ABI_VALUE_STRING )
                 memcpy( cell + 4, p + 4, p[3] );
             else if ( p[2] != POCKETOS_ABI_VALUE_EMPTY )
                 memcpy( cell + 4, p + 3, 4 );
+
             break;
         }
         case SystemGet: {
             uint32_t value = 0;
+
             switch ( p[2] ) {
             case 0:
                 REQUIRE_CALLBACK( system, capabilities );
@@ -516,14 +583,17 @@ PocketOSVmStatus pocket_os_vm_run(
                 value = host.system->height( host.handle );
                 break;
             }
+
             put32( vm.memory + u16( p ), value );
             break;
         }
         case SystemTime64: {
             const auto ts = table_status( host.system );
             if ( ts != POCKETOS_ABI_OK ) return host_failure( vm, ts );
+
             uint64_t value = 0;
             PocketOSAbiStatus result;
+
             if ( p[2] == 0 ) {
                 if ( host.system->struct_size <
                         offsetof( PocketOSAbiSystemApi, millis64 ) + sizeof( host.system->millis64 ) ||
@@ -537,6 +607,7 @@ PocketOSVmStatus pocket_os_vm_run(
                     return host_failure( vm, POCKETOS_ABI_CAPABILITY_MISSING );
                 result = host.system->micros64( host.handle, &value );
             }
+
             if ( result != POCKETOS_ABI_OK ) return host_failure( vm, result );
             put64( vm.memory + u16( p ), value );
             break;
@@ -548,9 +619,12 @@ PocketOSVmStatus pocket_os_vm_run(
             uint8_t* output = vm.memory + u16( p + 6 );
             const size_t capacity = u16( p + 8 );
             uint8_t* result = vm.memory + u16( p + 10 );
+
             memset( output, 0, capacity );
+
             size_t written = 0;
             PocketOSAbiStatus status = POCKETOS_ABI_PERMISSION_DENIED;
+
             if ( !pocketos_contract_operation_privileged( operation ) && vm.contract_policy &&
                 vm.contract_policy( vm.contract_policy_user, operation ) ) {
                 const auto* table = pocketos_application_abi_contracts( &host );
@@ -565,6 +639,7 @@ PocketOSVmStatus pocket_os_vm_run(
                     }
                 }
             }
+
             // The native callback may fail after partially writing bytes,
             // or incorrectly claim a larger result than the supplied span.
             // Never expose partial/stale output on an ABI failure.
@@ -577,6 +652,7 @@ PocketOSVmStatus pocket_os_vm_run(
         }
         case Invalidate: {
             REQUIRE_CALLBACK( system, invalidate );
+
             const auto s = host.system->invalidate( host.handle );
             if ( s != POCKETOS_ABI_OK ) return host_failure( vm, s );
             break;
