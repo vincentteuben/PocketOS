@@ -187,8 +187,9 @@ honored. A late whole period is rebased rather than issuing catch-up bursts.
 Core waits only for remaining deadline slack after bridge/profiler work.
 The outer loop yields when neither Core sleep nor successful scanout supplied
 a yield (plus periodic fairness). A 1 kHz FreeRTOS tick limits scheduler
-quantization; existing PlatformIO configurations should clean/reconfigure
-if their generated sdkconfig retains an older tick rate.
+quantization; existing PlatformIO configurations should use the existing sh build.sh tab5 pio-build wrapper
+to migrate the generated sdkconfig once (or reconfigure in VS Code). The
+resolved profile checker rejects a stale tick rate.
 
 The scanout fence, PPA and page ownership remain unchanged. Output diagnostics
 (POLL, PRESENT, ROTATE_COST, HEAP, core serial log mailbox) use best-effort

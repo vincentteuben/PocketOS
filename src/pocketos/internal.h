@@ -347,7 +347,9 @@ struct PocketOS::State {
     pocketos::Animation animation_slots[POCKETOS_ANIMATION_CAPACITY]={};
     pocketos::Silk silk{POCKETOS_TITLE_BAR_ON!=0, POCKETOS_SILK_ENABLED!=0};
 
+#ifdef POCKETOS_DEADLINE_PACING
     pocketos::FramePacing frame_pacing{};
+#endif
     bool dirty=true;uint32_t last_frame_ms=0,frame_count=0,fps_epoch_ms=0;float fps=0;uint32_t draw_us=0,loop_us=0,last_bridge_ms=0;
 #if defined(POCKETOS_VIDEO_PROFILE_DRAW) && POCKETOS_VIDEO_PROFILE_DRAW
     uint32_t last_profile_ms=0;
@@ -366,7 +368,7 @@ struct PocketOS::State {
     float host_cpu_percent=-1.0f;
     uint64_t host_rss_kib=0;
 #endif
-    #ifdef POCKETOS_DEADLINE_PACING
+#ifdef POCKETOS_DEADLINE_PACING
     int target_fps=30;
 #else
     int target_fps=50;

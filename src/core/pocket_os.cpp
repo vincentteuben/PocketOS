@@ -271,7 +271,11 @@ void PocketOS::note_idle_us(uint32_t elapsed_us){
 
 void PocketOS::set_target_fps(int fps){state_->target_fps=pocketos::clamp_int(fps,10,60);invalidate();}
 PocketOSCoreMode PocketOS::core_mode()const{return state_?state_->core_mode:PocketOSCoreMode::SleepyCore;}
-void PocketOS::set_core_mode(PocketOSCoreMode mode){if(!state_)return;state_->core_mode=mode;state_->one_tick_complete=false;state_->frame_pacing.reset();invalidate();}
+void PocketOS::set_core_mode(PocketOSCoreMode mode){if(!state_)return;state_->core_mode=mode;state_->one_tick_complete=false;
+#ifdef POCKETOS_DEADLINE_PACING
+    state_->frame_pacing.reset();
+#endif
+    invalidate();}
 void PocketOS::set_animations_enabled(bool enabled){
     if(!state_)return;
     state_->animations=enabled;

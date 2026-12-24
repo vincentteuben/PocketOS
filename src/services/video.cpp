@@ -50,7 +50,11 @@ static void publish_render_profile(ServiceContext& c,bool force=false) {
     int32_t p95=-1,p99=-1;snapshot.history.percentile(p95,p99);
     c.push("profile_p95_us",PocketOSValue::integer(p95));
     c.push("profile_p99_us",PocketOSValue::integer(p99));
+#if POCKET_OS_SERVICE_VIDEO
     const auto& cadence=snapshot.cadence;
+#else
+    const PresentCadence cadence{};
+#endif
     c.push("profile_interval_p95_us",PocketOSValue::integer(cadence.percentile(95)));
     c.push("profile_interval_p99_us",PocketOSValue::integer(cadence.percentile(99)));
     c.push("profile_interval_max_us",PocketOSValue::integer(cadence.count?profile_us(cadence.maximum):-1));

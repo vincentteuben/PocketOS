@@ -19,3 +19,8 @@ Not evidence of cumulative slowdown or of a particular hardware cause.
 This is a candidate, not hardware acceptance or a new all-green crown.
 Physical gate: continuous 15-minute Full motion at 30 FPS, P99 <=40 ms,
 no interval >50 ms, zero failures and no pixel regressions.
+
+CI follow-up: the serial-only profile exposed fixed-state capacity pressure.
+Cadence histogram storage is now VIDEO-only; no-video targets retain their
+original storage budget. The PlatformIO wrapper migrates old RTOS tick
+configurations and the resolved profile checker enforces the 1 kHz tick.

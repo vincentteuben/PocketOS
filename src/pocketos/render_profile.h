@@ -147,14 +147,21 @@ struct ProfileWindow {
     uint32_t started_ms=0,samples=0,valid_mask=0,revision=0;
     ProfileStat stages[profile_stage_count]{};
     FrameHistory history{};
+#if POCKET_OS_SERVICE_VIDEO
     PresentCadence cadence{};
+#endif
     int32_t changed_permille=-1,rotated_permille=-1;
     bool skipped=false;
     void add(const char* app_id,int rotation,uint32_t now,const ProfileSample& sample,bool reset,uint32_t sequence){
         uint32_t mask=0;
         for(unsigned i=0;i<profile_stage_count;++i)if(sample.us[i]>=0)mask|=uint32_t(1)<<i;
         const bool identity_changed=reset||app!=app_id||orientation!=rotation;
-        if(identity_changed){history={};cadence={};}
+        if(identity_changed){
+            history={};
+#if POCKET_OS_SERVICE_VIDEO
+            cadence={};
+#endif
+        }
         if(identity_changed||rotate_path!=sample.rotate_path||valid_mask!=mask||now-started_ms>=WindowMs){
             for(auto& stage:stages)stage={};
             samples=0;app=app_id;orientation=rotation;started_ms=now;valid_mask=mask;
@@ -212,9 +219,11 @@ struct RenderProfiler {
         pending.outcome=outcome;
         pending.skipped=outcome==PresentOutcome::NoDamage||outcome==PresentOutcome::SamePixels;
         windows[slot].add(app,orientation,now_ms,pending,active!=slot,++sequence);
+#if POCKET_OS_SERVICE_VIDEO
         auto& cadence=windows[slot].cadence;
         if(reset_cadence){cadence={};reset_cadence=false;}
         if(outcome==PresentOutcome::Presented)cadence.add(present_end_us);
+#endif
         active=slot;interval_start=end_us;pending={};
     }
     const ProfileWindow& selected(int mode)const{
