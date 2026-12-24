@@ -26,4 +26,8 @@ SHA-256: `fd43350b983a34fdee4bcdb3af697e0e29c2991e4c554206737abf074e3054bd`.
 working filesystem. The PNG has not yet been committed to GitHub. Verify the
 above digest after uploading it; this Markdown entry is not the crown itself.
 
+### Archive reconciliation — 2026-12-24
+
+The repository now contains [an archived image](2026-12-15_sprint_crown.png) (720 × 480, 346,329 bytes) titled RIDDIM CROWN. Its SHA-256 is `f8cb5e309ae1afab6c008f3059465a071db0f1c7b38536f805e0713d8ae5e0e5` and Git blob is `09e5e1584fadcf1547f6beb618d01dcbfc2755e4`. It is **not** byte-identical to the pending original recorded above. The existing image is preserved; the earlier graphical-stability illustration has not been recovered or verified.
+
 ❤️💛💚 0x1337 — Hey ho, let's go!
