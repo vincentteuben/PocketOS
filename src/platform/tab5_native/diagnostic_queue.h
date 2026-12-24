@@ -19,6 +19,27 @@ struct DiagnosticQueue {
         auto& r=records[(head+count)%Slots];memcpy(r.text,line,n);
         r.size=uint16_t(n);r.offset=0;++count;return true;
     }
+    // Called only from the actual scheduled idle window, not platform
+    // update (which begins at the render deadline). Reserve the unknown
+    // fraction of the current RTOS tick plus 2 ms before the wake tick.
+    // Exactly one nonblocking write attempt per window, even if blocked.
+    static constexpr uint32_t IdleGuardUs=2000;
+    template<class Write> bool drain_idle(uint32_t ticks_left,uint32_t tick_us,Write write){
+        if(!count||!tick_us||ticks_left<2||
+           uint64_t(ticks_left-1)*tick_us<IdleGuardUs)return false;
+        drain_one(write);
+        return true;
+    }
+    // Capture the intended wake tick before servicing the queue. An
+    // absolute sleep callback preserves it even if the write crosses a
+    // tick boundary; Tick arithmetic intentionally supports wraparound.
+    template<class Tick,class Now,class Write,class Sleep>
+    void idle_window(Tick ticks,uint32_t tick_us,Now now,Write write,Sleep sleep){
+        const Tick anchor=now();
+        const Tick elapsed=Tick(now()-anchor);
+        drain_idle(elapsed<ticks?uint32_t(ticks-elapsed):0,tick_us,write);
+        sleep(anchor,ticks);
+    }
     template<class Write> void drain_one(Write write){
         if(!count)return;
         auto& r=records[head];const size_t left=r.size-r.offset;

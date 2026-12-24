@@ -376,3 +376,47 @@ TEST(Tab5CropEncodingsKeepExactRgb565CoordinatesAndAlignedBases){
         }
     }
 }
+
+TEST(Tab5DiagnosticQueueUsesOnlyScheduledIdleSlack){
+    tab5::DiagnosticQueue q;q.set(true);
+    EXPECT_TRUE(q.push("abc",3));
+    unsigned calls=0;
+    auto blocked=[&](const char*,size_t){++calls;return 0;};
+    // Overloaded/fallback and sub-guard idle must leave queue untouched.
+    for(unsigned ticks=0;ticks<=2;++ticks)EXPECT_FALSE(q.drain_idle(ticks,1000,blocked));
+    EXPECT_FALSE(q.drain_idle(2,999,blocked));
+    EXPECT_EQ(calls,0u);EXPECT_EQ(q.count,1u);EXPECT_EQ(q.blocked,0u);
+    EXPECT_TRUE(q.drain_idle(3,1000,blocked));
+    EXPECT_EQ(calls,1u);EXPECT_EQ(q.count,1u);EXPECT_EQ(q.blocked,1u);
+    EXPECT_TRUE(q.drain_idle(17,1000,[&](const char* data,size_t n){
+        ++calls;EXPECT_EQ(data[0],'a');EXPECT_EQ(n,3u);return 1;}));
+    EXPECT_EQ(calls,2u);EXPECT_EQ(q.count,1u);
+    EXPECT_TRUE(q.drain_idle(17,1000,[&](const char* data,size_t n){
+        ++calls;EXPECT_EQ(data[0],'b');EXPECT_EQ(n,2u);return 2;}));
+    EXPECT_EQ(q.bytes,3u);EXPECT_EQ(q.count,0u);EXPECT_EQ(calls,3u);
+    EXPECT_FALSE(q.drain_idle(30,1000,blocked));
+    q.set(false);EXPECT_FALSE(q.drain_idle(30,1000,blocked));
+    EXPECT_EQ(calls,3u);
+}
+
+TEST(Tab5DiagnosticIdleDoesNotMoveWakeTickOverFifteenMinutes){
+    using namespace tab5;
+    // 57.8 Hz panel, half-refresh pacing. Model a 17 ms idle in every
+    // ~34 ms frame with variable tick crossing; backpressure covered above.
+    DiagnosticQueue q;q.set(true);
+    uint32_t tick=UINT32_MAX-7;unsigned writes=0,frames=0;
+    for(uint32_t elapsed=0;elapsed<900000;elapsed+=34){
+        const uint32_t anchor=tick;
+        EXPECT_TRUE(q.push("trace",5));
+        q.idle_window(uint32_t(17),1000,[&]{return tick;},
+            [&](const char*,size_t n){++writes;tick+=frames%2;return int(n);},
+            [&](uint32_t old,uint32_t duration){
+                EXPECT_EQ(old,anchor);EXPECT_EQ(duration,17u);
+                EXPECT_TRUE(uint32_t(tick-old)<duration);tick=old+duration;
+            });
+        EXPECT_EQ(tick,anchor+17u);EXPECT_EQ(q.count,0u);
+        tick+=17;++frames;
+    }
+    EXPECT_EQ(writes,frames);EXPECT_EQ(q.blocked,0u);EXPECT_EQ(q.dropped,0u);
+    EXPECT_EQ(tick,uint32_t(UINT32_MAX-7+frames*34));
+}

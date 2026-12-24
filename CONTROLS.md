@@ -106,7 +106,9 @@ Live, Last app or Launcher samples. Benchmark starts in Live and running;
 the first two top buttons (or Up and Down) toggle motion/pause and full/sparse
 patterns. The third button toggles serial diagnostics ON/OFF without requiring
 a serial console command. On native TAB5 diagnostics boot OFF; enabling logs
-does not reset the benchmark cadence. Left/Right and
+does not reset the benchmark cadence. On TAB5 serial records are sent only
+within existing scheduled idle time; overloaded frames defer output rather
+than waiting for USB. Left/Right and
 the outer footer buttons still change System pages. SILK's configurable
 horizontal actions still take precedence, as do the common HOME/PULSE gestures.
 Old diagnostic IDs remain individually callable by console, but the launcher

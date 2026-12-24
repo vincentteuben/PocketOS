@@ -178,7 +178,7 @@ pocketos::RefreshStamp read_refresh(){
 uint32_t us(void*){return uint32_t(esp_timer_get_time());}
 uint64_t us64(void*){return static_cast<uint64_t>(esp_timer_get_time());}
 uint32_t ms(void*){return uint32_t(esp_timer_get_time()/1000);}
-void delay_ms(void*,uint32_t n){++b.yield_count;vTaskDelay(pdMS_TO_TICKS(n)?pdMS_TO_TICKS(n):1);}
+void delay_ms(void*,uint32_t n);
 // Runtime diagnostics format only on opt-in, then enqueue a bounded line.
 void queue_diag(const char* fmt,...){
     if(!b.serial)return;
@@ -193,19 +193,23 @@ void queue_diag(const char* fmt,...){
 // Avoid even evaluating diagnostic-only arguments, including heap scans.
 #define diag(...) do {if(b.diagnostics.enabled)queue_diag(__VA_ARGS__);} while(0)
 void diagnostic_enable(void*,bool enabled){b.diagnostics.set(enabled);}
-void drain_diagnostics(){
-    if(!b.serial||!b.diagnostics.count)return;
-    const uint32_t start=us(nullptr);
-    auto& p=b.refresh_pacing;
-    // Only attempt a write before the next render lead window, or when
-    // the refresh planner is not available. Never spin on backpressure.
-    if(p.planned&&p.ready(start)){
-        const uint32_t deadline=p.latest.us+uint32_t(p.target-p.latest.sequence)*p.period-p.lead_us();
-        if(int32_t(deadline-start)<2000)return;
-    }
-    b.diagnostics.drain_one([](const char* data,size_t n){return usb_serial_jtag_write_bytes(data,n,0);});
-    const uint32_t elapsed=us(nullptr)-start;
-    b.diag_write_us+=elapsed;if(elapsed>b.diag_write_max)b.diag_write_max=elapsed;
+// Consume only existing SleepyCore idle; preserve the original RTOS
+// wake tick even if a diagnostic write uses part of that budget. No writes
+// on the 1-tick fallback yield, no additional task, no blocking flush.
+void delay_ms(void*,uint32_t n){
+    ++b.yield_count;
+    const TickType_t ticks=pdMS_TO_TICKS(n)?pdMS_TO_TICKS(n):1;
+    if(!b.serial||!b.diagnostics.count||ticks<2){vTaskDelay(ticks);return;}
+    b.diagnostics.idle_window(ticks,1000000u/configTICK_RATE_HZ,
+        [](){return xTaskGetTickCount();},
+        [](const char* data,size_t count){
+            const uint32_t start=us(nullptr);
+            const int sent=usb_serial_jtag_write_bytes(data,count,0);
+            const uint32_t used=us(nullptr)-start;
+            b.diag_write_us+=used;if(used>b.diag_write_max)b.diag_write_max=used;
+            return sent;
+        },
+        [](TickType_t anchor,TickType_t duration){xTaskDelayUntil(&anchor,duration);});
 }
 void log_status(const char* item,bool ok){ESP_LOGI(TAG,"%s: %s",item,ok?"initialized":"unavailable");}
 bool add_i2c(i2c_master_dev_handle_t& dev,int address){
@@ -658,6 +662,7 @@ bool init(void*,PocketOSPlatformState* s){
 #endif
     usb_serial_jtag_driver_config_t serial_cfg{};serial_cfg.rx_buffer_size=256;serial_cfg.tx_buffer_size=1024;
     b.serial=usb_serial_jtag_driver_install(&serial_cfg)==ESP_OK;
+    log_status("USB serial/JTAG",b.serial);
     shared_init();
     extended_init();
     log_status("touch",b.ready.touch);log_status("BMI270",b.ready.imu);log_status("SD",b.ready.sd);
@@ -800,7 +805,6 @@ void update(void*,PocketOSPlatformState* s){
           (unsigned long)b.diagnostics.dropped,b.diagnostics.count);
         profile={};
     }
-    drain_diagnostics();
 }
 uint16_t* fb(void*,size_t* n){if(n)*n=b.frame?Pixels:0;return b.frame;}
 void damage_tiles(void*,const PocketOSDamageTiles* tiles){b.damage_tiles=tiles;}
