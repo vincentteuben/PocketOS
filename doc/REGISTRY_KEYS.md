@@ -272,6 +272,13 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_idle_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_idle_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_idle_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_interval_count` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_interval_elapsed_ms` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_interval_jitter_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_interval_max_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_interval_over50` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_interval_p95_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_interval_p99_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_kehmra_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_kehmra_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_kehmra_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |

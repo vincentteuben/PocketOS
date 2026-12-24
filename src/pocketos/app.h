@@ -254,6 +254,7 @@ public:
     bool millis64(uint64_t& value) const;
     bool micros64(uint64_t& value) const;
     void profile_render(PocketOSRenderStage stage,uint32_t elapsed_us);
+    void profile_reset_present_cadence();
     uint16_t width() const;
     uint16_t height() const;
     int text_width(const char* value,PocketOSTextSize size) const;

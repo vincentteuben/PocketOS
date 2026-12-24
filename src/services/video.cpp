@@ -50,6 +50,14 @@ static void publish_render_profile(ServiceContext& c,bool force=false) {
     int32_t p95=-1,p99=-1;snapshot.history.percentile(p95,p99);
     c.push("profile_p95_us",PocketOSValue::integer(p95));
     c.push("profile_p99_us",PocketOSValue::integer(p99));
+    const auto& cadence=snapshot.cadence;
+    c.push("profile_interval_p95_us",PocketOSValue::integer(cadence.percentile(95)));
+    c.push("profile_interval_p99_us",PocketOSValue::integer(cadence.percentile(99)));
+    c.push("profile_interval_max_us",PocketOSValue::integer(cadence.count?profile_us(cadence.maximum):-1));
+    c.push("profile_interval_jitter_us",PocketOSValue::integer(cadence.jitter()));
+    c.push("profile_interval_count",PocketOSValue::integer(profile_us(cadence.count)));
+    c.push("profile_interval_over50",PocketOSValue::integer(profile_us(cadence.over50)));
+    c.push("profile_interval_elapsed_ms",PocketOSValue::integer(cadence.count?profile_us(uint32_t(cadence.elapsed/1000)):-1));
     c.push("profile_history_samples",PocketOSValue::integer(snapshot.history.count));
     const auto& counts=snapshot.history.frames;
     c.push("profile_render_fps",PocketOSValue::real(snapshot.history.render_fps()));

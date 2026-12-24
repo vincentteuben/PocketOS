@@ -31,7 +31,7 @@ TEST(System_VideoProfilerViewsAndExactTimingStrings) {
     using namespace pocketos_system;
     auto view=VideoView::Overview;
     for(auto expected:{VideoView::Frame,VideoView::Loop,VideoView::Renderer,
-                       VideoView::Present,VideoView::Workload,VideoView::Rates,VideoView::Benchmark,VideoView::Overview}){
+                       VideoView::Present,VideoView::Workload,VideoView::Cadence,VideoView::Rates,VideoView::Benchmark,VideoView::Overview}){
         view=next_video_view(view);EXPECT_EQ(view,expected);
     }
     EXPECT_EQ(next_profile_mode(0,-1),2);
@@ -110,7 +110,7 @@ TEST(System_VideoProfilerNavigatesCapturesAndRejectsMislabeledSnapshots) {
     EXPECT_EQ(c.service_int("VIDEO","profile_mode"),2);
     EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyUp}));
     EXPECT_EQ(c.service_int("VIDEO","profile_mode"),1);
-    for(int i=0;i<6;++i){
+    for(int i=0;i<7;++i){
         EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyActivate}));
         auto next=paint();EXPECT_TRUE(next!=detail);detail=std::move(next);
     }
@@ -225,7 +225,7 @@ TEST(System_VideoBenchmarkRunsAndPausesWithExactFullAndSparseMotion){
         os->platform_.video_width=W;os->platform_.video_height=H;
         g.attach(a.data()+1,N,W,H);app.init(c);
         for(int i=0;i<4;++i)EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyRight}));
-        for(int i=0;i<7;++i)EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyActivate}));
+        for(int i=0;i<8;++i)EXPECT_TRUE(app.event(c,{PocketOSEventType::KeyActivate}));
         auto paint=[&]{g.begin_frame();app.update(c);};
         auto logical=[&]{const auto* p=static_cast<const pocketos::Graphics&>(g).pixels();return std::vector<uint16_t>(p,p+N);};
         auto pattern=[&]{

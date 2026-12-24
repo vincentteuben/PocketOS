@@ -57,7 +57,7 @@ struct VideoHistory {
     }
 };
 
-enum class VideoView : uint8_t { Overview, Frame, Loop, Renderer, Present, Workload, Rates, Benchmark, Count };
+enum class VideoView : uint8_t { Overview, Frame, Loop, Renderer, Present, Workload, Cadence, Rates, Benchmark, Count };
 
 constexpr VideoView next_video_view(VideoView view) {
     return static_cast<VideoView>((static_cast<unsigned>(view)+1u) %

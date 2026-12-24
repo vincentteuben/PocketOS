@@ -66,6 +66,9 @@ bool PocketOSAppContext::micros64(uint64_t& value)const{
     return a.system&&a.system->struct_size>=offsetof(PocketOSAbiSystemApi,micros64)+sizeof(a.system->micros64)&&
         a.system->micros64&&a.system->micros64(a.handle,&value)==POCKETOS_ABI_OK;
 }
+void PocketOSAppContext::profile_reset_present_cadence(){
+    if(os_)pocketos::S(os_)->render_profiler.reset_cadence=true;
+}
 void PocketOSAppContext::profile_render(PocketOSRenderStage stage,uint32_t elapsed_us){
     if(os_->platform_.micros)os_->state_->render_profiler.note(stage,elapsed_us);
 }

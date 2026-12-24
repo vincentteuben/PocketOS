@@ -145,3 +145,36 @@ TEST(VideoRate_NoClockLeavesNewTelemetryUnknownRatherThanInventingZero){
     EXPECT_EQ(r.get_float("/VIDEO/profile_render_fps"),-1.0f);
     EXPECT_EQ(r.get_int("/VIDEO/profile_idle_us"),-1);
 }
+
+TEST(VideoCadence_SessionHistogramCountsStallsAndWrap){
+    using namespace pocketos;
+    PresentCadence c;
+    EXPECT_EQ(c.percentile(99),-1);
+    uint32_t t=UINT32_MAX-10000u;c.add(t);
+    for(unsigned i=0;i<26999;++i){t+=33333;c.add(t);}
+    t+=51000;c.add(t);
+    EXPECT_EQ(c.count,27000u);
+    EXPECT_EQ(c.maximum,51000u);
+    EXPECT_EQ(c.over50,1u);
+    EXPECT_EQ(c.percentile(95),34000);
+    EXPECT_EQ(c.percentile(99),34000);
+    EXPECT_EQ(c.elapsed,uint64_t(26999)*33333+51000);
+    EXPECT_EQ(c.jitter(),0); // integer mean variation over the entire session
+    PresentCadence edge;edge.add(0);edge.add(40000);edge.add(90000);edge.add(141001);
+    EXPECT_EQ(edge.over50,1u);EXPECT_EQ(edge.percentile(99),51001);
+    EXPECT_EQ(edge.jitter(),5500);
+}
+TEST(FramePacing_AbsoluteFractionalDeadlinesAndNoCatchUp){
+    using namespace pocketos;
+    FramePacing p;uint32_t t=UINT32_MAX-1000u;p.configure(t,30);
+    EXPECT_TRUE(p.due(t));
+    for(unsigned i=0;i<30;++i){
+        EXPECT_TRUE(p.due(t));p.consume(t);
+        EXPECT_FALSE(p.due(t));t=p.next;
+    }
+    EXPECT_EQ(t,uint32_t(UINT32_MAX-1000u+1000000u));
+    const uint32_t late=t+200000;p.consume(late);
+    EXPECT_EQ(p.remaining(late),33333u);
+    p.configure(late,60);EXPECT_TRUE(p.due(late));p.consume(late);
+    EXPECT_EQ(p.remaining(late),16666u);
+}
