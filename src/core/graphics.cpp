@@ -516,6 +516,10 @@ bool Graphics::clear_retaining_prefix(int x,int y,int w,int h,uint16_t bg,const 
     const auto& r=cached->rect;
     if(r.x!=x||r.y!=y||r.w!=w||r.h!=h||memcmp(cached->key,key,prefix)!=0)return false;
     if(previous_key)memcpy(previous_key,cached->key,bytes);
+    // A fully retained region on the same persistent surface writes no
+    // pixels. Keep exact damage from subsequent cell/overlay draws only.
+    // The alternate unpreserved back page still needs a full declaration.
+    if(!previous_&&x==0&&y==0&&w==width_&&h==height_){++retained_hits_;return true;}
     // The full frame is now defined by the old back-page region plus
     // the surrounding background. No read or copy from the active page.
     previous_=nullptr;

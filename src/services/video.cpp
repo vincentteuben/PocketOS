@@ -17,10 +17,10 @@ static void publish_render_profile(ServiceContext& c,bool force=false) {
     const uint32_t now=c.os()->clock_millis();
     const int mode=clamp_int(s->service_registry.get_int("/VIDEO/profile_mode",0),0,2);
     // Keep diagnostic registry overhead bounded. A selector change updates
-    // immediately on the next service tick; live data refreshes at 4 Hz.
+    // immediately on the next service tick; live data refreshes at 2 Hz.
     const auto& snapshot=profiler.selected(mode);
     if(!force&&mode==profiler.published_mode&&
-       (snapshot.revision==profiler.published_revision||now-profiler.published_ms<250u))return;
+       (snapshot.revision==profiler.published_revision||now-profiler.published_ms<500u))return;
     profiler.published_mode=mode;profiler.published_ms=now;profiler.published_revision=snapshot.revision;
     c.push("profile_app",PocketOSValue::string(snapshot.app?snapshot.app:"-"));
     c.push("profile_orientation",PocketOSValue::integer(snapshot.orientation));
@@ -35,6 +35,13 @@ static void publish_render_profile(ServiceContext& c,bool force=false) {
         snprintf(key,sizeof(key),"profile_%s_peak_us",profile_names[i]);
         c.push(key,PocketOSValue::integer(stat.maximum()));
     }
+    int32_t p95=-1,p99=-1;snapshot.history.percentile(p95,p99);
+    c.push("profile_p95_us",PocketOSValue::integer(p95));
+    c.push("profile_p99_us",PocketOSValue::integer(p99));
+    c.push("profile_history_samples",PocketOSValue::integer(snapshot.history.count));
+    c.push("profile_changed_permille",PocketOSValue::integer(snapshot.changed_permille));
+    c.push("profile_rotated_permille",PocketOSValue::integer(snapshot.rotated_permille));
+    c.push("profile_skipped",PocketOSValue::integer(snapshot.skipped?1:0));
     // Marker follows the snapshot; source selection is writable separately.
     c.push("profile_snapshot_mode",PocketOSValue::integer(mode));
 }

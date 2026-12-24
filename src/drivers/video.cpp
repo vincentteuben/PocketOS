@@ -70,7 +70,7 @@ void driver_video_update(DriverContext& c) {
         if(switch_page&&landscape==currently_landscape){
             size_t cap=0;
             uint16_t* next=c.platform().video_framebuffer?c.platform().video_framebuffer(c.platform().user,&cap):nullptr;
-            if(next&&next!=s->graphics.pixels())s->graphics.attach(next,cap,c.platform().video_width,c.platform().video_height);
+            if(next)s->graphics.attach(next,cap,c.platform().video_width,c.platform().video_height);
             c.os()->invalidate();
         }
         if (!switch_page && c.platform().video_orientation) {
@@ -92,7 +92,14 @@ bool driver_video_present(PocketOS& os) {
     s->render_profiler.present={};
     if (!s->hw.video_ready || !P(&os).video_blit_rgb565) return false;
     const DamageRect damage = s->graphics.damage();
-    if (!damage.valid) return false;
+    if (!damage.valid) {
+        s->hw.video_blit_us=0;s->hw.video_bytes_last=0;s->hw.video_regions_last=0;
+        auto& p=s->render_profiler.present;
+        p.valid_mask=PocketOSPresentProfile::Rotate|PocketOSPresentProfile::Copy|PocketOSPresentProfile::Submit|
+                     PocketOSPresentProfile::Fence|PocketOSPresentProfile::Diff|PocketOSPresentProfile::Shadow;
+        p.rotate_path=0;p.changed_permille=0;p.rotated_permille=0;p.skipped=true;
+        return false;
+    }
 
     const uint32_t start_us = P(&os).micros
         ? P(&os).micros(P(&os).user)
@@ -105,8 +112,9 @@ bool driver_video_present(PocketOS& os) {
     bool presented=true;
     if(P(&os).video_present_profile){
         PocketOSPresentProfile details{};
-        presented=P(&os).video_present_profile(P(&os).user,&details);
-        if(presented)s->render_profiler.present=details;
+        const bool measured=P(&os).video_present_profile(P(&os).user,&details);
+        if(measured)s->render_profiler.present=details;
+        presented=measured&&!details.skipped;
     }
     // A zero-copy page-flipping platform can expose a different writable
     // framebuffer after presentation. Single-buffer platforms return the
@@ -129,20 +137,18 @@ bool driver_video_present(PocketOS& os) {
     return presented;
 }
 
-void driver_video_frame_complete(PocketOS& os, uint32_t now_ms) {
+void driver_video_frame_complete(PocketOS& os, uint32_t now_ms, bool presented) {
     auto* s = S(&os);
     const uint32_t present_us = P(&os).micros
         ? P(&os).micros(P(&os).user)
         : now_ms * 1000u;
 
-    if (s->video_frame_seen) {
-        s->video_frame_ms = (present_us - s->video_last_present_us) / 1000.0f;
+    if(presented){
+        if (s->video_frame_seen) s->video_frame_ms=(present_us-s->video_last_present_us)/1000.0f;
+        s->video_frame_seen=true;s->video_last_present_us=present_us;++s->frame_count;
     }
-    s->video_frame_seen = true;
-    s->video_last_present_us = present_us;
-
-    ++s->frame_count;
-    if (now_ms - s->fps_epoch_ms >= 1000) {
+    const bool epoch_expired=now_ms-s->fps_epoch_ms>=1000;
+    if(epoch_expired) {
         const uint32_t elapsed_ms = now_ms - s->fps_epoch_ms;
         s->fps = elapsed_ms
             ? s->frame_count * 1000.0f / elapsed_ms
@@ -159,8 +165,10 @@ void driver_video_frame_complete(PocketOS& os, uint32_t now_ms) {
 #endif
     }
 
-    DriverContext context(&os, "VIDEO");
-    publish_video_telemetry(context);
+    if(presented||epoch_expired){
+        DriverContext context(&os, "VIDEO");
+        publish_video_telemetry(context);
+    }
 }
 
 } // namespace pocketos

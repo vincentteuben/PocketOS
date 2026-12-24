@@ -224,6 +224,7 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_cache_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_cache_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_cache_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_changed_permille` | Int | RO | ‰ | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_clear_copy_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_clear_copy_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_clear_copy_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -233,6 +234,9 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_copy_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_copy_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_copy_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_diff_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_diff_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_diff_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_dma_wait_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_dma_wait_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_dma_wait_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -242,6 +246,7 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_fenix_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_fenix_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_fenix_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_history_samples` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_kehmra_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_kehmra_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_kehmra_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -250,6 +255,8 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_other_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_other_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_other_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_p95_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_p99_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_platform_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_platform_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_platform_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -269,13 +276,18 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_rotate_path` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_rotate_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_rotate_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_rotated_permille` | Int | RO | ‰ | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_samples` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_service_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_service_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_service_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_shadow_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_shadow_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_shadow_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_silk_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_silk_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_silk_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_skipped` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_snapshot_mode` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_submit_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_submit_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |

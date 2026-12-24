@@ -56,7 +56,7 @@ struct VideoHistory {
     }
 };
 
-enum class VideoView : uint8_t { Overview, Frame, Loop, Renderer, Present, Count };
+enum class VideoView : uint8_t { Overview, Frame, Loop, Renderer, Present, Workload, Count };
 
 constexpr VideoView next_video_view(VideoView view) {
     return static_cast<VideoView>((static_cast<unsigned>(view)+1u) %
@@ -74,5 +74,10 @@ inline void timing_value(char* out,size_t size,int32_t us) {
     else snprintf(out,size,"%ld.%03ld",(long)(us/1000),(long)(us%1000));
 }
 
+inline void workload_value(char* out,size_t size,int row,int32_t value){
+    if(value<0)snprintf(out,size,"--");
+    else if(row==2||row==3)snprintf(out,size,"%ld.%ld%%",(long)(value/10),(long)(value%10));
+    else timing_value(out,size,value);
+}
 
 } // namespace pocketos_system

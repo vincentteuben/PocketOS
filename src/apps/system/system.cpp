@@ -339,12 +339,15 @@ constexpr TimingStage renderer_stages[]={
     {"RASTA","rasta"},{"KEHMRA","kehmra"},{"FENIX","fenix"},{"Clear/copy","clear_copy"},{"App other","app_other"}};
 constexpr TimingStage present_stages[]={
     {"Rotate","rotate"},{"Copy","copy"},{"Cache","cache"},{"Submit","submit"},{"DMA wait","dma_wait"},{"Present other","present_other"}};
+constexpr TimingStage workload_stages[]={
+    {"P95 frame (ms)",""},{"P99 frame (ms)",""},{"Changed pixels",""},{"Rotated pixels",""},{"Diff (ms)",""},{"Shadow (ms)",""}};
 constexpr TimingTable timing_table(VideoView view){
     switch(view){
     case VideoView::Frame:return {"Frame (ms)",frame_stages,5};
     case VideoView::Loop:return {"Loop (ms)",loop_stages,5};
     case VideoView::Renderer:return {"App (ms)",renderer_stages,5};
     case VideoView::Present:return {"Present (ms)",present_stages,6};
+    case VideoView::Workload:return {"Workload",workload_stages,6};
     default:return {"",nullptr,0};
     }
 }
@@ -353,12 +356,12 @@ constexpr TimingTable timing_table(VideoView view){
 // zero. Values are signed microseconds, formatted losslessly as milliseconds.
 struct ProfileScene {
     uint32_t magic;
-    int32_t values[6][3];
-    int32_t samples,orientation;
-    char app[24];
     uint16_t colors[5];
     uint8_t view,index,count,mode;
     int8_t path;
+    int32_t samples,orientation;
+    char app[24];
+    int32_t values[6][3];
 };
 static_assert(sizeof(ProfileScene)<=128,"retained profiler scene key capacity");
 
@@ -380,6 +383,13 @@ ProfileScene profile_scene(PocketOSAppContext& c,VideoView view,int index,int co
     scene.colors[0]=bg(c);scene.colors[1]=surface(c);scene.colors[2]=ink(c);
     scene.colors[3]=muted(c);scene.colors[4]=accent(c);
     const auto table=timing_table(view);
+    if(view==VideoView::Workload){
+        // Pacing history spans the last 128 attempts even across present routes.
+        if(scene.samples>=0)scene.samples=c.service_int("VIDEO","profile_history_samples",0);
+        const char* keys[]={"profile_p95_us","profile_p99_us","profile_changed_permille","profile_rotated_permille","profile_diff_us","profile_shadow_us"};
+        for(int i=0;i<6;++i)scene.values[i][0]=scene.samples>0?c.service_int("VIDEO",keys[i],-1):-1;
+        return scene;
+    }
     constexpr const char* suffixes[]={"_us","_avg_us","_peak_us"};
     for(int i=0;i<table.count;++i)for(int j=0;j<3;++j){
         char key[40];snprintf(key,sizeof(key),"profile_%s%s",table.stages[i].key,suffixes[j]);
@@ -394,8 +404,7 @@ Rect profile_column(Rect r,int index){
     const int x0=r.w*offsets[index]/5,x1=r.w*offsets[index+1]/5;
     return {r.x+x0,r.y,x1-x0,r.h};
 }
-void video_profile(PocketOSAppContext& c,const Layout& l,const ProfileScene& scene){
-    const auto table=timing_table(static_cast<VideoView>(scene.view));
+void profile_caption(PocketOSAppContext& c,const Layout& l,const ProfileScene& scene){
     const char* modes[]={"Live","Last app","Launcher"};
     char caption[80];
     if(scene.samples<0)snprintf(caption,sizeof(caption),"%s | Waiting",modes[scene.mode]);
@@ -404,28 +413,53 @@ void video_profile(PocketOSAppContext& c,const Layout& l,const ProfileScene& sce
         modes[scene.mode],scene.app,(long)scene.samples);
     else snprintf(caption,sizeof(caption),"%s | %s | %ld DEG | %ld samples",
         modes[scene.mode],scene.app,(long)scene.orientation,(long)scene.samples);
+    flat(c,profile_source(l),bg(c)); // erase all previous label pixels
     button(c,profile_source(l),caption,l.font(11),true);
-    const Rect head=l.ref(18,64,324,16);
-    const char* headings[]={table.title,"Last","Avg","Peak"};
-    for(int i=0;i<4;++i)
-        label(c,profile_column(head,i).inset(1),headings[i],l.font(11),muted(c),i!=0);
-    const Rect body=l.ref(18,82,324,121);
-    for(int i=0;i<table.count;++i){
-        const Rect r=row(body,i,table.count).inset(1);
-        flat(c,r,surface(c));
-        const char* name=table.stages[i].title;
-        if(scene.samples>0&&scene.view==static_cast<uint8_t>(VideoView::Present)&&i==0){
-            if(scene.path==1)name="Rotate CPU";
-            else if(scene.path==2)name="Rotate PPA";
-            else if(scene.path==0)name="Rotate (none)";
-        }
-        label(c,profile_column(r,0).inset(1),name,l.font(11),ink(c),false);
-        for(int j=0;j<3;++j){
-            char value[20];timing_value(value,sizeof(value),scene.values[i][j]);
-            label(c,profile_column(r,j+1).inset(1),value,l.font(11),
-                scene.values[i][j]<0?muted(c):ink(c));
-        }
+}
+void profile_row(PocketOSAppContext& c,const Layout& l,const ProfileScene& scene,int i){
+    const auto table=timing_table(static_cast<VideoView>(scene.view));
+    const Rect r=row(l.ref(18,82,324,121),i,table.count).inset(1);
+    flat(c,r,surface(c));
+    const char* name=table.stages[i].title;
+    if(scene.samples>0&&scene.view==static_cast<uint8_t>(VideoView::Present)&&i==0){
+        if(scene.path==1)name="Rotate CPU";
+        else if(scene.path==2)name="Rotate PPA";
+        else if(scene.path==0)name="Rotate (none)";
     }
+    label(c,profile_column(r,0).inset(1),name,l.font(11),ink(c),false);
+    if(scene.view==static_cast<uint8_t>(VideoView::Workload)){
+        char value[20];workload_value(value,sizeof(value),i,scene.values[i][0]);
+        const int x=profile_column(r,1).x;
+        label(c,Rect{x,r.y,r.x+r.w-x,r.h}.inset(1),value,l.font(11),scene.values[i][0]<0?muted(c):ink(c));
+    }else for(int j=0;j<3;++j){
+        char value[20];timing_value(value,sizeof(value),scene.values[i][j]);
+        label(c,profile_column(r,j+1).inset(1),value,l.font(11),
+            scene.values[i][j]<0?muted(c):ink(c));
+    }
+}
+void video_profile(PocketOSAppContext& c,const Layout& l,const ProfileScene& scene){
+    const auto table=timing_table(static_cast<VideoView>(scene.view));
+    profile_caption(c,l,scene);
+    const Rect head=l.ref(18,64,324,16);
+    if(scene.view==static_cast<uint8_t>(VideoView::Workload)){
+        label(c,profile_column(head,0).inset(1),table.title,l.font(11),muted(c),false);
+        const int x=profile_column(head,1).x;
+        label(c,Rect{x,head.y,head.x+head.w-x,head.h}.inset(1),"Value",l.font(11),muted(c));
+    }else{
+        const char* headings[]={table.title,"Last","Avg","Peak"};
+        for(int i=0;i<4;++i)
+            label(c,profile_column(head,i).inset(1),headings[i],l.font(11),muted(c),i!=0);
+    }
+    for(int i=0;i<table.count;++i)profile_row(c,l,scene,i);
+}
+void update_profile_rows(PocketOSAppContext& c,const Layout& l,const ProfileScene& old,const ProfileScene& scene){
+    if(old.samples!=scene.samples||old.orientation!=scene.orientation||memcmp(old.app,scene.app,sizeof(scene.app)))
+        profile_caption(c,l,scene);
+    const auto table=timing_table(static_cast<VideoView>(scene.view));
+    for(int i=0;i<table.count;++i)
+        if(memcmp(old.values[i],scene.values[i],sizeof(scene.values[i]))||
+            (i==0&&scene.view==static_cast<uint8_t>(VideoView::Present)&&((old.samples>0)!=(scene.samples>0))))
+            profile_row(c,l,scene,i);
 }
 
 const char* video_action(VideoView view){
@@ -434,7 +468,8 @@ const char* video_action(VideoView view){
     case VideoView::Frame:return "Loop >";
     case VideoView::Loop:return "Renderer >";
     case VideoView::Renderer:return "Present >";
-    case VideoView::Present:return "Overview";
+    case VideoView::Present:return "Workload >";
+    case VideoView::Workload:return "Overview";
     default:return "Profiler >";
     }
 }
@@ -689,8 +724,15 @@ void update(PocketOSAppContext& c){
             c.remember_opaque_region(0,0,c.width(),c.height(),v.key,sizeof(v.key));
         }else{
             const auto profile=profile_scene(c,s.value.video_view,index,pages.count);
-            if(c.reuse_opaque_region(0,0,c.width(),c.height(),bg(c),&profile,sizeof(profile)))return;
-            c.clear(bg(c));draw(c,layout,pages,index,s.value,true,nullptr,&profile);
+            ProfileScene old{};
+            if(c.reuse_opaque_region_prefix(0,0,c.width(),c.height(),bg(c),&profile,sizeof(profile),offsetof(ProfileScene,path),&old)){
+                // Rotate path changes only the first Present row label.
+                if(old.path!=profile.path&&profile.view==static_cast<uint8_t>(VideoView::Present))
+                    profile_row(c,layout,profile,0);
+                update_profile_rows(c,layout,old,profile);
+            }else{
+                c.clear(bg(c));draw(c,layout,pages,index,s.value,true,nullptr,&profile);
+            }
             c.remember_opaque_region(0,0,c.width(),c.height(),&profile,sizeof(profile));
         }
         return;

@@ -163,7 +163,7 @@ void PocketOS::loop(){
                 profiler.accumulate(Stage::Present,present_end-draw_end);
             }
 #if POCKET_OS_DRIVER_VIDEO
-            if(presented)pocketos::driver_video_frame_complete(*this,now);
+            pocketos::driver_video_frame_complete(*this,now,presented);
 #else
             (void)presented;
 #endif
@@ -197,6 +197,15 @@ void PocketOS::loop(){
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","app_us %lu silk_us %lu",(unsigned long)app_us,(unsigned long)silk_us);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","bridge_us %lu",(unsigned long)(bridge_end-loop_end));
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","total_us %lu",(unsigned long)(bridge_end-loop_start));
+        const auto& work=profiler.selected(0);
+        const auto last=[&](Stage stage){return work.stages[pocketos::profile_index(stage)].last;};
+        int32_t p95=-1,p99=-1;work.history.percentile(p95,p99);
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","p95_us %ld p99_us %ld n %lu",
+            (long)p95,(long)p99,(unsigned long)work.history.count);
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","changed_permille %ld rotated_permille %ld skipped %d",
+            (long)work.changed_permille,(long)work.rotated_permille,int(work.skipped));
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","diff_us %ld shadow_us %ld",
+            (long)last(Stage::Diff),(long)last(Stage::Shadow));
 #if defined(POCKETOS_GRAPHICS_RETAINED_REGIONS) && POCKETOS_GRAPHICS_RETAINED_REGIONS
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","retained_hits %lu",
             (unsigned long)state_->graphics.retained_hits());

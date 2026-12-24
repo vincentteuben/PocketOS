@@ -61,7 +61,7 @@ directly to inspect that last-app capture.
 ## Registry contract
 
 The selected snapshot is published through the existing VIDEO service at up to
-4 Hz (source changes publish on the next service tick). The only writable
+2 Hz (source changes publish on the next service tick). The only writable
 control is `/VIDEO/profile_mode`: 0 = live, 1 = last app excluding System and
 Launcher, 2 = Launcher. The read-only metadata keys are `profile_app`,
 `profile_orientation`, `profile_samples`, `profile_snapshot_mode` (which source
@@ -77,7 +77,60 @@ second) measurement bucket, not lifetime averages.
 | --- | --- |
 | Frame interval | total, platform, console, driver, service, pre_draw, app, silk, present, other |
 | App children | rasta, kehmra, fenix, clear_copy, app_other |
-| Present children | rotate, copy, cache, submit, dma_wait, present_other |
+| Present children | rotate, copy, cache, submit, dma_wait, diff, shadow, present_other |
+
+## Pixel-work sprint
+
+The TAB5 hardware trace at main `e2b7fe9` recorded 3,240 full presentations,
+zero partial ones, 955 direct and 2,285 PPA. Differencing the cumulative
+960/3240 records gives about 42.76 ms preparation and 48.18 ms total
+per subsequent rotated frame. The PPA call is synchronous; the existing
+CPU0 refresh fence is retained. The ~17.3 ms periodicity in the trace is
+consistent with refresh synchronization, not separately measured DMA cycles.
+
+On panel-owned pages, rotated layouts now compare actual RGB565 samples
+against the last **fenced** logical image. The former staging buffer serves
+as this shadow, so there is no new framebuffer. 32x32 tiles group changes;
+the writable page receives the union of current changes and repair tiles
+that only reached the previous front page. No writes are made to the active
+page. Identical pixels skip submission. Unknown history/orientation changes
+force a full rebase. Above one quarter of screen tile area, full PPA remains
+the preferred transform, with existing CPU fallback; dense updates suspend
+comparison for eight frames before probing again. Small updates rotate by
+the existing exact tiled CPU path. The whole panel pointer is still
+submitted and fenced; partial here describes rotation work, not an
+unverified partial MIPI DMA scanout. The fallback staging provider is
+unchanged. There is no new render thread or core. No speculative custom
+PPA/DMA register programming or unsafe early reuse is introduced.
+
+Direct rendering in the physical orientation was evaluated: the common
+RASTA/KEHMRA/FENIX and application RGB565 API exposes contiguous logical
+rows (including raw pixels). A rotated alias would violate that contract.
+Keep this contract, write sparse transforms directly to the inactive physical
+page, and keep direct scanout in native portrait. Native PPA timing and
+PSRAM throughput must be remeasured on device.
+
+**Workload** in System Video shows exact nearest-rank P95/P99 of up to
+128 render attempts for the selected app/orientation, and last changed and
+rotated fractions (per mille displayed as percent, rounded). A dense
+comparison stopped early or a full unmeasured transform has unknown changed
+fraction, not 100%. Rotated fraction includes the back-page repair work.
+Diff and Shadow show measured comparison and shadow-commit elapsed times
+and are subtracted from Present other. A zero-damage attempt performs
+neither rotation nor transfer; FPS continues counting successful physical
+presents, not render attempts. This can lower displayed FPS on static
+content by design; compare P95/P99 and pixel work to assess responsiveness.
+The timing window resets on route/measurement-mask changes; the percentile
+history only resets on app/orientation/source-bucket changes.
+
+Read-only keys: `profile_p95_us`, `profile_p99_us`,
+`profile_history_samples`, `profile_changed_permille`,
+`profile_rotated_permille`, `profile_skipped`; unavailable fractions are -1.
+The profiler UI publishes at 2 Hz and retains stable chrome while updating
+only changed rows/caption. On a persistent fully retained logical page,
+no-op retention itself declares no damage. Pixel parity is independently
+checked on both pages for all three non-native rotations, including
+unchanged, sparse disjoint edits, erase, dense fallback and rebase.
 
 ## Performance improvements and verification
 
@@ -117,7 +170,8 @@ and native target CI separately, then repeat the physical acceptance on TAB5.
 ## Physical acceptance checklist
 
 - Flash the tested branch using the documented [native TAB5 target](../src/platform/tab5_native/README.md).
-- Open System Video, capture live portrait and both landscape orientations.
+- Open System Video, capture live portrait and both landscape orientations; also capture Workload after a steady run.
+- Compare P95/P99, changed/rotated fractions, full/partial/skipped counters and visually check both alternating pages. Scrolling, FENIX and full-screen motion must remain pixel-correct.
   Check the total/child partition and that PPA or CPU is labeled correctly.
 - Run Launcher and each FENIX view for several seconds; check the corresponding
   captured app and orientation in the profiler after returning to System.

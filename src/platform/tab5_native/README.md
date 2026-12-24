@@ -73,8 +73,11 @@ Portrait renders directly into one of two panel-owned RGB565 pages. ESP-IDF
 5.5.2 submits that address with cache writeback, without copying to another
 framebuffer. A whole-frame DMA refresh fence protects the scanout page
 before reuse. Partial drawing lazily restores the previous frame only when
-needed; complete overwrites skip that copy. Rotation still requires one
-PPA or CPU transform, directly to the inactive panel page. If the driver
+needed; complete overwrites skip that copy. Rotation compares exact RGB565 damage with the last fenced logical shadow,
+reusing the existing staging allocation. Small updates (including stale tiles
+from the other scanout page) rotate directly to the inactive page, identical
+frames skip submission, and dense frames retain the full PPA or CPU transform.
+See Workload for the measured cost and P95/P99; no new render core or unsafe fence change. If the driver
 cannot expose both pages or a refresh callback, the existing copy path is
 retained. A runtime fence failure quarantines the pages until restart.
 The PlatformIO wrapper migrates an existing single-page generated config.
