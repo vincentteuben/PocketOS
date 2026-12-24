@@ -87,6 +87,7 @@ private:
     pocketos_peripheral::Result app_peripheral(const char* app_id,const pocketos_peripheral::Request& request);
     int app_http_request(const char* app_id,const char* method,const char* url,
                          const char* body,char* output,size_t capacity);
+    bool app_storage_resolve(const char* app_id,const char* path,char (&out)[256]);
     uint8_t app_storage_open(const char* app_id,const char* path,uint8_t mode,void*& handle);
     bool app_storage_read(const char* app_id,const char* path,void* output,size_t capacity,size_t* size);
     PocketOSStorageReadResult app_storage_read_checked(const char* app_id,const char* path,void* output,size_t capacity,size_t* size);

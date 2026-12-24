@@ -402,6 +402,9 @@ bool scoped_storage_path(const char* id,const char* path,char (&out)[256]) {
     }
 }
 }
+bool PocketOS::app_storage_resolve(const char* id,const char* path,char (&out)[256]) {
+    return scoped_storage_path(id,path,out);
+}
 uint8_t PocketOS::app_storage_open(const char* id,const char* path,uint8_t mode,void*& handle) {
     using R=File::Result;
     using M=File::Mode;
@@ -413,7 +416,7 @@ uint8_t PocketOS::app_storage_open(const char* id,const char* path,uint8_t mode,
        (m!=M::Read&&!app_has_permission(state_,id,PocketOSPermissionStorageWrite)))
         return static_cast<uint8_t>(R::AccessDenied);
     char scoped[256];
-    if(!scoped_storage_path(id,path,scoped))return static_cast<uint8_t>(R::InvalidArgument);
+    if(!app_storage_resolve(id,path,scoped))return static_cast<uint8_t>(R::InvalidArgument);
     if(!platform_.storage_open)return static_cast<uint8_t>(R::NotSupported);
     const auto result=platform_.storage_open(platform_.user,scoped,mode,handle);
     if(result==static_cast<uint8_t>(R::Ok)&&!handle)return static_cast<uint8_t>(R::IoError);

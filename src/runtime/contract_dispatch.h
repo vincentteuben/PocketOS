@@ -141,6 +141,10 @@ Status network(PocketOSAbiAppHandle* h,uint16_t op,const Request& r,uint16_t per
     return r.string(s.ip,ip_length+1);
 }
 
+#if defined(POCKETOS_CONTRACT_BACKENDS) || defined(POCKETOS_RAITH_NULL) || defined(POCKETOS_RAITH_LINUX)
+#include "runtime/contract_backends_dispatch.h"
+#endif
+
 Status call_known(PocketOSAbiAppHandle* h,uint16_t op,const Request& r,uint16_t permissions){
     auto& os=*h->os;auto& state=*os.state_;
     if(op>=POCKETOS_CONTRACT_DISPLAY_GET_RESOLUTION_X&&op<=POCKETOS_CONTRACT_DISPLAY_PIXELS)return display(h,op,r);
@@ -186,27 +190,12 @@ Status call_known(PocketOSAbiAppHandle* h,uint16_t op,const Request& r,uint16_t 
     case POCKETOS_CONTRACT_RANDOM_SEED:
         if(!r.inputs(4))return POCKETOS_ABI_INVALID_ARGUMENT;
         state.contract_random_state=read32(r.input);return POCKETOS_ABI_OK;
-    // These frozen interfaces currently have no matching complete native
-    // operation. Do not synthesize canonical data from lossy proxies.
-    case POCKETOS_CONTRACT_ACCELEROMETER_GET:
-    case POCKETOS_CONTRACT_AUDIO_AVAILABLE:case POCKETOS_CONTRACT_AUDIO_WRITE:case POCKETOS_CONTRACT_AUDIO_CLEAR:
-    case POCKETOS_CONTRACT_CAMERA_GET_RESOLUTION_X:case POCKETOS_CONTRACT_CAMERA_GET_RESOLUTION_Y:case POCKETOS_CONTRACT_CAMERA_CAPTURE:
-    case POCKETOS_CONTRACT_CLOCK_GET_TIME:case POCKETOS_CONTRACT_CLOCK_GET_DATE:case POCKETOS_CONTRACT_CLOCK_GET:
-    case POCKETOS_CONTRACT_CLOCK_SET_TIME:case POCKETOS_CONTRACT_CLOCK_SET_DATE:case POCKETOS_CONTRACT_CLOCK_SET:case POCKETOS_CONTRACT_CLOCK_NOW:
-    case POCKETOS_CONTRACT_CONSOLE_AVAILABLE:case POCKETOS_CONTRACT_CONSOLE_READ:case POCKETOS_CONTRACT_CONSOLE_WRITE:
-    // The existing expansion GPIO adapter changes pin mode during both
-    // digital reads and writes, unlike the independent frozen GPIO methods.
-    case POCKETOS_CONTRACT_GPIO_SET_MODE:case POCKETOS_CONTRACT_GPIO_ANALOG_READ:
-    case POCKETOS_CONTRACT_GPIO_DIGITAL_READ:case POCKETOS_CONTRACT_GPIO_DIGITAL_WRITE:
-    case POCKETOS_CONTRACT_GAMEPAD_GET:case POCKETOS_CONTRACT_GYROSCOPE_GET:case POCKETOS_CONTRACT_HTTP_GET:
-    case POCKETOS_CONTRACT_KEYBOARD_IS_DOWN:case POCKETOS_CONTRACT_KEYBOARD_READ:case POCKETOS_CONTRACT_LIGHT_SENSOR_GET:
-    case POCKETOS_CONTRACT_MEMORY_GET_TOTAL:case POCKETOS_CONTRACT_MEMORY_GET_FREE:
-    case POCKETOS_CONTRACT_MICROPHONE_AVAILABLE:case POCKETOS_CONTRACT_MICROPHONE_READ:case POCKETOS_CONTRACT_MOUSE_GET:
-    case POCKETOS_CONTRACT_SOCKET_OPEN:case POCKETOS_CONTRACT_SOCKET_CONNECT:case POCKETOS_CONTRACT_SOCKET_WRITE:
-    case POCKETOS_CONTRACT_SOCKET_READ:case POCKETOS_CONTRACT_SOCKET_CLOSE:case POCKETOS_CONTRACT_TOUCH_GET:
-    case POCKETOS_CONTRACT_VIBRATION_START:case POCKETOS_CONTRACT_VIBRATION_STOP:
+    default:
+#if defined(POCKETOS_CONTRACT_BACKENDS) || defined(POCKETOS_RAITH_NULL) || defined(POCKETOS_RAITH_LINUX)
+        return backend_call(h,op,r,permissions);
+#else
         return POCKETOS_ABI_CAPABILITY_MISSING;
-    default:return POCKETOS_ABI_INVALID_ARGUMENT;
+#endif
     }
 }
 }

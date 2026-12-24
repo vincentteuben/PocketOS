@@ -25,7 +25,7 @@ STORE_FILES = ("ApplicationManifest.h", "ApplicationManifest.schema.json", "Meth
                "PlaceOfBirth.h", "SparkCreator.h")
 STATUSES = {"native", "adapted", "missing", "privileged", "metadata"}
 VM_ROUTES = {"registry-read", "registry-control", "graphics", "system", "none"}
-VENDORED = ("File.h", "Resource.h", "ResourceManager.h")
+VENDORED = tuple(name + ".h" for name in NAMES if name not in ("Bootloader", "Display", "Network", "Orientation", "Power", "Random", "System", "Timer"))
 
 
 def require(condition, message):

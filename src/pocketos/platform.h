@@ -6,6 +6,7 @@
 #include "pocketos/damage_tiles.h"
 
 struct Resource;
+struct PocketOSContractBackends;
 
 constexpr size_t POCKETOS_MAX_BUTTONS = 32;
 
@@ -286,6 +287,7 @@ struct PocketOSPlatform {
     // Opt-in runtime telemetry. Providers with this hook boot quiet; normal
     // console input/output and explicit serial driver messages still work.
     void (*diagnostic_enable)(void*,bool) = nullptr;
+    const PocketOSContractBackends* contract_backends = nullptr;
 
 };
 

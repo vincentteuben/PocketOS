@@ -18,7 +18,7 @@ C++ lifetime (not a VM request): `virtual ~Accelerometer()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool get(float& x, float& y, float& z) const` | **adapted** — Platform accel_x/y/z (native Tab5 BMI270 and host simulation); ORIENT publishes canonical-unit aliases, legacy fields stay in g. | services.get(ORIENT,...); `registry-read` | Deliver one coherent triple and normalize axes on every target. | 1 — capability missing |
+| `virtual bool get(float& x, float& y, float& z) const` | **adapted** — Platform accel_x/y/z (native Tab5 BMI270 and host simulation); ORIENT publishes canonical-unit aliases, legacy fields stay in g. | services.get(ORIENT,...); `registry-read` | Deliver one coherent triple and normalize axes on every target. | 1 — native bridge |
 
 - **get** — readiness: Check ORIENT/ready; validate axes per provider.
   - Registry: `Drivers:/SENSORS/imu_ready` (Bool, RO, —); `Drivers:/SENSORS/ax` (Float, RO, g); `Drivers:/SENSORS/ay` (Float, RO, g); `Drivers:/SENSORS/az` (Float, RO, g); `Services:/ORIENT/ready` (Bool, RO, —); `Services:/ORIENT/ax` (Float, RO, g); `Services:/ORIENT/ay` (Float, RO, g); `Services:/ORIENT/az` (Float, RO, g); `Services:/ORIENT/ax_mps2` (Float, RO, m/s²); `Services:/ORIENT/ay_mps2` (Float, RO, m/s²); `Services:/ORIENT/az_mps2` (Float, RO, m/s²).
@@ -37,8 +37,8 @@ C++ lifetime (not a VM request): `virtual ~Audio()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual uint32_t available() const` | **missing** — No universal frame-capacity query; hosted PCM pull or native Tab5 PcmWrite queue returns Busy. | No PCM queue API; `none` | Expose bounded frame-capacity query. | 2 — capability missing |
-| `virtual uint32_t write(const int16_t* samples, uint32_t frames)`; `virtual void clear()` | **adapted** — play_pcm/stream_pcm/loop_pcm, stop_pcm_loop/stream detach; native Tab5 PcmWrite and PcmStop blocks (256 frames, 16000 Hz; PcmStop clears both streams). | No PCM data call; `none` | Adapt sample rate/channels and partial-count semantics; output-only clear; no VM buffer bridge. | 3 — capability missing; 4 — capability missing |
+| `virtual uint32_t available() const` | **missing** — No universal frame-capacity query; hosted PCM pull or native Tab5 PcmWrite queue returns Busy. | No PCM queue API; `none` | Expose bounded frame-capacity query. | 2 — native bridge |
+| `virtual uint32_t write(const int16_t* samples, uint32_t frames)`; `virtual void clear()` | **adapted** — play_pcm/stream_pcm/loop_pcm, stop_pcm_loop/stream detach; native Tab5 PcmWrite and PcmStop blocks (256 frames, 16000 Hz; PcmStop clears both streams). | No PCM data call; `none` | Adapt sample rate/channels and partial-count semantics; output-only clear; no VM buffer bridge. | 3 — native bridge; 4 — native bridge |
 | `virtual void set_volume(uint8_t percent)` | **native** — AUDIO/volume validated 0..100; forwards to optional platform callback. | services.set/get(AUDIO,volume); `registry-control` | Not all targets have a hardware volume hook. | 5 — native bridge |
 
 - **available** — readiness: AUDIO/ready is speaker readiness, not free frame capacity.
@@ -85,7 +85,7 @@ C++ lifetime (not a VM request): `virtual ~Camera()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual uint32_t get_resolution_x() const`; `virtual uint32_t get_resolution_y() const`; `virtual bool capture(uint8_t* pixels, uint32_t capacity)` | **adapted** — Native Tab5 CameraStart/Read/Stop/Capture profile-dependent; fixed 128x96 RGB565 preview, asynchronous SD-file still capture. | No camera ABI; `none` | Bridge resolution and RGB888 output buffer semantics with explicit capacity, ownership and conversion. | 12 — capability missing; 13 — capability missing; 14 — capability missing |
+| `virtual uint32_t get_resolution_x() const`; `virtual uint32_t get_resolution_y() const`; `virtual bool capture(uint8_t* pixels, uint32_t capacity)` | **adapted** — Native Tab5 CameraStart/Read/Stop/Capture profile-dependent; fixed 128x96 RGB565 preview, asynchronous SD-file still capture. | No camera ABI; `none` | Bridge resolution and RGB888 output buffer semantics with explicit capacity, ownership and conversion. | 12 — native bridge; 13 — native bridge; 14 — native bridge |
 
 - **get_resolution_x, get_resolution_y, capture** — readiness: Provider Camera/CameraStill features and ready/Busy results; no camera width/height keys.
   - Registry: `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
@@ -104,9 +104,9 @@ C++ lifetime (not a VM request): `virtual ~Clock()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool get_time(Time& value) const`; `virtual bool get_date(Date& value) const`; `virtual bool get(DateTime& value) const` | **adapted** — RTC/DATETIME snapshot; native Tab5 ClockRead provides validated full calendar, other providers may use local civil time. | services.get(DATETIME,...) for snapshot; no atomic Clock read; `registry-read` | Normalize UTC explicitly; atomic date/time and avoid mixed snapshots. | 15 — capability missing; 16 — capability missing; 17 — capability missing |
-| `virtual bool set_time(const Time& value)`; `virtual bool set_date(const Date& value)`; `virtual bool set(const DateTime& value)` | **adapted** — Native Tab5 ClockSet validates an entire 2000..2099 date/time and writes RTC. | No clock setter ABI; `none` | Portable UTC writer; read/modify/write for partial setters with atomic semantics. | 18 — capability missing; 19 — capability missing; 20 — capability missing |
-| `virtual int64_t now() const` | **missing** — No universal signed 64-bit UTC Unix-seconds API; DATETIME is not equivalent. | None; `none` | Signed 64-bit UTC timestamp, -1 unavailable; do not infer UTC from local fields. | 21 — capability missing |
+| `virtual bool get_time(Time& value) const`; `virtual bool get_date(Date& value) const`; `virtual bool get(DateTime& value) const` | **adapted** — RTC/DATETIME snapshot; native Tab5 ClockRead provides validated full calendar, other providers may use local civil time. | services.get(DATETIME,...) for snapshot; no atomic Clock read; `registry-read` | Normalize UTC explicitly; atomic date/time and avoid mixed snapshots. | 15 — native bridge; 16 — native bridge; 17 — native bridge |
+| `virtual bool set_time(const Time& value)`; `virtual bool set_date(const Date& value)`; `virtual bool set(const DateTime& value)` | **adapted** — Native Tab5 ClockSet validates an entire 2000..2099 date/time and writes RTC. | No clock setter ABI; `none` | Portable UTC writer; read/modify/write for partial setters with atomic semantics. | 18 — native bridge; 19 — native bridge; 20 — native bridge |
+| `virtual int64_t now() const` | **missing** — No universal signed 64-bit UTC Unix-seconds API; DATETIME is not equivalent. | None; `none` | Signed 64-bit UTC timestamp, -1 unavailable; do not infer UTC from local fields. | 21 — native bridge |
 
 - **get_time, get_date, get** — readiness: Check DATETIME/ready for time and calendar_ready for date; native ClockRead status is authoritative.
   - Registry: `Drivers:/SENSORS/rtc_ready` (Bool, RO, —); `Drivers:/SENSORS/hour` (Int, RO, —); `Drivers:/SENSORS/minute` (Int, RO, —); `Drivers:/SENSORS/second` (Int, RO, —); `Services:/DATETIME/ready` (Bool, RO, —); `Services:/DATETIME/calendar_ready` (Bool, RO, —); `Services:/DATETIME/hour` (Int, RO, —); `Services:/DATETIME/minute` (Int, RO, —); `Services:/DATETIME/second` (Int, RO, —); `Services:/DATETIME/year` (Int, RO, —); `Services:/DATETIME/month` (Int, RO, —); `Services:/DATETIME/day` (Int, RO, —); `Services:/DATETIME/calendar_day` (Int, RO, —); `Services:/DATETIME/hhmm` (String, RO, —); `Services:/DATETIME/hhmmss` (String, RO, —); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
@@ -133,8 +133,8 @@ C++ lifetime (not a VM request): `virtual ~Console()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual uint32_t available() const`; `virtual uint32_t read(void* data, uint32_t capacity)` | **adapted** — Interactive console input and serial routing; no general raw byte queue. | No raw console read API; `none` | Add validated byte queue; no unrestricted shell command execution from VM. | 22 — capability missing; 23 — capability missing |
-| `virtual uint32_t write(const void* data, uint32_t size)` | **adapted** — console_write sends NUL-terminated lines; serial driver TX and target callbacks. | No raw console write API; `none` | Length-delimited raw writes and nonblocking partial byte counts. | 24 — capability missing |
+| `virtual uint32_t available() const`; `virtual uint32_t read(void* data, uint32_t capacity)` | **adapted** — Interactive console input and serial routing; no general raw byte queue. | No raw console read API; `none` | Add validated byte queue; no unrestricted shell command execution from VM. | 22 — native bridge; 23 — native bridge |
+| `virtual uint32_t write(const void* data, uint32_t size)` | **adapted** — console_write sends NUL-terminated lines; serial driver TX and target callbacks. | No raw console write API; `none` | Length-delimited raw writes and nonblocking partial byte counts. | 24 — native bridge |
 
 - **available, read** — readiness: Serial ready indicates port readiness, not pending byte count.
   - Registry: `Drivers:/SERIAL/ready` (Bool, RO, —).
@@ -213,7 +213,7 @@ C++ lifetime (not a VM request): `virtual ~Filesystem()`.
 | `virtual Result open(const char*, File::Mode, File*& file)` | **native** — Host scoped stream via pocket_os_open_file; not all targets supply storage_open. | No stream handle ABI; `none` | Portable stream ABI with bounded handles; native Tab5 currently whole-file only. | 41 — native bridge |
 | `virtual Result create(const char* path, const void* data, uint32_t size)`; `virtual Result update(const char* path, const void* data, uint32_t size)` | **adapted** — write_file whole-file backend; native Tab5 mounts dedicated SD/USB folder and reads/writes. | io.storage_write; `none` | Distinct create vs replace behavior, status and namespacing; legacy whole-file is not scoped stream. | 42 — native bridge; 43 — native bridge |
 | `virtual Result read(const char* path, void* data, uint32_t capacity, uint32_t& size)` | **adapted** — read_file/read_file_checked; RAITH guest disk and native Tab5 whole-file. | io.storage_read; `none` | Preserve BufferTooSmall and required size contract on every target. | 44 — native bridge |
-| `virtual Result remove(const char* path)`; `virtual Result get_size(const char* path, uint32_t& size) const`; `virtual Result rename(const char* from, const char* to)`; `virtual Result list(const char* path, ListCallback callback, void* context) const` | **missing** — Some hosted backend capabilities, no universal native app CRUD/list interface. | None; `none` | Expose scoped remove/size/rename and bounded directory iteration; never marshal callback pointers. | 45 — capability missing; 46 — native bridge; 47 — capability missing; 48 — capability missing |
+| `virtual Result remove(const char* path)`; `virtual Result get_size(const char* path, uint32_t& size) const`; `virtual Result rename(const char* from, const char* to)`; `virtual Result list(const char* path, ListCallback callback, void* context) const` | **missing** — Some hosted backend capabilities, no universal native app CRUD/list interface. | None; `none` | Expose scoped remove/size/rename and bounded directory iteration; never marshal callback pointers. | 45 — native bridge; 46 — native bridge; 47 — native bridge; 48 — native bridge |
 
 - **open** — readiness: Check provider and result, scope appdata/APP-ID.
   - Registry: `Drivers:/STORAGE/ready` (Bool, RO, —); `Services:/STORAGE/ready` (Bool, RO, —).
@@ -244,8 +244,8 @@ C++ lifetime (not a VM request): `virtual ~GPIO()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool set_mode(uint32_t pin, Mode mode)`; `virtual bool analog_read(uint32_t pin, uint32_t& millivolts) const` | **missing** — No portable GPIO mode/ADC operation. Tab5 internally applies configured expansion pin restrictions. | None; `none` | Explicit board pin namespace, permitted directions and analog mV reading; deny reserved pins. | 49 — capability missing; 50 — capability missing |
-| `virtual bool digital_read(uint32_t pin, bool& value) const`; `virtual bool digital_write(uint32_t pin, bool value)` | **adapted** — Native Tab5 ExpansionPinRead/Write uses uint8_t pin and 0/1 level; only approved expansion connector pins. | No GPIO ABI; `none` | Map uint32_t contract pin to authorized board pin; avoid unrestricted SoC access. | 51 — capability missing; 52 — capability missing |
+| `virtual bool set_mode(uint32_t pin, Mode mode)`; `virtual bool analog_read(uint32_t pin, uint32_t& millivolts) const` | **missing** — No portable GPIO mode/ADC operation. Tab5 internally applies configured expansion pin restrictions. | None; `none` | Explicit board pin namespace, permitted directions and analog mV reading; deny reserved pins. | 49 — native bridge; 50 — native bridge |
+| `virtual bool digital_read(uint32_t pin, bool& value) const`; `virtual bool digital_write(uint32_t pin, bool value)` | **adapted** — Native Tab5 ExpansionPinRead/Write uses uint8_t pin and 0/1 level; only approved expansion connector pins. | No GPIO ABI; `none` | Map uint32_t contract pin to authorized board pin; avoid unrestricted SoC access. | 51 — native bridge; 52 — native bridge |
 
 - **set_mode, analog_read** — readiness: No generic provider readiness.
   - Registry: no direct property/command mapping.
@@ -268,7 +268,7 @@ C++ lifetime (not a VM request): `virtual ~Gamepad()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool get(State& state) const` | **adapted** — Semantic move/look axes and action counters from desktop gamepad/keyboard and other providers. | services.get(INPUT,...); `registry-read` | Full raw button bitmask and triggers, device identity and coherent state; normalize axes. | 53 — capability missing |
+| `virtual bool get(State& state) const` | **adapted** — Semantic move/look axes and action counters from desktop gamepad/keyboard and other providers. | services.get(INPUT,...); `registry-read` | Full raw button bitmask and triggers, device identity and coherent state; normalize axes. | 53 — native bridge |
 
 - **get** — readiness: Check input provider and buttons_ready; these keys are semantic, not gamepad-specific readiness.
   - Registry: `Drivers:/INPUT/button_count` (Int, RO, —); `Drivers:/INPUT/buttons_ready` (Bool, RO, —); `Drivers:/INPUT/jump_count` (Int, RO, —); `Drivers:/INPUT/left_count` (Int, RO, —); `Drivers:/INPUT/look_dx` (Int, RO, —); `Drivers:/INPUT/look_dy` (Int, RO, —); `Drivers:/INPUT/look_sequence` (Int, RO, —); `Drivers:/INPUT/look_x` (Float, RO, —); `Drivers:/INPUT/look_y` (Float, RO, —); `Drivers:/INPUT/move_x` (Float, RO, —); `Drivers:/INPUT/move_y` (Float, RO, —); `Drivers:/INPUT/primary_count` (Int, RO, —); `Drivers:/INPUT/reset_count` (Int, RO, —); `Drivers:/INPUT/right_count` (Int, RO, —); `Drivers:/INPUT/secondary_count` (Int, RO, —); `Drivers:/INPUT/select_count` (Int, RO, —); `Drivers:/INPUT/selected_slot` (Int, RO, —); `Drivers:/INPUT/total_presses` (Int, RO, —); `Services:/INPUT/button_count` (Int, RO, —); `Services:/INPUT/buttons_ready` (Bool, RO, —); `Services:/INPUT/jump_count` (Int, RO, —); `Services:/INPUT/left_count` (Int, RO, —); `Services:/INPUT/look_dx` (Int, RO, —); `Services:/INPUT/look_dy` (Int, RO, —); `Services:/INPUT/look_sequence` (Int, RO, —); `Services:/INPUT/look_x` (Float, RO, —); `Services:/INPUT/look_y` (Float, RO, —); `Services:/INPUT/move_x` (Float, RO, —); `Services:/INPUT/move_y` (Float, RO, —); `Services:/INPUT/primary_count` (Int, RO, —); `Services:/INPUT/reset_count` (Int, RO, —); `Services:/INPUT/right_count` (Int, RO, —); `Services:/INPUT/secondary_count` (Int, RO, —); `Services:/INPUT/select_count` (Int, RO, —); `Services:/INPUT/selected_slot` (Int, RO, —); `Services:/INPUT/total_presses` (Int, RO, —).
@@ -287,7 +287,7 @@ C++ lifetime (not a VM request): `virtual ~Gyroscope()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool get(float& x, float& y, float& z) const` | **adapted** — Platform gyro_x/y/z and native Tab5 BMI270; registry degree/s. | services.get(ORIENT,...); `registry-read` | Deliver one coherent triple with axes normalized; no assurance of sensor hardware on every target. | 54 — capability missing |
+| `virtual bool get(float& x, float& y, float& z) const` | **adapted** — Platform gyro_x/y/z and native Tab5 BMI270; registry degree/s. | services.get(ORIENT,...); `registry-read` | Deliver one coherent triple with axes normalized; no assurance of sensor hardware on every target. | 54 — native bridge |
 
 - **get** — readiness: Check ORIENT/ready; target may simulate or lack motion.
   - Registry: `Drivers:/SENSORS/imu_ready` (Bool, RO, —); `Drivers:/SENSORS/gx` (Float, RO, deg/s); `Drivers:/SENSORS/gy` (Float, RO, deg/s); `Drivers:/SENSORS/gz` (Float, RO, deg/s); `Services:/ORIENT/ready` (Bool, RO, —); `Services:/ORIENT/gx` (Float, RO, deg/s); `Services:/ORIENT/gy` (Float, RO, deg/s); `Services:/ORIENT/gz` (Float, RO, deg/s).
@@ -306,7 +306,7 @@ C++ lifetime (not a VM request): `virtual ~Http()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool get(const char* url, void* data, uint32_t capacity, uint32_t& size, uint16_t& status, uint32_t timeout_ms)` | **adapted** — Native http_get/http_request, WASM/legacy bridge and Tab5 network_http; text NUL-terminated response. | io.http (method/body/text transport/status); `none` | Explicit timeout, binary lengths and exact uint16 HTTP status; no VM network buffer bridge. | 55 — capability missing |
+| `virtual bool get(const char* url, void* data, uint32_t capacity, uint32_t& size, uint16_t& status, uint32_t timeout_ms)` | **adapted** — Native http_get/http_request, WASM/legacy bridge and Tab5 network_http; text NUL-terminated response. | io.http (method/body/text transport/status); `none` | Explicit timeout, binary lengths and exact uint16 HTTP status; no VM network buffer bridge. | 55 — native bridge |
 
 - **get** — readiness: Network permission/provider, successful transport, valid status; browser-online is only a hint.
   - Registry: `Services:/NETWORK/browser_online` (Int, RO, —); `Services:/NETWORK/connection_known` (Bool, RO, —); `Services:/NETWORK/connected` (Bool, RO, —); `Drivers:/NETWORK/ready` (Bool, RO, —); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
@@ -325,7 +325,7 @@ C++ lifetime (not a VM request): `virtual ~Keyboard()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool is_down(uint16_t key) const`; `virtual bool read(Event& event)` | **adapted** — Semantic key/action counters, focused text edit and platform keyboard events; no full raw HID state/queue on all targets. | services.get(INPUT,...) for semantic data only; `registry-read` | Raw HID-key bitset and ordered bounded event queue, loss/overflow reporting and app focus permissions. | 56 — capability missing; 57 — capability missing |
+| `virtual bool is_down(uint16_t key) const`; `virtual bool read(Event& event)` | **adapted** — Semantic key/action counters, focused text edit and platform keyboard events; no full raw HID state/queue on all targets. | services.get(INPUT,...) for semantic data only; `registry-read` | Raw HID-key bitset and ordered bounded event queue, loss/overflow reporting and app focus permissions. | 56 — native bridge; 57 — native bridge |
 
 - **is_down, read** — readiness: hardware_keyboard indicates text keyboard capability; counters are not raw press state.
   - Registry: `Services:/INPUT/hardware_keyboard` (Bool, RO, —); `Services:/INPUT/text_focus` (Bool, control, —); `Drivers:/INPUT/button_count` (Int, RO, —); `Drivers:/INPUT/buttons_ready` (Bool, RO, —); `Drivers:/INPUT/jump_count` (Int, RO, —); `Drivers:/INPUT/left_count` (Int, RO, —); `Drivers:/INPUT/look_dx` (Int, RO, —); `Drivers:/INPUT/look_dy` (Int, RO, —); `Drivers:/INPUT/look_sequence` (Int, RO, —); `Drivers:/INPUT/look_x` (Float, RO, —); `Drivers:/INPUT/look_y` (Float, RO, —); `Drivers:/INPUT/move_x` (Float, RO, —); `Drivers:/INPUT/move_y` (Float, RO, —); `Drivers:/INPUT/primary_count` (Int, RO, —); `Drivers:/INPUT/reset_count` (Int, RO, —); `Drivers:/INPUT/right_count` (Int, RO, —); `Drivers:/INPUT/secondary_count` (Int, RO, —); `Drivers:/INPUT/select_count` (Int, RO, —); `Drivers:/INPUT/selected_slot` (Int, RO, —); `Drivers:/INPUT/total_presses` (Int, RO, —); `Services:/INPUT/button_count` (Int, RO, —); `Services:/INPUT/buttons_ready` (Bool, RO, —); `Services:/INPUT/jump_count` (Int, RO, —); `Services:/INPUT/left_count` (Int, RO, —); `Services:/INPUT/look_dx` (Int, RO, —); `Services:/INPUT/look_dy` (Int, RO, —); `Services:/INPUT/look_sequence` (Int, RO, —); `Services:/INPUT/look_x` (Float, RO, —); `Services:/INPUT/look_y` (Float, RO, —); `Services:/INPUT/move_x` (Float, RO, —); `Services:/INPUT/move_y` (Float, RO, —); `Services:/INPUT/primary_count` (Int, RO, —); `Services:/INPUT/reset_count` (Int, RO, —); `Services:/INPUT/right_count` (Int, RO, —); `Services:/INPUT/secondary_count` (Int, RO, —); `Services:/INPUT/select_count` (Int, RO, —); `Services:/INPUT/selected_slot` (Int, RO, —); `Services:/INPUT/total_presses` (Int, RO, —).
@@ -344,7 +344,7 @@ C++ lifetime (not a VM request): `virtual ~LightSensor()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool get(float& lux) const` | **missing** — No generic light sensor state or callback. | None; `none` | Add optional provider with valid lux; keep sensor and display brightness separate. | 58 — capability missing |
+| `virtual bool get(float& lux) const` | **missing** — No generic light sensor state or callback. | None; `none` | Add optional provider with valid lux; keep sensor and display brightness separate. | 58 — native bridge |
 
 - **get** — readiness: No light sensor capability; brightness control is not lux.
   - Registry: no direct property/command mapping.
@@ -363,7 +363,7 @@ C++ lifetime (not a VM request): `virtual ~Memory()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual uint64_t get_total() const`; `virtual uint64_t get_free() const` | **adapted** — SYSINFO heap telemetry on supported providers; Tab5 measures allocatable 8-bit heap; OS memory meter is reserved state. | services.get(SYSINFO,...) returns int32; `registry-read` | 64-bit total/free with defined RAM domain, no silent clamp/signed overflow. | 59 — capability missing; 60 — capability missing |
+| `virtual uint64_t get_total() const`; `virtual uint64_t get_free() const` | **adapted** — SYSINFO heap telemetry on supported providers; Tab5 measures allocatable 8-bit heap; OS memory meter is reserved state. | services.get(SYSINFO,...) returns int32; `registry-read` | 64-bit total/free with defined RAM domain, no silent clamp/signed overflow. | 59 — native bridge; 60 — native bridge |
 
 - **get_total, get_free** — readiness: Heap -1 = unknown; OS state/framebuffer counters are not physical RAM.
   - Registry: `Services:/SYSINFO/heap_total_bytes` (Int, RO, B); `Services:/SYSINFO/heap_free_bytes` (Int, RO, B); `Services:/SYSINFO/state_bytes` (Int, RO, B); `Services:/SYSINFO/state_capacity` (Int, RO, B); `Services:/SYSINFO/framebuffer_bytes` (Int, RO, B).
@@ -382,8 +382,8 @@ C++ lifetime (not a VM request): `virtual ~Microphone()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual uint32_t available() const` | **missing** — Meter only via registry; native PCM block availability indicated by read result, not sample count. | No sample availability ABI; `none` | Bounded sample availability query; explicit capture lifecycle and permission. | 61 — capability missing |
-| `virtual uint32_t read(int16_t* samples, uint32_t capacity)` | **adapted** — Native capture_pcm callback on capable targets; Tab5 PcmStart/PcmRead/PcmStop blocks at 16 kHz, not canonical mono 44.1 kHz. | No PCM capture ABI; `none` | Resample/convert channel layout to mono; caller buffer and exact partial sample-count semantics. | 62 — capability missing |
+| `virtual uint32_t available() const` | **missing** — Meter only via registry; native PCM block availability indicated by read result, not sample count. | No sample availability ABI; `none` | Bounded sample availability query; explicit capture lifecycle and permission. | 61 — native bridge |
+| `virtual uint32_t read(int16_t* samples, uint32_t capacity)` | **adapted** — Native capture_pcm callback on capable targets; Tab5 PcmStart/PcmRead/PcmStop blocks at 16 kHz, not canonical mono 44.1 kHz. | No PCM capture ABI; `none` | Resample/convert channel layout to mono; caller buffer and exact partial sample-count semantics. | 62 — native bridge |
 
 - **available** — readiness: mic_level is normalized level, not valid capture or queue count.
   - Registry: `Drivers:/AUDIO/mic_level` (Float, RO, 0..1); `Services:/AUDIO/mic_level` (Float, RO, 0..1); `Services:/HARDWARE/ready` (Bool, RO, —); `Services:/HARDWARE/available_mask` (Int, RO, —); `Services:/HARDWARE/ready_mask` (Int, RO, —); `Services:/HARDWARE/busy_mask` (Int, RO, —).
@@ -406,7 +406,7 @@ C++ lifetime (not a VM request): `virtual ~Mouse()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool get(State& state) const` | **adapted** — Desktop/browser pointer mapped into touch and semantic look axes; no full raw mouse state. | services.get(INPUT,...); `registry-read` | Expose complete coherent pointer and three-button bitmask; coordinate normalization. | 63 — capability missing |
+| `virtual bool get(State& state) const` | **adapted** — Desktop/browser pointer mapped into touch and semantic look axes; no full raw mouse state. | services.get(INPUT,...); `registry-read` | Expose complete coherent pointer and three-button bitmask; coordinate normalization. | 63 — native bridge |
 
 - **get** — readiness: Pointer may be synthetic touch; touch_ready not proof of mouse.
   - Registry: `Drivers:/INPUT/touch_ready` (Bool, RO, —); `Drivers:/INPUT/touching` (Bool, RO, —); `Drivers:/INPUT/x` (Int, RO, —); `Drivers:/INPUT/y` (Int, RO, —); `Drivers:/INPUT/look_dx` (Int, RO, —); `Drivers:/INPUT/look_dy` (Int, RO, —); `Drivers:/INPUT/look_sequence` (Int, RO, —); `Drivers:/INPUT/look_x` (Float, RO, —); `Drivers:/INPUT/look_y` (Float, RO, —); `Drivers:/INPUT/secondary_count` (Int, RO, —); `Services:/INPUT/touch_ready` (Bool, RO, —); `Services:/INPUT/touching` (Bool, RO, —); `Services:/INPUT/x` (Int, RO, —); `Services:/INPUT/y` (Int, RO, —); `Services:/INPUT/look_dx` (Int, RO, —); `Services:/INPUT/look_dy` (Int, RO, —); `Services:/INPUT/look_sequence` (Int, RO, —); `Services:/INPUT/look_x` (Float, RO, —); `Services:/INPUT/look_y` (Float, RO, —); `Services:/INPUT/secondary_count` (Int, RO, —).
@@ -556,7 +556,7 @@ C++ lifetime (not a VM request): `virtual ~Socket()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual Handle open(Protocol protocol)`; `virtual Result connect(Handle handle, const char* address, uint16_t port)`; `virtual Result write(Handle handle, const void* data, uint32_t size, uint32_t& transferred)`; `virtual Result read(Handle handle, void* data, uint32_t capacity, uint32_t& transferred)`; `virtual void close(Handle handle)` | **missing** — No universal socket provider or native app socket API; HTTP is not TCP/UDP socket access. | None; `none` | Add permissioned, bounded per-app sockets, nonblocking partial transfers and cleanup on exit. | 75 — capability missing; 76 — capability missing; 77 — capability missing; 78 — capability missing; 79 — capability missing |
+| `virtual Handle open(Protocol protocol)`; `virtual Result connect(Handle handle, const char* address, uint16_t port)`; `virtual Result write(Handle handle, const void* data, uint32_t size, uint32_t& transferred)`; `virtual Result read(Handle handle, void* data, uint32_t capacity, uint32_t& transferred)`; `virtual void close(Handle handle)` | **missing** — No universal socket provider or native app socket API; HTTP is not TCP/UDP socket access. | None; `none` | Add permissioned, bounded per-app sockets, nonblocking partial transfers and cleanup on exit. | 75 — native bridge; 76 — native bridge; 77 — native bridge; 78 — native bridge; 79 — native bridge |
 
 - **open, connect, write, read, close** — readiness: No socket readiness key.
   - Registry: no direct property/command mapping.
@@ -618,7 +618,7 @@ C++ lifetime (not a VM request): `virtual ~Touch()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual uint32_t get(Contact* contacts, uint32_t capacity) const` | **adapted** — Platform snapshot maps one active touch to x/y/touching; Silk converts to semantic gestures. | services.get(INPUT,...) + ABI semantic event, not raw contacts; `registry-read` | Preserve multiple simultaneous contacts/IDs and bounded capacity without interfering with Silk system gestures. | 85 — capability missing |
+| `virtual uint32_t get(Contact* contacts, uint32_t capacity) const` | **adapted** — Platform snapshot maps one active touch to x/y/touching; Silk converts to semantic gestures. | services.get(INPUT,...) + ABI semantic event, not raw contacts; `registry-read` | Preserve multiple simultaneous contacts/IDs and bounded capacity without interfering with Silk system gestures. | 85 — native bridge |
 
 - **get** — readiness: Check touch_ready, touching, logical dimensions; no contact array or stable ID.
   - Registry: `Drivers:/INPUT/touch_ready` (Bool, RO, —); `Drivers:/INPUT/touching` (Bool, RO, —); `Drivers:/INPUT/x` (Int, RO, —); `Drivers:/INPUT/y` (Int, RO, —); `Services:/INPUT/touch_ready` (Bool, RO, —); `Services:/INPUT/touching` (Bool, RO, —); `Services:/INPUT/x` (Int, RO, —); `Services:/INPUT/y` (Int, RO, —).
@@ -637,7 +637,7 @@ C++ lifetime (not a VM request): `virtual ~Vibration()`.
 
 | Contract operation | Native coverage (pinned audit) | Legacy Application ABI / VM route | Audit gap | Contract-call ID / current route |
 | --- | --- | --- | --- | --- |
-| `virtual bool start(uint8_t strength, uint32_t duration_ms)`; `virtual void stop()` | **missing** — No portable haptic provider or app API. | None; `none` | Add optional haptics provider, bounded validated duration/strength and exit cleanup. | 86 — capability missing; 87 — capability missing |
+| `virtual bool start(uint8_t strength, uint32_t duration_ms)`; `virtual void stop()` | **missing** — No portable haptic provider or app API. | None; `none` | Add optional haptics provider, bounded validated duration/strength and exit cleanup. | 86 — native bridge; 87 — native bridge |
 
 - **start, stop** — readiness: No generic vibration capability.
   - Registry: no direct property/command mapping.
