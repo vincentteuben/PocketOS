@@ -1,3 +1,13 @@
+//
+//  #   # ##### #     #      ###
+//  #   # #     #     #     #   #
+//  ##### ####  #     #     #   #
+//  #   # #     #     #     #   #
+//  #   # ##### ##### #####  ###
+//
+//  PocketOS - hello world - settings
+//
+
 #pragma once
 
 // Everything the shared catalogue needs to know about this app lives beside

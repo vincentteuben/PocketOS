@@ -19,15 +19,15 @@ def add(layer,path,typ,source):
 for p in list(Path('src/services').glob('*.cpp'))+list(Path('src/drivers').glob('*.cpp')):
     layer='Services' if p.parent.name=='services' else 'Drivers'
     owner={'orientation':'ORIENT','datetime':'DATETIME','logging':'LOG'}.get(p.stem,p.stem.upper())
-    for k,t in re.findall(r'\bc\.push\("([^"]+)"\s*,\s*PocketOSValue::(boolean|integer|real|string)\(',p.read_text()):
+    for k,t in re.findall(r'\bc\.push\(\s*"([^"]+)"\s*,\s*PocketOSValue::(boolean|integer|real|string)\(',p.read_text()):
         add(layer,f'/{owner}/{k}',kinds[t],str(p))
-    for own,k,t in re.findall(r'\bc\.driver_push\("([^"]+)"\s*,\s*"([^"]+)"\s*,\s*PocketOSValue::(boolean|integer|real|string)\(',p.read_text()):
+    for own,k,t in re.findall(r'\bc\.driver_push\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*PocketOSValue::(boolean|integer|real|string)\(',p.read_text()):
         add('Drivers',f'/{own}/{k}',kinds[t],str(p))
 for p in [Path('src/core/pocket_os.cpp'),Path('src/core/bridge.cpp')]:
-    for layer,path,t in re.findall(r'\b(core|driver|service|app)_registry\.set\("([^"]+)"\s*,\s*PocketOSValue::(boolean|integer|real|string)\(',p.read_text()):
+    for layer,path,t in re.findall(r'\b(core|driver|service|app)_registry\.set\(\s*"([^"]+)"\s*,\s*PocketOSValue::(boolean|integer|real|string)\(',p.read_text()):
         add({'core':'Core','driver':'Drivers','service':'Services','app':'Apps'}[layer],path,kinds[t],str(p))
 controls={}
-for service,key,t in re.findall(r'\{"([^"]+)","([^"]+)",Type::(\w+),',Path('src/pocketos/registry_schema.h').read_text()):
+for service,key,t in re.findall(r'\{\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*Type::(\w+)\s*,',Path('src/pocketos/registry_schema.h').read_text()):
     path=f'/{service}/{key}'
     controls[path]=t
     if ('Services',path) not in keys:add('Services',path,t,'src/pocketos/registry_schema.h')

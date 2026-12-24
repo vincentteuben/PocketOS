@@ -1,3 +1,13 @@
+//
+//   ###  ##### #   # #   #
+//  #   #   #   #   # ## ##
+//  #####   #   #   # # # #
+//  #   #   #   #   # #   #
+//  #   #   #    ###  #   #
+//
+//  PocketOS - atum - pocket os settings
+//
+
 #pragma once
 
 // First light: the original 800x480 hero-frame profile.

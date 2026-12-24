@@ -1,3 +1,13 @@
+//
+//   ###  #   # ####  ####   ###  ##### ####
+//  #   # ##  # #   # #   # #   #   #   #   #
+//  ##### # # # #   # ####  #   #   #   #   #
+//  #   # #  ## #   # #  #  #   #   #   #   #
+//  #   # #   # ####  #   #  ###  ##### ####
+//
+//  PocketOS - android - pocket os settings
+//
+
 #pragma once
 #define POCKET_OS_TARGET_NAME "android_native"
 #define POCKETOS_DEFAULT_ORIENTATION 90

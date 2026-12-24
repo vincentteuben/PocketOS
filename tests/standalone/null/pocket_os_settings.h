@@ -1,3 +1,13 @@
+//
+//  ##### #####  #### #####
+//    #   #     #       #
+//    #   ####   ###    #
+//    #   #         #   #
+//    #   ##### ####    #
+//
+//  PocketOS - test - standalone - null - pocket os settings
+//
+
 #pragma once
 #define POCKET_OS_DRIVER_VIDEO 1
 #define POCKET_OS_DRIVER_SERIAL 1

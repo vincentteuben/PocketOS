@@ -9,6 +9,15 @@ on:
 permissions:
   contents: read
 jobs:
+  coding-style:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/style"
+          "$RUNNER_TEMP/style/bin/python" -m pip install clang-format==18.1.8
+          python3 tools/check_coding_style.py --formatter "$RUNNER_TEMP/style/bin/clang-format"
   fast:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

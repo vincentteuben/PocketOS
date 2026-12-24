@@ -1,3 +1,13 @@
+//
+//   ###  ##### #   # #   #
+//  #   #   #   #   # ## ##
+//  #####   #   #   # # # #
+//  #   #   #   #   # #   #
+//  #   #   #    ###  #   #
+//
+//  PocketOS - atum - web - pocket os settings
+//
+
 #pragma once
 #define POCKET_OS_DRIVER_VIDEO 1
 #define POCKET_OS_SERVICE_VIDEO 1

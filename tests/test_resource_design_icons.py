@@ -112,9 +112,8 @@ class ThemePalette(unittest.TestCase):
             self.assertEqual([name for name, _ in slots], expected_slots)
             self.assertEqual(len(entries), 6)
             # Independent read and quantization from actual mode initializer.
-            row = next(line for line in source.splitlines()
-                       if f"pocketos::Theme {mode.lower()}=" in line)
-            triples = re.findall(r"rgb565\((\d+),(\d+),(\d+)\)", row)
+            row = re.search(rf"pocketos::Theme\s+{mode.lower()}\s*=([^;]+);", source).group(1)
+            triples = re.findall(r"rgb565\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)", row)
             self.assertEqual(len(triples), 6)
             for (slot, runtime), (identifier, label, width, height, markup), triple in zip(slots, entries, triples):
                 with self.subTest(mode=mode, slot=slot):

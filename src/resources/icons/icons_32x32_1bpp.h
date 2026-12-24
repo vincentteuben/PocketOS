@@ -1,5 +1,16 @@
+//
+//  ####  #####  ####  ###  #   # ####   #### #####  ####
+//  #   # #     #     #   # #   # #   # #     #     #
+//  ####  ####   ###  #   # #   # ####  #     ####   ###
+//  #  #  #         # #   # #   # #  #  #     #         #
+//  #   # ##### ####   ###   ###  #   #  #### ##### ####
+//
+//  PocketOS - resources - icons 32x32 1bpp
+//
+
 #pragma once
 
+// Includes
 #include "pocketos/resource.h"
 
 // ============================================================================
@@ -16,10 +27,10 @@
 
 namespace pocketos::resources {
 
-inline constexpr size_t ICON_COUNT =
-    static_cast<size_t>(PocketOSIcon::Count);
+inline constexpr size_t ICON_COUNT = static_cast<size_t>( PocketOSIcon::Count );
 inline constexpr size_t ICON_BYTES = 32u * 32u / 8u;
 
+// clang-format off
 inline constexpr char ICON_SOURCE[ICON_COUNT][32][33] = {
     { // Launcher
         "................................",
@@ -668,6 +679,7 @@ inline constexpr char ICON_SOURCE[ICON_COUNT][32][33] = {
         "................................",
     },
 };
+// clang-format on
 
 struct PackedIcons {
     uint8_t pixels[ICON_COUNT][ICON_BYTES] = {};
@@ -675,12 +687,11 @@ struct PackedIcons {
 
 constexpr PackedIcons pack_icons() {
     PackedIcons packed{};
-    for (size_t icon = 0; icon < ICON_COUNT; ++icon) {
-        for (size_t y = 0; y < 32; ++y) {
-            for (size_t x = 0; x < 32; ++x) {
-                if (ICON_SOURCE[icon][y][x] == '#') {
-                    packed.pixels[icon][y * 4u + x / 8u] |=
-                        static_cast<uint8_t>(0x80u >> (x & 7u));
+    for ( size_t icon = 0; icon < ICON_COUNT; ++icon ) {
+        for ( size_t y = 0; y < 32; ++y ) {
+            for ( size_t x = 0; x < 32; ++x ) {
+                if ( ICON_SOURCE[icon][y][x] == '#' ) {
+                    packed.pixels[icon][y * 4u + x / 8u] |= static_cast<uint8_t>( 0x80u >> ( x & 7u ) );
                 }
             }
         }
@@ -690,64 +701,62 @@ constexpr PackedIcons pack_icons() {
 
 inline constexpr PackedIcons ICON_PIXELS = pack_icons();
 
-#define POCKET_OS_ICON_SURFACE(name)                                      \
+#define POCKET_OS_ICON_SURFACE( name )                                      \
     {PocketOSSurfaceFormat::Mask1Bpp, 32, 32, ICON_BYTES,                 \
      ICON_PIXELS.pixels[static_cast<size_t>(PocketOSIcon::name)]}
 
 inline constexpr PocketOSSurface ICON_SURFACES[ICON_COUNT] = {
-    POCKET_OS_ICON_SURFACE(Launcher),
-    POCKET_OS_ICON_SURFACE(Video),
-    POCKET_OS_ICON_SURFACE(Audio),
-    POCKET_OS_ICON_SURFACE(Input),
-    POCKET_OS_ICON_SURFACE(Sensors),
-    POCKET_OS_ICON_SURFACE(Storage),
-    POCKET_OS_ICON_SURFACE(Network),
-    POCKET_OS_ICON_SURFACE(Serial),
-    POCKET_OS_ICON_SURFACE(DateTime),
-    POCKET_OS_ICON_SURFACE(Orientation),
-    POCKET_OS_ICON_SURFACE(Power),
-    POCKET_OS_ICON_SURFACE(Theme),
-    POCKET_OS_ICON_SURFACE(Log),
-    POCKET_OS_ICON_SURFACE(Performance),
-    POCKET_OS_ICON_SURFACE(Registry),
-    POCKET_OS_ICON_SURFACE(AppManager),
-    POCKET_OS_ICON_SURFACE(Animation),
-    POCKET_OS_ICON_SURFACE(Hello),
-    POCKET_OS_ICON_SURFACE(Restart),
+    POCKET_OS_ICON_SURFACE( Launcher ),
+    POCKET_OS_ICON_SURFACE( Video ),
+    POCKET_OS_ICON_SURFACE( Audio ),
+    POCKET_OS_ICON_SURFACE( Input ),
+    POCKET_OS_ICON_SURFACE( Sensors ),
+    POCKET_OS_ICON_SURFACE( Storage ),
+    POCKET_OS_ICON_SURFACE( Network ),
+    POCKET_OS_ICON_SURFACE( Serial ),
+    POCKET_OS_ICON_SURFACE( DateTime ),
+    POCKET_OS_ICON_SURFACE( Orientation ),
+    POCKET_OS_ICON_SURFACE( Power ),
+    POCKET_OS_ICON_SURFACE( Theme ),
+    POCKET_OS_ICON_SURFACE( Log ),
+    POCKET_OS_ICON_SURFACE( Performance ),
+    POCKET_OS_ICON_SURFACE( Registry ),
+    POCKET_OS_ICON_SURFACE( AppManager ),
+    POCKET_OS_ICON_SURFACE( Animation ),
+    POCKET_OS_ICON_SURFACE( Hello ),
+    POCKET_OS_ICON_SURFACE( Restart ),
 };
 
 #undef POCKET_OS_ICON_SURFACE
 
-#define POCKET_OS_ICON_IMAGE(name)                                        \
+#define POCKET_OS_ICON_IMAGE( name )                                        \
     {PocketOSImageType::Mask,                                             \
      &ICON_SURFACES[static_cast<size_t>(PocketOSIcon::name)]}
 
 inline constexpr PocketOSImage ICON_IMAGES[ICON_COUNT] = {
-    POCKET_OS_ICON_IMAGE(Launcher),
-    POCKET_OS_ICON_IMAGE(Video),
-    POCKET_OS_ICON_IMAGE(Audio),
-    POCKET_OS_ICON_IMAGE(Input),
-    POCKET_OS_ICON_IMAGE(Sensors),
-    POCKET_OS_ICON_IMAGE(Storage),
-    POCKET_OS_ICON_IMAGE(Network),
-    POCKET_OS_ICON_IMAGE(Serial),
-    POCKET_OS_ICON_IMAGE(DateTime),
-    POCKET_OS_ICON_IMAGE(Orientation),
-    POCKET_OS_ICON_IMAGE(Power),
-    POCKET_OS_ICON_IMAGE(Theme),
-    POCKET_OS_ICON_IMAGE(Log),
-    POCKET_OS_ICON_IMAGE(Performance),
-    POCKET_OS_ICON_IMAGE(Registry),
-    POCKET_OS_ICON_IMAGE(AppManager),
-    POCKET_OS_ICON_IMAGE(Animation),
-    POCKET_OS_ICON_IMAGE(Hello),
-    POCKET_OS_ICON_IMAGE(Restart),
+    POCKET_OS_ICON_IMAGE( Launcher ),
+    POCKET_OS_ICON_IMAGE( Video ),
+    POCKET_OS_ICON_IMAGE( Audio ),
+    POCKET_OS_ICON_IMAGE( Input ),
+    POCKET_OS_ICON_IMAGE( Sensors ),
+    POCKET_OS_ICON_IMAGE( Storage ),
+    POCKET_OS_ICON_IMAGE( Network ),
+    POCKET_OS_ICON_IMAGE( Serial ),
+    POCKET_OS_ICON_IMAGE( DateTime ),
+    POCKET_OS_ICON_IMAGE( Orientation ),
+    POCKET_OS_ICON_IMAGE( Power ),
+    POCKET_OS_ICON_IMAGE( Theme ),
+    POCKET_OS_ICON_IMAGE( Log ),
+    POCKET_OS_ICON_IMAGE( Performance ),
+    POCKET_OS_ICON_IMAGE( Registry ),
+    POCKET_OS_ICON_IMAGE( AppManager ),
+    POCKET_OS_ICON_IMAGE( Animation ),
+    POCKET_OS_ICON_IMAGE( Hello ),
+    POCKET_OS_ICON_IMAGE( Restart ),
 };
 
 #undef POCKET_OS_ICON_IMAGE
 
-static_assert(sizeof(ICON_PIXELS.pixels[0]) == 128,
-              "32x32 1 bpp icon must occupy 128 bytes");
+static_assert( sizeof( ICON_PIXELS.pixels[0] ) == 128, "32x32 1 bpp icon must occupy 128 bytes" );
 
 } // namespace pocketos::resources
-

@@ -1,4 +1,15 @@
+//
+//  #   # ##### ####  #####  ###
+//  #   #   #   #   # #     #   #
+//  #   #   #   #   # ####  #   #
+//   # #    #   #   # #     #   #
+//    #   ##### ####  #####  ###
+//
+//  PocketOS - video - history
+//
+
 #pragma once
+// Includes
 #include <stdint.h>
 
 namespace pocketos_app {
@@ -11,16 +22,14 @@ struct VideoHistory {
     int head = 0;
     bool started = false;
 
-    void sample(uint32_t now, float frame_ms) {
-        if (started && now-last_ms < 250u) return;
+    void sample( uint32_t now, float frame_ms ) {
+        if ( started && now - last_ms < 250u ) return;
         last_ms = now;
         started = true;
         samples[head] = frame_ms;
-        head = (head+1)%size;
+        head = ( head + 1 ) % size;
     }
 
-    float at(int i) const {
-        return samples[(head+i)%size];
-    }
+    float at( int i ) const { return samples[( head + i ) % size]; }
 };
 } // namespace pocketos_app

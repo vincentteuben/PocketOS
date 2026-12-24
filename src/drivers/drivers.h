@@ -1,5 +1,16 @@
+//
+//  ####  ####  ##### #   # ##### ####   ####
+//  #   # #   #   #   #   # #     #   # #
+//  #   # ####    #   #   # ####  ####   ###
+//  #   # #  #    #    # #  #     #  #      #
+//  ####  #   # #####   #   ##### #   # ####
+//
+//  PocketOS - drivers
+//
+
 #pragma once
 
+// Includes
 #include <stdint.h>
 
 #include "pocketos/pocket_os.h"
@@ -39,12 +50,12 @@ namespace pocketos {
 // driver path, inspect its prior values, and access the target-neutral ABI.
 class DriverContext {
 public:
-    DriverContext(PocketOS* os, const char* id): os_(os), id_(id) {}
+    DriverContext( PocketOS* os, const char* id ) : os_( os ), id_( id ) {}
 
-    void push(const char* key, const PocketOSValue& value);
-    bool own_bool(const char* key, bool fallback = false) const;
-    int own_int(const char* key, int fallback = 0) const;
-    const char* own_string(const char* key, const char* fallback = "") const;
+    void push( const char* key, const PocketOSValue& value );
+    bool own_bool( const char* key, bool fallback = false ) const;
+    int own_int( const char* key, int fallback = 0 ) const;
+    const char* own_string( const char* key, const char* fallback = "" ) const;
     PocketOSPlatformState& hw();
     PocketOSPlatform& platform();
     PocketOS* os() { return os_; }
@@ -54,8 +65,8 @@ private:
     const char* id_ = nullptr;
 };
 
-using DriverInitFn = bool (*)(DriverContext&);
-using DriverUpdateFn = void (*)(DriverContext&);
+using DriverInitFn = bool ( * )( DriverContext& );
+using DriverUpdateFn = void ( * )( DriverContext& );
 
 // Core schedules these descriptors; registration attaches the matching icon.
 struct DriverDescriptor {
@@ -68,22 +79,22 @@ struct DriverDescriptor {
     uint32_t last_ms = 0;
 };
 
-bool driver_video_init(DriverContext& context);
-void driver_video_update(DriverContext& context);
-bool driver_video_present(PocketOS& os);
-void driver_video_frame_complete(PocketOS& os, uint32_t now_ms, bool presented=true);
+bool driver_video_init( DriverContext& context );
+void driver_video_update( DriverContext& context );
+bool driver_video_present( PocketOS& os );
+void driver_video_frame_complete( PocketOS& os, uint32_t now_ms, bool presented = true );
 
-bool driver_audio_init(DriverContext& context);
-void driver_audio_update(DriverContext& context);
-bool driver_input_init(DriverContext& context);
-void driver_input_update(DriverContext& context);
-bool driver_sensors_init(DriverContext& context);
-void driver_sensors_update(DriverContext& context);
-bool driver_storage_init(DriverContext& context);
-void driver_storage_update(DriverContext& context);
-bool driver_network_init(DriverContext& context);
-void driver_network_update(DriverContext& context);
-bool driver_serial_init(DriverContext& context);
-void driver_serial_update(DriverContext& context);
+bool driver_audio_init( DriverContext& context );
+void driver_audio_update( DriverContext& context );
+bool driver_input_init( DriverContext& context );
+void driver_input_update( DriverContext& context );
+bool driver_sensors_init( DriverContext& context );
+void driver_sensors_update( DriverContext& context );
+bool driver_storage_init( DriverContext& context );
+void driver_storage_update( DriverContext& context );
+bool driver_network_init( DriverContext& context );
+void driver_network_update( DriverContext& context );
+bool driver_serial_init( DriverContext& context );
+void driver_serial_update( DriverContext& context );
 
 } // namespace pocketos

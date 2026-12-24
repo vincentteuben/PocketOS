@@ -1,5 +1,16 @@
+//
+//  ####   ###   #### #   # ##### #####  ###   ####
+//  #   # #   # #     #  #  #       #   #   # #
+//  ####  #   # #     ###   ####    #   #   #  ###
+//  #     #   # #     #  #  #       #   #   #     #
+//  #      ###   #### #   # #####   #    ###  ####
+//
+//  PocketOS - pocketos - version
+//
+
 #pragma once
 
+// Includes
 #include <stdint.h>
 
 #define POCKETOS_VERSION_MAJOR 1
@@ -19,11 +30,9 @@ constexpr PocketOSVersion POCKETOS_VERSION = {
     POCKETOS_VERSION_PATCH,
 };
 
-constexpr bool pocket_os_version_at_least(PocketOSVersion available,
-                                          PocketOSVersion required) {
+constexpr bool pocket_os_version_at_least( PocketOSVersion available, PocketOSVersion required ) {
     return available.major != required.major
         ? available.major > required.major
-        : (available.minor != required.minor
-               ? available.minor > required.minor
-               : available.patch >= required.patch);
+        : ( available.minor != required.minor ? available.minor > required.minor
+                                              : available.patch >= required.patch );
 }
