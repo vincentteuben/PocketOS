@@ -1,5 +1,6 @@
 #include "tab5_logic.h"
 #include "tab5_present_profile.h"
+#include "rotated_scanout.h"
 #include <vector>
 #include <cassert>
 #include <chrono>
@@ -155,8 +156,82 @@ static void acceleration(){
         MockAccel m{};FrameAccelerator ac{&m,mock_rotate};
         CHECK(present(ac,dst.data(),Pixels,r,{1,2,2,2},src.data(),Pixels,a.w,out)==PresentPath::Software);
         CHECK(m.calls==0);
+        CHECK(present(ac,dst.data(),Pixels,r,a,src.data(),Pixels,a.w,out,false)==PresentPath::Software);
+        CHECK(m.calls==0&&!ac.disabled&&dst==ref); // cost-choice CPU is not a hardware fault
         CHECK(present(ac,dst.data(),Pixels,r,a,src.data(),1,a.w,out)==PresentPath::Rejected);
         CHECK(m.calls==0);
+    }
+}
+static void rotation_cost_policy(){
+    RotationCosts costs;
+    CHECK(costs.prefer_ppa(true)&&!costs.prefer_ppa(false));
+    CHECK(costs.budget(Pixels,true)==Pixels/8); // conservative before calibration
+    costs.full(PresentPath::Software,100000);costs.full(PresentPath::Accelerated,30000);
+    CHECK(costs.prefer_ppa(true));
+    CHECK(costs.budget(Pixels,true)>0&&costs.budget(Pixels,true)<Pixels/4);
+    const size_t initial=costs.budget(Pixels,true);
+    costs.compare(24000,Pixels);costs.shadow(15000,Pixels);costs.partial(25000,Pixels/4);
+    CHECK(costs.diff_us==24000&&costs.shadow_us==15000&&costs.partial_cpu_us==100000);
+    CHECK(costs.budget(Pixels,true)<initial); // diff+shadow consume preparation headroom
+    CHECK(costs.budget(Pixels/16,true)>costs.budget(Pixels,true));
+    costs.compare(48000,Pixels);
+    CHECK(costs.diff_us==30000&&costs.budget(Pixels,true)==0);
+    CHECK(costs.budget(Pixels/16,true)>0); // small damage can still win
+    costs.compare(5,1);CHECK(costs.diff_us==30000); // tiny-call noise ignored
+    RotationCosts cpu;
+    cpu.full(PresentPath::Software,12000);cpu.full(PresentPath::Accelerated,31000);
+    CHECK(!cpu.prefer_ppa(true));
+    cpu.full(PresentPath::Software,42000);CHECK(cpu.cpu_us==19500);
+    for(int r:{90,180,270}){
+        const int w=width(r),h=height(r);const Rect full{0,0,w,h};
+        std::vector<uint16_t> logical(Pixels,0x1234),shadow(Pixels,0),expected(Pixels,0x1234);
+        std::vector<uint16_t> a(Pixels+2,0xa55a),b(Pixels+2,0xa55a);
+        RotatedScanout tracker;ScanoutPages pages;FrameAccelerator accel{};
+        CHECK(pages.init(a.data()+1,b.data()+1));
+        auto paint=[&](int x,int y,uint16_t c){
+            logical[size_t(y)*w+x]=c;
+            const size_t index=r==90?size_t(x)*720+719-y:r==180?size_t(1279-y)*720+719-x:size_t(1279-x)*720+y;
+            expected[index]=c;
+        };
+        auto draw=[&](const RotationPlan& plan){
+            auto* dst=pages.writable();CHECK(dst);
+            if(plan.work==RotationWork::Partial)CHECK(tracker.rotate_partial(plan,r,dst,logical.data()));
+            else {Rect out{};CHECK(present(accel,dst,Pixels,r,full,logical.data(),Pixels,w,out,false)==PresentPath::Software);}
+            CHECK(std::equal(dst,dst+Pixels,expected.begin()));CHECK(pages.submit(dst));
+            CHECK(pages.writable()==nullptr);CHECK(pages.complete());tracker.commit(plan,r,logical.data(),shadow.data());
+            CHECK(a.front()==0xa55a&&a.back()==0xa55a&&b.front()==0xa55a&&b.back()==0xa55a);
+        };
+        auto p=tracker.plan(r,full,logical.data(),shadow.data(),true,2048);
+        CHECK(p.rebase&&p.shadow_pixels==Pixels&&!p.compared_pixels);draw(p);
+        paint(1,2,0xf800);
+        p=tracker.plan(r,full,logical.data(),shadow.data(),false,2048);
+        CHECK(p.work==RotationWork::Full&&p.changed_pixels==1&&p.compared_pixels==Pixels);draw(p);
+        // Same tile repair should take the CPU partial path.
+        paint(2,3,0x07e0);
+        p=tracker.plan(r,full,logical.data(),shadow.data(),false,2048);
+        CHECK(p.work==RotationWork::Partial&&p.rotated_pixels==1024&&p.shadow_pixels==1024);draw(p);
+        // Identical damage uses no page. A changed pixel in a different tile
+        // would need that tile plus the stale one already at the budget.
+        p=tracker.plan(r,full,logical.data(),shadow.data(),false,1024);
+        CHECK(p.work==RotationWork::Skip&&p.changed_pixels==0&&p.compared_pixels==Pixels);
+        paint(65,1,0x001f);
+        p=tracker.plan(r,full,logical.data(),shadow.data(),false,1024);
+        CHECK(p.work==RotationWork::Full&&p.dense&&p.changed_pixels<0&&p.shadow_pixels==0);
+        CHECK(p.compared_pixels<=size_t(w)*2); // bail out at first differing tile
+        draw(p);
+        for(unsigned n=0;n<RotatedScanout::DenseCooldown;++n){
+            p=tracker.plan(r,full,logical.data(),shadow.data(),false,0);
+            CHECK(p.work==RotationWork::Full&&!p.rebase&&p.compared_pixels==0&&p.shadow_pixels==0);draw(p);
+        }
+        p=tracker.plan(r,full,logical.data(),shadow.data(),false,0);
+        CHECK(p.work==RotationWork::Full&&p.dense&&p.compared_pixels==0&&p.shadow_pixels==0);draw(p);
+        tracker.reset();
+        p=tracker.plan(r,full,logical.data(),shadow.data(),true,0);
+        CHECK(p.work==RotationWork::Full&&!p.rebase&&p.dense);draw(p);
+        tracker.reset();
+        p=tracker.plan(r,full,logical.data(),shadow.data(),true,2048);draw(p);
+        p=tracker.plan(r,full,logical.data(),shadow.data(),false,2048);
+        CHECK(p.work==RotationWork::Skip);pages.fault();CHECK(!pages.writable());
     }
 }
 static void rtc_power(){
@@ -252,7 +327,7 @@ static void board_orientation(){
     }
 }
 int main(){
-    touch_poll_policy();rotations();tiled_partial_rotation();present_telemetry();acceleration();rtc_power();storage();audio_shared();radio_gate();board_orientation();
+    touch_poll_policy();rotations();tiled_partial_rotation();present_telemetry();acceleration();rotation_cost_policy();rtc_power();storage();audio_shared();radio_gate();board_orientation();
     printf("Tab5 host logic: PASS (%d assertions)\n",checks);
     // Host-only CPU copy estimate. No ESP32-P4 performance claim.
     std::vector<uint16_t> src(Pixels,123),dst(Pixels);Rect out{};

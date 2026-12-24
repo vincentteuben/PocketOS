@@ -352,7 +352,13 @@ struct PocketOS::State {
 #endif
     PocketOSCoreMode core_mode=PocketOSCoreMode::SleepyCore;bool one_tick_complete=false;
     pocketos::RenderProfiler render_profiler;
-    bool video_frame_seen=false;uint32_t video_last_present_us=0;float video_frame_ms=0;
+    bool video_frame_seen=false,video_attempt_seen=false,video_rate_known=false;
+    uint32_t video_last_present_us=0,video_last_attempt_us=0;
+    float video_frame_ms=0,video_render_frame_ms=-1.0f,video_render_fps=-1.0f;
+    // Counts for the live VIDEO epoch (elapsed >= 1 second); presented
+    // remains mirrored in the historical frame_count field for compatibility.
+    pocketos::FrameCounts video_pending_counts{},video_last_counts{};
+    uint32_t video_service_epoch_ms=0;
 #ifdef POCKETOS_RAITH_LINUX
     bool host_perf_visible=false;
     float host_cpu_percent=-1.0f;

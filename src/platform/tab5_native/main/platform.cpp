@@ -132,6 +132,7 @@ struct Board {
     uint16_t *frame=nullptr,*stage=nullptr,*scratch=nullptr;
     ScanoutPages scanout;
     RotatedScanout rotated_scanout;
+    RotationCosts rotation_costs[4]{};
     uint32_t skipped_present=0;
     PresentTelemetry present_telemetry;
     SemaphoreHandle_t refresh_done=nullptr;
@@ -403,7 +404,11 @@ bool init(void*,PocketOSPlatformState* s){
             start=us(nullptr);
             const auto measured=present(b.accelerator,b.stage,Pixels,r,full,b.frame,Pixels,width(r),out);
             const uint32_t ppa_us=us(nullptr)-start;
-            if(measured==PresentPath::Accelerated){b.ppa_bench={cpu_us,ppa_us,1};ESP_LOGI(TAG,"ROTATE_BENCH r=%d cpu_us=%lu ppa_us=%lu",r,(unsigned long)cpu_us,(unsigned long)ppa_us);}
+            if(measured==PresentPath::Accelerated){
+                b.rotation_costs[r/90].full(PresentPath::Software,cpu_us);
+                b.rotation_costs[r/90].full(PresentPath::Accelerated,ppa_us);
+                b.ppa_bench={cpu_us,ppa_us,1};ESP_LOGI(TAG,"ROTATE_BENCH r=%d cpu_us=%lu ppa_us=%lu",r,(unsigned long)cpu_us,(unsigned long)ppa_us);
+            }
             else {ESP_LOGW(TAG,"PPA benchmark failed: CPU fallback");break;}
         }
         memset(b.frame,0,Pixels*2);memset(b.stage,0,Pixels*2);
@@ -586,6 +591,8 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
     size_t off=size_t(y)*stride+x;
     if(p!=b.frame+off)return;
     Rect damage{x,y,w,h},physical_damage{};
+    auto& costs=b.rotation_costs[b.rotation/90];
+    const bool ppa_available=b.accelerator.rotate&&!b.accelerator.disabled;
     // With panel-owned pages the IDF detects the address and skips its
     // CPU copy. A rotated frame needs one physical transform, directly
     // into the inactive panel page, never a further staging-to-LCD copy.
@@ -595,13 +602,16 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
         if(!page)return;
         auto route=PresentPath::Software;
         uint32_t rotate_us=0,diff_us=0,shadow_us=0;
+        size_t partial_budget=0;
         RotationPlan plan{};
         if(b.rotation!=0){
             // b.stage is otherwise unused on the panel-owned path; reuse
             // it as the last fenced logical shadow, no extra framebuffer.
             const uint32_t diff_start=us(nullptr);
-            plan=b.rotated_scanout.plan(b.rotation,damage,b.frame,b.stage,b.force_full);
+            partial_budget=costs.budget(size_t(damage.w)*damage.h,ppa_available);
+            plan=b.rotated_scanout.plan(b.rotation,damage,b.frame,b.stage,b.force_full,partial_budget);
             diff_us=us(nullptr)-diff_start;
+            costs.compare(diff_us,plan.compared_pixels);
             if(plan.work==RotationWork::Skip){
                 ++b.skipped_present;
                 b.present_telemetry.skip(diff_us);
@@ -613,7 +623,8 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
             }else{
                 plan.work=RotationWork::Full;plan.rotated_pixels=Pixels;
                 route=present(b.accelerator,page,Pixels,b.rotation,
-                    {0,0,width(b.rotation),height(b.rotation)},b.frame,Pixels,width(b.rotation),physical_damage);
+                    {0,0,width(b.rotation),height(b.rotation)},b.frame,Pixels,width(b.rotation),physical_damage,
+                    costs.prefer_ppa(ppa_available));
             }
             rotate_us=us(nullptr)-rotate_start;
             if(route==PresentPath::Rejected){b.rotated_scanout.reset();b.force_full=true;return;}
@@ -636,6 +647,9 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
         if(b.rotation!=0){
             b.rotated_scanout.commit(plan,b.rotation,b.frame,b.stage);
             shadow_us=us(nullptr)-fenced;
+            if(plan.work==RotationWork::Full)costs.full(route,rotate_us);
+            else costs.partial(rotate_us,plan.rotated_pixels);
+            costs.shadow(shadow_us,plan.shadow_pixels);
         }
         const uint32_t end=us(nullptr);
         b.present_telemetry.finish(true,b.rotation,route,rotate_us,submitted-submit_start,fenced-submitted);
@@ -656,6 +670,9 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
               (unsigned long)b.direct_count,(unsigned long long)(b.prepare_us/b.flip_count),
               (unsigned long long)(b.submit_us/b.flip_count),(unsigned long)b.flip_count,
               (unsigned long long)(b.fence_us/b.flip_count),(unsigned long)b.skipped_present);
+            if(b.rotation!=0)ESP_LOGI(TAG,"ROTATE_COST r=%d cpu_full_us=%lu ppa_full_us=%lu cpu_partial_equiv_us=%lu diff_equiv_us=%lu shadow_equiv_us=%lu budget_pixels=%lu",
+              b.rotation,(unsigned long)costs.cpu_us,(unsigned long)costs.ppa_us,(unsigned long)costs.partial_cpu_us,
+              (unsigned long)costs.diff_us,(unsigned long)costs.shadow_us,(unsigned long)partial_budget);
         }
         return;
     }
@@ -667,7 +684,8 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
     uint32_t rotate_us=0;
     if(!direct){
         const uint32_t rotate_start=us(nullptr);
-        route=present(b.accelerator,b.stage,Pixels,b.rotation,damage,p,Pixels-off,stride,physical_damage);
+        route=present(b.accelerator,b.stage,Pixels,b.rotation,damage,p,Pixels-off,stride,physical_damage,
+                      costs.prefer_ppa(ppa_available));
         rotate_us=us(nullptr)-rotate_start;
         if(route==PresentPath::Rejected)return;
         band=b.stage+size_t(physical_damage.y)*PW;
@@ -683,6 +701,7 @@ void blit(void*,int x,int y,int w,int h,const uint16_t* p,int stride){
     }
     b.force_full=false;
     const uint32_t end=us(nullptr),elapsed=end-start;
+    if(b.rotation!=0&&full)costs.full(route,rotate_us);
     b.present_telemetry.finish(false,b.rotation,route,rotate_us,end-submit_start,0);
     b.prepare_us+=submit_start-start;b.submit_us+=end-submit_start;
     if(direct)++b.direct_count;
@@ -782,6 +801,10 @@ extern "C" void app_main(){
     for(;;){
         const uint32_t before=b.flip_count;
         os->loop();
-        if(b.flip_count==before||(b.flip_count%16u)==0)platform.delay_ms(platform.user,1);
+        if(b.flip_count==before||(b.flip_count%16u)==0){
+            const uint32_t idle_start=us(nullptr);
+            platform.delay_ms(platform.user,1);
+            os->note_idle_us(us(nullptr)-idle_start);
+        }
     }
 }

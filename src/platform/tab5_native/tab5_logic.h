@@ -6,6 +6,15 @@
 #include <math.h>
 #include <atomic>
 
+// Keep the board driver at IDF's debug-friendly level; optimize only these
+// exact integer RGB565 hot functions for the pinned native GCC toolchain.
+// Host tests use their own compiler flags and Clang needs no GCC attribute.
+#if defined(ESP_PLATFORM) && defined(__GNUC__) && !defined(__clang__)
+#define POCKETOS_TAB5_ROTATION_HOT __attribute__((optimize("O3")))
+#else
+#define POCKETOS_TAB5_ROTATION_HOT
+#endif
+
 namespace tab5 {
 constexpr int PW=720, PH=1280;
 constexpr size_t Pixels=size_t(PW)*PH;
@@ -57,7 +66,7 @@ struct TouchPollPolicy {
 inline Rect physical_rect(int r,Rect a){switch(r){case 90:return {PW-a.y-a.h,a.x,a.h,a.w};case 180:return {PW-a.x-a.w,PH-a.y-a.h,a.w,a.h};case 270:return {a.y,PH-a.x-a.w,a.h,a.w};default:return a;}}
 // dst is the complete portrait staging frame, src points at the logical damage origin.
 // A false return never changes the destination. Strides and lengths are pixels.
-inline bool copy_damage(uint16_t* dst,size_t dn,int r,Rect a,const uint16_t* src,size_t sn,int stride,Rect& out){
+POCKETOS_TAB5_ROTATION_HOT inline bool copy_damage(uint16_t* dst,size_t dn,int r,Rect a,const uint16_t* src,size_t sn,int stride,Rect& out){
     if(!dst||!src||dn<Pixels||!logical_valid(r,a)||stride<a.w||stride>width(r))return false;
     if(sn<size_t(a.h-1)*size_t(stride)+size_t(a.w))return false;
     if(r==0){
@@ -106,11 +115,11 @@ struct FrameAccelerator {
 };
 enum class PresentPath { Rejected, Software, Accelerated };
 inline PresentPath present(FrameAccelerator& accelerator,uint16_t* dst,size_t dn,int r,Rect a,
-                           const uint16_t* src,size_t sn,int stride,Rect& out){
+                           const uint16_t* src,size_t sn,int stride,Rect& out,bool prefer_accelerator=true){
     if(!dst||!src||dn<Pixels||!logical_valid(r,a)||stride<a.w||stride>width(r)||
        sn<size_t(a.h-1)*size_t(stride)+size_t(a.w))return PresentPath::Rejected;
     if(r!=0&&a.x==0&&a.y==0&&a.w==width(r)&&a.h==height(r)&&stride==a.w&&
-       accelerator.rotate&&!accelerator.disabled){
+       prefer_accelerator&&accelerator.rotate&&!accelerator.disabled){
         const unsigned bit=1u<<unsigned(r/90);
         if(accelerator.rotate(accelerator.user,dst,src,r)){
             bool same=true;

@@ -31,9 +31,11 @@ zero when it is supported and did no measured work; unavailable stages report
 unknown. Platforms without a microsecond timing callback report the profiler unavailable.
 
 - The frame-level rows partition the measured interval: platform polling,
-  console, drivers, services, pre-draw work, app, SILK, present and other
-  (unattributed work, time between renders and idle). Do not add child rows to
-  the frame-level totals.
+  console, drivers, services, pre-draw work, app, SILK, present, explicitly measured
+  pacing delay (Idle), registry bridge publication (Bridge), and Other (remaining
+  elapsed time including uninstrumented work and scheduler interruptions).
+  Idle is wall time inside explicitly measured pacing delays, including the
+  native TAB5 outer-loop yield, not inferred CPU sleep or a scheduler trace. Do not add child rows to the frame-level totals.
 - The renderer breakdown covers explicit, disjoint engine calls that are
   instrumented in the vendored PocketOS engines or their callers. App other
   includes remaining app work and uninstrumented primitives. It is not a
@@ -75,7 +77,7 @@ second) measurement bucket, not lifetime averages.
 
 | Scope | Stage names |
 | --- | --- |
-| Frame interval | total, platform, console, driver, service, pre_draw, app, silk, present, other |
+| Frame interval | total, platform, console, driver, service, pre_draw, app, silk, present, idle, bridge, other |
 | App children | rasta, kehmra, fenix, clear_copy, app_other |
 | Present children | rotate, copy, cache, submit, dma_wait, diff, shadow, present_other |
 
@@ -94,10 +96,10 @@ as this shadow, so there is no new framebuffer. 32x32 tiles group changes;
 the writable page receives the union of current changes and repair tiles
 that only reached the previous front page. No writes are made to the active
 page. Identical pixels skip submission. Unknown history/orientation changes
-force a full rebase. Above one quarter of screen tile area, full PPA remains
-the preferred transform, with existing CPU fallback; dense updates suspend
-comparison for eight frames before probing again. Small updates rotate by
-the existing exact tiled CPU path. The whole panel pointer is still
+force a full rebase. The earlier fixed quarter-screen cutoff was replaced by the adaptive cost
+policy described below. Dense updates still suspend comparison for eight
+fenced presentations before probing again. Small updates rotate by the
+existing exact tiled CPU path. The whole panel pointer is still
 submitted and fenced; partial here describes rotation work, not an
 unverified partial MIPI DMA scanout. The fallback staging provider is
 unchanged. There is no new render thread or core. No speculative custom
@@ -131,6 +133,53 @@ only changed rows/caption. On a persistent fully retained logical page,
 no-op retention itself declares no damage. Pixel parity is independently
 checked on both pages for all three non-native rotations, including
 unchanged, sparse disjoint edits, erase, dense fallback and rebase.
+
+## Frame pacing and workload acceptance (follow-up sprint)
+
+A physical trace on `638da9b` showed approximately 42 FPS on the portrait
+Launcher and 40–42 FPS on the portrait profiler, but 7–25 FPS in the Video
+overview. Actual overview draw calls reached roughly 80–130 ms. Landscape
+reported about 3.8–4 successful presentations/s with 250 ms graph sampling;
+this is not equivalent to the maximum drawing or LCD refresh rate. Its no-damage
+profiler samples showed roughly 0.3 ms app work and zero rotation time. The
+128-attempt history also showed long tails during the overview. At 8,160
+presentations the firmware counters recorded 7,967 direct, 147 partial and
+46 PPA, with a cumulative mean of 57.482 ms for partial presentations. That
+mean is end-to-end including comparison, transform, submit, fence and shadow,
+not an isolated CPU rotation duration. Do not compare it as such to a PPA
+transform-only time. The prior full-PPA result motivates a conservative,
+measured route policy rather than a fixed 25% crossover assumption.
+
+The legacy `VIDEO/fps` is still successful presentations/s. Separate live
+`render_fps` (attempts/s) and `present_fps` (same meaning as `fps`) are published;
+`render_frame_ms` measures the attempt interval, while `frame_ms` remains the
+interval between actual successful presents. One completed one-second bucket
+contains `render_attempts`, `present_frames`, `skipped_no_damage`,
+`skipped_same_pixels` and `present_failed`. A provider without an outcome
+callback can report only the existing assumed-success submission semantics;
+this is not a panel refresh measurement. Skips are not failures. The selected
+profiler snapshot has the analogous `profile_`-prefixed rates and outcome
+counts over its last 128 attempts; these use the same capture identity as the
+percentile history. `profile_idle_*` records explicit pacing delay and
+`profile_bridge_*` measures registry bridge publication; remaining Other time
+is not automatically attributed to CPU load or RTOS scheduling.
+
+Full CPU and PPA rotation are now selected per orientation from the existing
+boot measurements and subsequent measured transform times. The exact partial
+route budgets comparison, CPU repair and shadow copies against 7/8 of the
+estimated full transform cost. A 25% maximum coverage (12.5% before calibration)
+is a ceiling, not a crossover claim. A comparison can stop before scanning the
+whole screen if the repair budget is exceeded, or be bypassed when predicted
+comparison alone is uneconomical. Only exact completed comparisons can skip
+identical content. The existing fence and single-core model are unchanged.
+
+For exact full-scene retention, a matching complete key on the fenced
+read-only front page also means no submission is required in native portrait.
+A stale alternate page is untouched until a genuine edit; its logical restore
+still reads from the front and never writes to the front. An exact whole-scene
+match (not merely a prefix match) is required, and overlay damage invalidates
+the retained scene. Small independent RGB565 fixtures verify the unchanged
+back page, untouched visible front, subsequent real edit and buffer guards.
 
 ## Performance improvements and verification
 
@@ -167,12 +216,34 @@ Compare equal framebuffer hashes and the warmed host frame times. Do not
 interpret host wall-clock measurements as device FPS; run `sh build.sh fast`
 and native target CI separately, then repeat the physical acceptance on TAB5.
 
+## Reproducible motion benchmark
+
+In Video, cycle the middle footer button (or Enter) through Workload, Rates
+and Benchmark. Rates distinguishes selected capture attempt and successful
+present rates and outcome counts. Benchmark selects Live and starts a fixed
+64-cell motion pattern in an orientation-independent square, 40% of the
+short screen edge (288×288 on TAB5). Tap Pause/Resume (or Up) to stop/start
+its motion; tap Full motion/Sparse motion (or Down) to change the pattern.
+Full motion changes the square on every attempt; sparse mode moves a marker
+across two cells. The same geometry is used in each orientation. The displayed
+live phase timings refresh once per second to avoid constantly redrawing
+the instrumentation. The selected Live history is still a rolling System
+window: after changing views it includes subsequent non-benchmark attempts.
+Use the on-benchmark rates and serial trace for isolated motion comparison.
+This is a controlled workload, not a measurement of full-screen video
+decoding or the panel refresh rate.
+
 ## Physical acceptance checklist
 
 - Flash the tested branch using the documented [native TAB5 target](../src/platform/tab5_native/README.md).
 - Open System Video, capture live portrait and both landscape orientations; also capture Workload after a steady run.
 - Compare P95/P99, changed/rotated fractions, full/partial/skipped counters and visually check both alternating pages. Scrolling, FENIX and full-screen motion must remain pixel-correct.
   Check the total/child partition and that PPA or CPU is labeled correctly.
+- Run Benchmark in Full and Sparse motion for 15–30 seconds each in portrait
+  and landscape; compare on-benchmark render/present rates and skips, plus
+  timing breakdowns and the serial trace. P95/P99 is a rolling attempt
+  history, not a frozen benchmark sample. Pause to check that redundant presentations disappear after
+  the telemetry settles.
 - Run Launcher and each FENIX view for several seconds; check the corresponding
   captured app and orientation in the profiler after returning to System.
 - Swipe pages, rotate, change light/dark theme and show/dismiss SILK overlays.

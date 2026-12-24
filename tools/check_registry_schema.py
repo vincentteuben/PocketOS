@@ -57,7 +57,7 @@ for p in Path('src/apps').rglob('*.cpp'):
         if controls.get(path)!=typ.capitalize():errors.append(f'{p}: undeclared or wrongly typed public write {path}')
 if errors:
     print('\n'.join(errors),file=sys.stderr);sys.exit(1)
-units={'fps':'FPS','target_fps':'FPS','frame_ms':'ms','uptime_ms':'ms','draw_us':'us','loop_us':'us','blit_us':'us',
+units={'fps':'FPS','target_fps':'FPS','render_fps':'FPS','present_fps':'FPS','profile_render_fps':'FPS','profile_present_fps':'FPS','frame_ms':'ms','render_frame_ms':'ms','uptime_ms':'ms','draw_us':'us','loop_us':'us','blit_us':'us',
        'video_bytes':'B','state_bytes':'B','state_capacity':'B','framebuffer_bytes':'B','heap_total_bytes':'B','heap_free_bytes':'B',
        'cpu_mhz':'MHz','workload_pct':'%','cpu_load_pct':'%','brightness':'%','volume':'%','percent':'%','mv':'mV',
        'total_mb':'MiB','free_mb':'MiB','mb':'legacy target-defined','rotation':'degrees','orientation':'degrees','roll':'degrees','pitch':'degrees',

@@ -1,0 +1,147 @@
+#pragma once
+
+// These fixtures exercise real Core/VIDEO paths with a synthetic clock and
+// controlled display outcome. They are transport/accounting tests, not panel
+// FPS or DMA acceptance.
+
+TEST(VideoRate_CountsEachAttemptByOutcomeAndExpiresEmptyEpoch){
+    using namespace pocketos;
+    TestPlatformState st;
+    auto p=make_platform(st);
+    // 0 = success, 1 = provider proved identical pixels, 2 = failure.
+    p.video_present_profile=[](void* u,PocketOSPresentProfile* d){
+        const int mode=fixture(u).restarts;
+        if(mode==2)return false;
+        d->skipped=mode==1;
+        d->changed_permille=d->skipped?0:100;
+        return true;
+    };
+    PocketOS os(p);EXPECT_TRUE(os.init());
+    auto& s=*os.state_;
+    auto& g=s.graphics;
+    auto& r=s.service_registry;
+    EXPECT_EQ(r.get_int("/VIDEO/render_attempts"),-1);
+    EXPECT_EQ(r.get_float("/VIDEO/render_fps"),-1.0f);
+    EXPECT_EQ(r.get_float("/VIDEO/present_fps"),-1.0f);
+    EXPECT_EQ(r.get_float("/VIDEO/render_frame_ms"),-1.0f);
+    EXPECT_EQ(r.get_int("/VIDEO/profile_render_attempts"),-1);
+    const auto attempt=[&](uint32_t ms,bool damage,int mode,PresentOutcome expected){
+        st.ms=ms;st.us=ms*1000;st.restarts=mode;
+        g.begin_frame();if(damage)g.pixel(1,1,uint16_t(ms));
+        const int before=st.blits;
+        const bool sent=driver_video_present(os);
+        EXPECT_EQ(sent,expected==PresentOutcome::Presented);
+        EXPECT_EQ(s.render_profiler.outcome,expected);
+        EXPECT_EQ(st.blits-before,damage?1:0);
+        driver_video_frame_complete(os,ms,sent);
+    };
+    attempt(100,true,0,PresentOutcome::Presented);
+    attempt(200,false,0,PresentOutcome::NoDamage);
+    attempt(300,true,1,PresentOutcome::SamePixels);
+    attempt(400,true,2,PresentOutcome::Failed);
+    EXPECT_EQ(s.frame_count,1u);
+    EXPECT_EQ(s.video_pending_counts.attempts(),4u);
+    EXPECT_EQ(s.video_pending_counts.get(PresentOutcome::NoDamage),1u);
+    st.ms=1000;st.us=1000000;
+    DriverContext driver(&os,"VIDEO");driver_video_update(driver);
+    ServiceContext service(&os,"VIDEO");service_video_update(service);
+    EXPECT_EQ(r.get_float("/VIDEO/fps"),1.0f); // existing key = presentations
+    EXPECT_EQ(r.get_float("/VIDEO/present_fps"),1.0f);
+    EXPECT_EQ(r.get_float("/VIDEO/render_fps"),4.0f);
+    EXPECT_EQ(r.get_float("/VIDEO/render_frame_ms"),100.0f);
+    EXPECT_EQ(r.get_int("/VIDEO/render_attempts"),4);
+    EXPECT_EQ(r.get_int("/VIDEO/present_frames"),1);
+    EXPECT_EQ(r.get_int("/VIDEO/skipped_no_damage"),1);
+    EXPECT_EQ(r.get_int("/VIDEO/skipped_same_pixels"),1);
+    EXPECT_EQ(r.get_int("/VIDEO/present_failed"),1);
+    EXPECT_EQ(s.video_pending_counts.attempts(),0u);
+    EXPECT_FALSE(os.app_service_set_checked("VIDEO","render_fps",PocketOSValue::real(99)));
+    EXPECT_FALSE(os.app_service_set_checked("VIDEO","present_frames",PocketOSValue::integer(99)));
+    // No calls to render in the next epoch: driver tick must expire stale rates.
+    st.ms=2000;st.us=2000000;driver_video_update(driver);service_video_update(service);
+    EXPECT_EQ(r.get_float("/VIDEO/fps"),0.0f);
+    EXPECT_EQ(r.get_float("/VIDEO/render_fps"),0.0f);
+    EXPECT_EQ(r.get_int("/VIDEO/render_attempts"),0);
+    EXPECT_EQ(r.get_int("/VIDEO/present_failed"),0);
+}
+
+TEST(VideoRate_HistoryRetainsAllOutcomesWithoutMixingStageRoutes){
+    using namespace pocketos;using O=PresentOutcome;using P=ProfileStage;
+    FrameHistory history;
+    EXPECT_EQ(history.render_fps(),-1.0f);
+    EXPECT_EQ(history.present_fps(),-1.0f);
+    history.add(10000,O::Presented);history.add(10000,O::NoDamage);
+    history.add(10000,O::SamePixels);history.add(10000,O::Failed);
+    EXPECT_EQ(history.render_fps(),100.0f);EXPECT_EQ(history.present_fps(),25.0f);
+    for(unsigned i=4;i<FrameHistory::Capacity;++i)history.add(10000,O::NoDamage);
+    EXPECT_EQ(history.count,FrameHistory::Capacity);
+    EXPECT_EQ(history.frames.attempts(),FrameHistory::Capacity);
+    history.add(10000,O::SamePixels); // evicts the sole Presented attempt
+    EXPECT_EQ(history.frames.get(O::Presented),0u);EXPECT_EQ(history.present_fps(),0.0f);
+    EXPECT_EQ(history.frames.get(O::SamePixels),2u);
+    EXPECT_EQ(history.frames.get(O::NoDamage),FrameHistory::Capacity-3);
+    EXPECT_EQ(history.frames.attempts(),FrameHistory::Capacity);
+    EXPECT_EQ(history.elapsed_us,uint64_t(FrameHistory::Capacity)*10000u);
+
+    ProfileWindow w;ProfileSample a,b;
+    static constexpr char APP[]="FENIX";
+    a[P::Total]=20000;a[P::Present]=10000;a.rotate_path=2;a.outcome=O::Presented;
+    b[P::Total]=10000;b[P::Present]=500;b.rotate_path=0;b.outcome=O::NoDamage;
+    w.add(APP,0,100,a,true,1);w.add(APP,0,110,b,false,2);
+    EXPECT_EQ(w.samples,1u); // route-specific timing stats do not mix
+    EXPECT_EQ(w.stages[profile_index(P::Present)].average(w.samples),500);
+    EXPECT_EQ(w.history.count,2u);
+    EXPECT_EQ(w.history.frames.get(O::Presented),1u);
+    EXPECT_EQ(w.history.frames.get(O::NoDamage),1u);
+    EXPECT_TRUE(w.history.render_fps()>66.6f&&w.history.render_fps()<66.7f);
+    EXPECT_TRUE(w.history.present_fps()>33.3f&&w.history.present_fps()<33.4f);
+    w.add(APP,90,120,b,false,3);
+    EXPECT_EQ(w.history.count,1u); // new orientation is a new history
+    EXPECT_EQ(w.history.frames.get(O::Presented),0u);
+}
+
+TEST(VideoRate_CoreAndPlatformPacingAreExplicitNonOverlappingStages){
+    using namespace pocketos;using P=ProfileStage;
+    TestPlatformState st;auto p=make_platform(st);
+    p.delay_ms=[](void* u,uint32_t ms){auto& f=fixture(u);f.ms+=ms;f.us+=ms*1000u;};
+    PocketOS os(p);EXPECT_TRUE(os.init());os.state_->boot_active=false;
+    os.set_animations_enabled(false);EXPECT_TRUE(os.app_launch("HELLO"));
+    os.state_->silk.finish_motion(os);os.set_core_mode(PocketOSCoreMode::SleepyCore);
+    os.note_idle_us(9999); // before first measured interval: must be ignored
+    st.ms=20;st.us=20000;os.loop();
+    const auto& w=os.state_->render_profiler.selected(0);
+    EXPECT_EQ(w.stages[profile_index(P::Idle)].last,0);
+    EXPECT_EQ(st.ms,40u); // core requested 20 ms delay, now in next interval
+    st.ms+=1;st.us+=1000;os.note_idle_us(1000); // outer platform yield
+    os.loop();
+    EXPECT_EQ(w.stages[profile_index(P::Total)].last,21000);
+    EXPECT_EQ(w.stages[profile_index(P::Idle)].last,21000);
+    EXPECT_EQ(w.stages[profile_index(P::Bridge)].last,0);
+    EXPECT_EQ(w.stages[profile_index(P::Other)].last,0);
+    int32_t sum=0;
+    for(unsigned i=profile_index(P::Platform);i<=profile_index(P::Other);++i)sum+=w.stages[i].last;
+    EXPECT_EQ(sum,w.stages[profile_index(P::Total)].last);
+    EXPECT_EQ(w.history.frames.attempts(),2u);
+    ServiceContext service(&os,"VIDEO");
+    EXPECT_TRUE(os.app_service_set_checked("VIDEO","profile_mode",PocketOSValue::integer(1)));
+    service_video_update(service);
+    EXPECT_EQ(os.state_->service_registry.get_int("/VIDEO/profile_idle_us"),21000);
+    EXPECT_EQ(os.state_->service_registry.get_int("/VIDEO/profile_render_attempts"),2);
+}
+
+TEST(VideoRate_NoClockLeavesNewTelemetryUnknownRatherThanInventingZero){
+    using namespace pocketos;
+    TestPlatformState st;auto p=make_platform(st);p.millis=nullptr;p.micros=nullptr;
+    PocketOS os(p);EXPECT_TRUE(os.init());os.state_->boot_active=false;
+    os.set_animations_enabled(false);os.set_core_mode(PocketOSCoreMode::NoBrakes);
+    os.loop();os.loop();
+    auto& r=os.state_->service_registry;
+    ServiceContext service(&os,"VIDEO");service_video_update(service);
+    EXPECT_EQ(r.get_float("/VIDEO/fps"),0.0f); // historical fallback
+    EXPECT_EQ(r.get_float("/VIDEO/render_fps"),-1.0f);
+    EXPECT_EQ(r.get_float("/VIDEO/present_fps"),-1.0f);
+    EXPECT_EQ(r.get_int("/VIDEO/render_attempts"),-1);
+    EXPECT_EQ(r.get_int("/VIDEO/profile_render_attempts"),-1);
+    EXPECT_EQ(r.get_float("/VIDEO/profile_render_fps"),-1.0f);
+    EXPECT_EQ(r.get_int("/VIDEO/profile_idle_us"),-1);
+}

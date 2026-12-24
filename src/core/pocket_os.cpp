@@ -150,6 +150,7 @@ void PocketOS::loop(){
             const uint32_t draw_end=tick();
             state_->draw_us=draw_end-draw_start;
             profiler.present={};
+            profiler.outcome=pocketos::PresentOutcome::Failed;
 #if POCKET_OS_DRIVER_VIDEO
             const bool presented=pocketos::driver_video_present(*this);
 #else
@@ -163,7 +164,7 @@ void PocketOS::loop(){
                 profiler.accumulate(Stage::Present,present_end-draw_end);
             }
 #if POCKET_OS_DRIVER_VIDEO
-            pocketos::driver_video_frame_complete(*this,now,presented);
+            pocketos::driver_video_frame_complete(*this,clock_millis(),presented);
 #else
             (void)presented;
 #endif
@@ -177,8 +178,13 @@ void PocketOS::loop(){
     const uint32_t loop_end=tick();
     state_->loop_us=loop_end-loop_start;
     if(profiling&&!rendered_app)profiler.accumulate(Stage::PreDraw,loop_end-service_end);
-    if(now-state_->last_bridge_ms>=50){state_->last_bridge_ms=now;pocketos::publish_core_bridge(*this);}
+    uint32_t bridge_us=0;
+    const bool bridge_due=now-state_->last_bridge_ms>=50;
+    const uint32_t bridge_start=phase_tick();
+    if(bridge_due){state_->last_bridge_ms=now;pocketos::publish_core_bridge(*this);}
     const uint32_t bridge_end=phase_tick();
+    if(bridge_due)bridge_us=bridge_end-bridge_start;
+    if(profiling)profiler.accumulate(Stage::Bridge,bridge_us);
     if(profiling&&rendered_app){
         const unsigned slot=pocketos::str_eq(rendered_app,"LAUNCHER")?pocketos::RenderProfiler::Launcher:
             (pocketos::str_eq(rendered_app,"SYSTEM")||pocketos::str_eq(rendered_app,"BOOT")||pocketos::str_eq(rendered_app,"SILK"))?
@@ -190,22 +196,35 @@ void PocketOS::loop(){
         state_->last_profile_ms=now;
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","active_app %s",rendered_app);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","platform_us %lu",(unsigned long)(platform_end-loop_start));
-        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","console_us %lu drv_us %lu",
-            (unsigned long)(console_end-platform_end),(unsigned long)(driver_end-console_end));
-        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","svc_us %lu pre_draw_us %lu",
-            (unsigned long)(service_end-driver_end),(unsigned long)pre_draw_us);
-        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","app_us %lu silk_us %lu",(unsigned long)app_us,(unsigned long)silk_us);
-        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","bridge_us %lu",(unsigned long)(bridge_end-loop_end));
+        // The serial mailbox stores 39 characters including its 13-char
+        // prefix. Preserve traditional paired fields only when they fit.
+        const auto log_pair=[&](const char* a,uint32_t av,const char* b,uint32_t bv){
+            char line[48];
+            const int n=snprintf(line,sizeof(line),"%s %lu %s %lu",a,(unsigned long)av,b,(unsigned long)bv);
+            if(n>=0&&n<=26)pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","%s",line);
+            else{
+                pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","%s %lu",a,(unsigned long)av);
+                pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","%s %lu",b,(unsigned long)bv);
+            }
+        };
+        log_pair("console_us",console_end-platform_end,"drv_us",driver_end-console_end);
+        log_pair("svc_us",service_end-driver_end,"pre_draw_us",pre_draw_us);
+        log_pair("app_us",app_us,"silk_us",silk_us);
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","bridge_us %lu",(unsigned long)bridge_us);
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","total_us %lu",(unsigned long)(bridge_end-loop_start));
         const auto& work=profiler.selected(0);
         const auto last=[&](Stage stage){return work.stages[pocketos::profile_index(stage)].last;};
         int32_t p95=-1,p99=-1;work.history.percentile(p95,p99);
-        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","p95_us %ld p99_us %ld n %lu",
-            (long)p95,(long)p99,(unsigned long)work.history.count);
-        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","changed_permille %ld rotated_permille %ld skipped %d",
-            (long)work.changed_permille,(long)work.rotated_permille,int(work.skipped));
-        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","diff_us %ld shadow_us %ld",
-            (long)last(Stage::Diff),(long)last(Stage::Shadow));
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","p95_us %ld",(long)p95);
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","p99_us %ld",(long)p99);
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","history_n %lu",(unsigned long)work.history.count);
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","changed_permille %ld",(long)work.changed_permille);
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","rotated_permille %ld",(long)work.rotated_permille);
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","skipped %d",int(work.skipped));
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","diff_us %ld",(long)last(Stage::Diff));
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","shadow_us %ld",(long)last(Stage::Shadow));
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","idle_us %ld",(long)last(Stage::Idle));
+        pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","residual_us %ld",(long)last(Stage::Other));
 #if defined(POCKETOS_GRAPHICS_RETAINED_REGIONS) && POCKETOS_GRAPHICS_RETAINED_REGIONS
         pocketos::core_log(*this,pocketos::LogLevel::Debug,"PERF","retained_hits %lu",
             (unsigned long)state_->graphics.retained_hits());
@@ -218,8 +237,18 @@ void PocketOS::loop(){
 #endif
     if(state_->core_mode==PocketOSCoreMode::SleepyCore&&platform_.delay_ms){
         const uint32_t budget=1000000u/(uint32_t)pocketos::clamp_int(state_->target_fps,10,60);
-        if(state_->loop_us+1000u<budget)platform_.delay_ms(platform_.user,(budget-state_->loop_us)/1000u);
+        if(state_->loop_us+1000u<budget){
+            const uint32_t idle_start=profiling?tick():0u;
+            platform_.delay_ms(platform_.user,(budget-state_->loop_us)/1000u);
+            if(profiling)profiler.accumulate(Stage::Idle,tick()-idle_start);
+        }
     }
+}
+
+void PocketOS::note_idle_us(uint32_t elapsed_us){
+    if(!state_||!platform_.micros||!POCKET_OS_SERVICE_VIDEO)return;
+    auto& profiler=state_->render_profiler;
+    if(profiler.started)profiler.accumulate(pocketos::ProfileStage::Idle,elapsed_us);
 }
 
 void PocketOS::set_target_fps(int fps){state_->target_fps=pocketos::clamp_int(fps,10,60);invalidate();}

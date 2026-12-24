@@ -82,7 +82,7 @@
 // Cache large System telemetry glyphs in external RAM as well.
 #define POCKETOS_GRAPHICS_LARGE_GLYPH_CACHE_SLOTS 16
 #define POCKETOS_VIDEO_PROFILE_DRAW 1
-#define POCKETOS_SERVICE_REGISTRY_CAPACITY 400
+#define POCKETOS_SERVICE_REGISTRY_CAPACITY 432
 // Bound registry probes on PSRAM-heavy targets; keep tiny targets unchanged.
 #define POCKETOS_REGISTRY_HASH_INDEX 1
 #define POCKETOS_STATE_STORAGE_BYTES 131072

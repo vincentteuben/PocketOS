@@ -100,8 +100,11 @@ page change stays inside SYSTEM. The advanced Hardware workstation, benchmark
 and Theme editor retain their respective application routes; the Accelerometer
 page opens the existing Level tool when available. On Video, the footer
 Profiler action (or Enter) cycles overview, frame, loop, renderer, present and
-workload breakdowns, then returns to overview. In the profiler, tap the source button
-or press Up/Down to select Live, Last app or Launcher samples; Left/Right and
+workload and rates breakdowns, then the continuous Benchmark, and returns to
+overview. In the profiler, tap the source button or press Up/Down to select
+Live, Last app or Launcher samples. Benchmark starts in Live and running;
+its two top buttons (or Up and Down) toggle motion/pause and full/sparse
+patterns. Left/Right and
 the outer footer buttons still change System pages. SILK's configurable
 horizontal actions still take precedence, as do the common HOME/PULSE gestures.
 Old diagnostic IDs remain individually callable by console, but the launcher

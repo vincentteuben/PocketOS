@@ -26,6 +26,11 @@ struct State {
     VideoHistory video_history{};
     VideoView video_view=VideoView::Overview;
     VideoView previous_video_view=VideoView::Overview;
+    uint32_t benchmark_phase=0;
+    bool benchmark_running=true,benchmark_sparse=false;
+    uint32_t benchmark_sample_ms=0;
+    int32_t benchmark_app=-1,benchmark_present=-1,benchmark_rotate=-1;
+    bool benchmark_sampled=false;
 };
 
 Capabilities available(PocketOSAppContext& c){
@@ -268,17 +273,42 @@ void storage(PocketOSAppContext& c,const Layout& l){
 // value. No extra framebuffer, large app-local storage, or hardware dependency.
 // Per-page retention already invalidates on overlapping SILK overlays,
 // orientation changes, animation, and raw framebuffer access.
-struct VideoScene {
-    uint32_t fps=0,frame=0,scale=0;
-    int brightness=0,width=0,height=0,orientation=0;
-    uint16_t heights[VideoHistory::length]={};
-    uint32_t key[24]={};
+// A common immutable prefix separates each screen's chrome from its values.
+// Keys are exact, never hashed, and fit in the two existing retained regions.
+struct VideoChrome {
+    uint32_t magic;
+    uint16_t colors[5];
+    uint8_t index,count;
 };
-
+VideoChrome video_chrome(PocketOSAppContext& c,int index,int count,uint32_t magic){
+    return {magic,{bg(c),surface(c),ink(c),muted(c),accent(c)},
+            static_cast<uint8_t>(index),static_cast<uint8_t>(count)};
+}
+struct VideoRates {
+    int32_t render,present,no_damage,same_pixels,failed;
+};
+VideoRates video_rates(PocketOSAppContext& c){
+    return {video_tenths(c.service_float("VIDEO","render_fps",-1)),
+            video_tenths(c.service_float("VIDEO","present_fps",c.service_float("VIDEO","fps",-1))),
+            c.service_int("VIDEO","skipped_no_damage",-1),c.service_int("VIDEO","skipped_same_pixels",-1),
+            c.service_int("VIDEO","present_failed",-1)};
+}
+struct VideoScene {
+    VideoChrome chrome;
+    VideoRates rates;
+    int32_t frame;
+    uint32_t scale;
+    int32_t brightness,width,height,orientation;
+    uint16_t heights[VideoHistory::length];
+};
+static_assert(sizeof(VideoScene)<=128,"retained Video overview key capacity");
 VideoScene video_scene(PocketOSAppContext& c,const Layout& l,const State& s,
                        int index,int count){
-    VideoScene v{};
-    v.fps=s.video_history.fps;v.frame=s.video_history.latest();
+    VideoScene v;
+    memset(&v,0,sizeof(v));
+    v.chrome=video_chrome(c,index,count,0x5359564f); // SYVO
+    v.rates=video_rates(c);
+    v.frame=s.video_history.latest_known?static_cast<int32_t>(s.video_history.latest()):-1;
     v.scale=s.video_history.scale();
     v.brightness=c.service_int("VIDEO","brightness");
     v.width=c.service_int("VIDEO","width",c.width());
@@ -288,31 +318,42 @@ VideoScene video_scene(PocketOSAppContext& c,const Layout& l,const State& s,
     const int thickness=smaller(l.scale(3),larger(1,plot.h/4));
     for(int i=0;i<VideoHistory::length;++i)
         v.heights[i]=static_cast<uint16_t>(s.video_history.offset(i,plot.h-thickness,v.scale));
-    v.key[0]=0x5359564f; // "SYVO", distinct from other retained regions
-    v.key[1]=uint32_t(bg(c))|(uint32_t(surface(c))<<16);
-    v.key[2]=uint32_t(ink(c))|(uint32_t(muted(c))<<16);
-    v.key[3]=uint32_t(accent(c))|(uint32_t(index)<<16)|(uint32_t(count)<<24);
-    v.key[4]=v.fps;v.key[5]=v.frame;v.key[6]=v.scale;
-    v.key[7]=static_cast<uint32_t>(v.brightness);
-    v.key[8]=static_cast<uint32_t>(v.width);v.key[9]=static_cast<uint32_t>(v.height);
-    v.key[10]=static_cast<uint32_t>(v.orientation);
-    for(int i=0;i<VideoHistory::length;i+=2)
-        v.key[11+i/2]=uint32_t(v.heights[i])|(uint32_t(v.heights[i+1])<<16);
     return v;
 }
 
-void video(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
-    char value[64];snprintf(value,sizeof(value),"%lu.%lu FPS",
-        (unsigned long)(v.fps/10),(unsigned long)(v.fps%10));
-    label(c,l.ref(18,42,324,57),value,l.font(42),ink(c));
-    snprintf(value,sizeof(value),"%lu.%lu ms | %d%% brightness",
-        (unsigned long)(v.frame/10),(unsigned long)(v.frame%10),v.brightness);
-    label(c,l.ref(18,99,324,19),value,l.font(13),muted(c));
-    snprintf(value,sizeof(value),"%dx%d | %d DEG | 0-%lu ms",v.width,v.height,
-        v.orientation,(unsigned long)(v.scale/10));
-    label(c,l.ref(18,118,324,14),value,l.font(10),muted(c));
+void video_rate(PocketOSAppContext& c,const Layout& l,int col,int32_t fps){
+    const Rect r=column(l.ref(18,56,324,36),col,2);
+    char value[24];rate_value(value,sizeof(value),fps);
+    flat(c,r,bg(c));
+    label(c,r.inset(l.scale(3)),value,l.font(28),ink(c));
+}
+bool skips_changed(const VideoRates& a,const VideoRates& b){
+    return a.no_damage!=b.no_damage||a.same_pixels!=b.same_pixels||a.failed!=b.failed;
+}
+void video_skips(PocketOSAppContext& c,const Layout& l,const VideoRates& r){
+    const Rect box=l.ref(18,93,324,17);
+    char nd[16],same[16],failed[16],value[96];
+    count_value(nd,sizeof(nd),r.no_damage);count_value(same,sizeof(same),r.same_pixels);count_value(failed,sizeof(failed),r.failed);
+    snprintf(value,sizeof(value),"Skips/window %s no damage + %s same | Fail %s",nd,same,failed);
+    flat(c,box,bg(c));label(c,box.inset(1),value,l.font(11),muted(c));
+}
+void video_interval(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
+    const Rect box=l.ref(18,111,324,12);
+    char value[80],interval[20];rate_value(interval,sizeof(interval),v.frame);
+    snprintf(value,sizeof(value),"%s ms interval | %ld%% brightness",interval,(long)v.brightness);
+    flat(c,box,bg(c));label(c,box,value,l.font(10),muted(c));
+}
+void video_geometry(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
+    const Rect box=l.ref(18,123,324,13);
+    char value[96];snprintf(value,sizeof(value),"%ldx%ld | %ld DEG | 0-%lu ms",(long)v.width,(long)v.height,
+        (long)v.orientation,(unsigned long)(v.scale/10));
+    flat(c,box,bg(c));label(c,box,value,l.font(10),muted(c));
+}
+void video_graph(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
     const Rect graph=l.ref(18,136,324,67);
-    paint(c,graph,l.scale(6),surface(c));
+    // Repaint just the graph panel, including rounded AA edges. The rest of
+    // the frame stays exactly as it was. Never stack AA on its old pixels.
+    flat(c,graph,bg(c));paint(c,graph,l.scale(6),surface(c));
     const Rect plot=graph.inset(l.scale(6));
     if(plot.w<4||plot.h<4)return;
     for(int line=1;line<=3;++line){
@@ -328,26 +369,115 @@ void video(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
         for(int t=0;t<thickness;++t)c.ui_line(x0,point_y(i-1)+t,x1,point_y(i)+t,accent(c));
     }
 }
+void video(PocketOSAppContext& c,const Layout& l,const VideoScene& v){
+    label(c,l.ref(18,42,162,14),"Render FPS",l.font(11),muted(c));
+    label(c,l.ref(180,42,162,14),"Present FPS",l.font(11),muted(c));
+    video_rate(c,l,0,v.rates.render);video_rate(c,l,1,v.rates.present);
+    video_skips(c,l,v.rates);video_interval(c,l,v);video_geometry(c,l,v);video_graph(c,l,v);
+}
+void update_video(PocketOSAppContext& c,const Layout& l,const VideoScene& old,const VideoScene& v){
+    if(old.rates.render!=v.rates.render)video_rate(c,l,0,v.rates.render);
+    if(old.rates.present!=v.rates.present)video_rate(c,l,1,v.rates.present);
+    if(skips_changed(old.rates,v.rates))video_skips(c,l,v.rates);
+    if(old.frame!=v.frame||old.brightness!=v.brightness)video_interval(c,l,v);
+    if(old.width!=v.width||old.height!=v.height||old.orientation!=v.orientation||old.scale!=v.scale)
+        video_geometry(c,l,v);
+    for(int i=0;i<VideoHistory::length;++i)if(old.heights[i]!=v.heights[i]){
+        video_graph(c,l,v);break;
+    }
+}
+
+struct BenchmarkScene {
+    VideoChrome chrome;
+    uint32_t phase;
+    bool running,sparse;
+    uint8_t reserved[2];
+    VideoRates rates;
+    int32_t app,present,rotate;
+};
+static_assert(sizeof(BenchmarkScene)<=128,"retained benchmark key capacity");
+BenchmarkScene benchmark_scene(PocketOSAppContext& c,const State& s,int index,int count){
+    BenchmarkScene b;
+    memset(&b,0,sizeof(b));
+    b.chrome=video_chrome(c,index,count,0x5359424e); // SYBN
+    b.phase=s.benchmark_phase;b.running=s.benchmark_running;b.sparse=s.benchmark_sparse;
+    b.rates=video_rates(c);
+    b.app=s.benchmark_app;b.present=s.benchmark_present;b.rotate=s.benchmark_rotate;
+    return b;
+}
+void benchmark_control(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& b,int which){
+    const Rect box=which?benchmark_pattern_control(l):benchmark_toggle(l);
+    flat(c,box,bg(c));button(c,box,which?(b.sparse?"Sparse motion":"Full motion"):(b.running?"Pause":"Resume"),l.font(11),true);
+}
+void benchmark_rates(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& b){
+    const Rect box=l.ref(18,64,324,17);
+    char r[16],p[16],s[24],value[112];
+    rate_value(r,sizeof(r),b.rates.render);rate_value(p,sizeof(p),b.rates.present);
+    if(b.rates.no_damage<0||b.rates.same_pixels<0)snprintf(s,sizeof(s),"--");
+    else snprintf(s,sizeof(s),"%ld",(long)(int64_t(b.rates.no_damage)+b.rates.same_pixels));
+    snprintf(value,sizeof(value),"Render %s | Present %s FPS | Skips/window %s",r,p,s);
+    flat(c,box,bg(c));label(c,box.inset(1),value,l.font(11),ink(c));
+}
+void benchmark_timings(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& b){
+    const Rect box=l.ref(18,81,324,15);
+    char a[20],p[20],r[20],value[112];
+    timing_value(a,sizeof(a),b.app);timing_value(p,sizeof(p),b.present);timing_value(r,sizeof(r),b.rotate);
+    snprintf(value,sizeof(value),"Live ms | App %s | Present %s | Rotate %s",a,p,r);
+    flat(c,box,bg(c));label(c,box.inset(1),value,l.font(10),muted(c));
+}
+void benchmark_tile(PocketOSAppContext& c,Rect area,const BenchmarkScene& b,int cell){
+    // Full motion: all cells change color every attempted frame. Sparse:
+    // only the two cells occupied by the old/new marker need repainting.
+    constexpr uint16_t palette[]={0x2cab,0x78ed,0x3e76,0xdc27,0x5b34,0xbc4a,0x04f5,0x8cf1};
+    const int i=(cell%8+cell/8+(b.sparse?0:int(b.phase%8)))%8;
+    const uint16_t color=b.sparse&&benchmark_marker(b.phase)==cell?0xffff:palette[i];
+    flat(c,benchmark_cell(area,cell),color);
+}
+void benchmark_pattern(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& b){
+    const Rect area=benchmark_area(l);
+    for(int i=0;i<64;++i)benchmark_tile(c,area,b,i);
+}
+void video_benchmark(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& b){
+    benchmark_control(c,l,b,0);benchmark_control(c,l,b,1);
+    benchmark_rates(c,l,b);benchmark_timings(c,l,b);benchmark_pattern(c,l,b);
+}
+void update_benchmark(PocketOSAppContext& c,const Layout& l,const BenchmarkScene& old,const BenchmarkScene& b){
+    if(old.running!=b.running)benchmark_control(c,l,b,0);
+    if(old.sparse!=b.sparse)benchmark_control(c,l,b,1);
+    if(old.rates.render!=b.rates.render||old.rates.present!=b.rates.present||skips_changed(old.rates,b.rates))
+        benchmark_rates(c,l,b);
+    if(old.app!=b.app||old.present!=b.present||old.rotate!=b.rotate)benchmark_timings(c,l,b);
+    if(old.sparse!=b.sparse||(!b.sparse&&old.phase!=b.phase))benchmark_pattern(c,l,b);
+    else if(b.sparse&&benchmark_marker(old.phase)!=benchmark_marker(b.phase)){
+        const auto area=benchmark_area(l);
+        benchmark_tile(c,area,b,benchmark_marker(old.phase));
+        benchmark_tile(c,area,b,benchmark_marker(b.phase));
+    }
+}
 
 struct TimingStage {const char* title;const char* key;};
 struct TimingTable {const char* title;const TimingStage* stages;int count;};
 constexpr TimingStage frame_stages[]={
-    {"Total","total"},{"App draw/update","app"},{"SILK","silk"},{"Present","present"},{"Other","other"}};
+    {"Total","total"},{"App draw/update","app"},{"SILK","silk"},{"Present","present"},{"Pacing idle","idle"},{"Other","other"}};
 constexpr TimingStage loop_stages[]={
-    {"Platform","platform"},{"Console","console"},{"Drivers","driver"},{"Services","service"},{"Pre-draw","pre_draw"}};
+    {"Platform","platform"},{"Console","console"},{"Drivers","driver"},{"Services","service"},{"Pre-draw","pre_draw"},{"Registry bridge","bridge"}};
 constexpr TimingStage renderer_stages[]={
     {"RASTA","rasta"},{"KEHMRA","kehmra"},{"FENIX","fenix"},{"Clear/copy","clear_copy"},{"App other","app_other"}};
 constexpr TimingStage present_stages[]={
     {"Rotate","rotate"},{"Copy","copy"},{"Cache","cache"},{"Submit","submit"},{"DMA wait","dma_wait"},{"Present other","present_other"}};
 constexpr TimingStage workload_stages[]={
     {"P95 frame (ms)",""},{"P99 frame (ms)",""},{"Changed pixels",""},{"Rotated pixels",""},{"Diff (ms)",""},{"Shadow (ms)",""}};
+constexpr TimingStage rate_stages[]={
+    {"Render FPS",""},{"Present FPS",""},{"Attempts / presents",""},
+    {"Skipped no damage",""},{"Skipped same",""},{"Present failures",""}};
 constexpr TimingTable timing_table(VideoView view){
     switch(view){
-    case VideoView::Frame:return {"Frame (ms)",frame_stages,5};
-    case VideoView::Loop:return {"Loop (ms)",loop_stages,5};
+    case VideoView::Frame:return {"Frame (ms)",frame_stages,6};
+    case VideoView::Loop:return {"Loop (ms)",loop_stages,6};
     case VideoView::Renderer:return {"App (ms)",renderer_stages,5};
     case VideoView::Present:return {"Present (ms)",present_stages,6};
     case VideoView::Workload:return {"Workload",workload_stages,6};
+    case VideoView::Rates:return {"Rates",rate_stages,6};
     default:return {"",nullptr,0};
     }
 }
@@ -390,6 +520,14 @@ ProfileScene profile_scene(PocketOSAppContext& c,VideoView view,int index,int co
         for(int i=0;i<6;++i)scene.values[i][0]=scene.samples>0?c.service_int("VIDEO",keys[i],-1):-1;
         return scene;
     }
+    if(view==VideoView::Rates){
+        if(scene.samples>=0)scene.samples=c.service_int("VIDEO","profile_history_samples",0);
+        const char* keys[]={"profile_render_fps","profile_present_fps","profile_render_attempts","profile_skipped_no_damage","profile_skipped_same_pixels","profile_present_failed"};
+        for(int i=0;i<6;++i)scene.values[i][0]=scene.samples<=0?-1:i<2?
+            video_tenths(c.service_float("VIDEO",keys[i],-1)):c.service_int("VIDEO",keys[i],-1);
+        scene.values[2][1]=scene.samples<=0?-1:c.service_int("VIDEO","profile_present_frames",-1);
+        return scene;
+    }
     constexpr const char* suffixes[]={"_us","_avg_us","_peak_us"};
     for(int i=0;i<table.count;++i)for(int j=0;j<3;++j){
         char key[40];snprintf(key,sizeof(key),"profile_%s%s",table.stages[i].key,suffixes[j]);
@@ -427,8 +565,16 @@ void profile_row(PocketOSAppContext& c,const Layout& l,const ProfileScene& scene
         else if(scene.path==0)name="Rotate (none)";
     }
     label(c,profile_column(r,0).inset(1),name,l.font(11),ink(c),false);
-    if(scene.view==static_cast<uint8_t>(VideoView::Workload)){
-        char value[20];workload_value(value,sizeof(value),i,scene.values[i][0]);
+    if(scene.view==static_cast<uint8_t>(VideoView::Workload)||scene.view==static_cast<uint8_t>(VideoView::Rates)){
+        char value[32];
+        if(scene.view==static_cast<uint8_t>(VideoView::Workload))workload_value(value,sizeof(value),i,scene.values[i][0]);
+        else if(i<2)rate_value(value,sizeof(value),scene.values[i][0]);
+        else if(i==2){
+            char attempts[12],presents[12];
+            count_value(attempts,sizeof(attempts),scene.values[i][0]);count_value(presents,sizeof(presents),scene.values[i][1]);
+            snprintf(value,sizeof(value),"%s / %s",attempts,presents);
+        }
+        else count_value(value,sizeof(value),scene.values[i][0]);
         const int x=profile_column(r,1).x;
         label(c,Rect{x,r.y,r.x+r.w-x,r.h}.inset(1),value,l.font(11),scene.values[i][0]<0?muted(c):ink(c));
     }else for(int j=0;j<3;++j){
@@ -441,7 +587,7 @@ void video_profile(PocketOSAppContext& c,const Layout& l,const ProfileScene& sce
     const auto table=timing_table(static_cast<VideoView>(scene.view));
     profile_caption(c,l,scene);
     const Rect head=l.ref(18,64,324,16);
-    if(scene.view==static_cast<uint8_t>(VideoView::Workload)){
+    if(scene.view==static_cast<uint8_t>(VideoView::Workload)||scene.view==static_cast<uint8_t>(VideoView::Rates)){
         label(c,profile_column(head,0).inset(1),table.title,l.font(11),muted(c),false);
         const int x=profile_column(head,1).x;
         label(c,Rect{x,head.y,head.x+head.w-x,head.h}.inset(1),"Value",l.font(11),muted(c));
@@ -469,7 +615,9 @@ const char* video_action(VideoView view){
     case VideoView::Loop:return "Renderer >";
     case VideoView::Renderer:return "Present >";
     case VideoView::Present:return "Workload >";
-    case VideoView::Workload:return "Overview";
+    case VideoView::Workload:return "Rates >";
+    case VideoView::Rates:return "Benchmark >";
+    case VideoView::Benchmark:return "Overview";
     default:return "Profiler >";
     }
 }
@@ -662,10 +810,10 @@ const char* action(Page page){
     }
 }
 void draw(PocketOSAppContext& c,const Layout& l,const Catalogue& pages,int index,const State& s,
-          bool active,const VideoScene* overview=nullptr,const ProfileScene* profile=nullptr){
+          bool active,const VideoScene* overview=nullptr,const ProfileScene* profile=nullptr,const BenchmarkScene* benchmark=nullptr){
     const Page p=pages.at(index);
     if(p==Page::Registry&&active&&s.editor.spec>=0){pocketos_registry_ui::draw_editor(c,l,s.editor);return;}
-    char heading[32];snprintf(heading,sizeof(heading),"%s  %d/%d",title(p),index+1,pages.count);
+    char heading[64];snprintf(heading,sizeof(heading),"%s  %d/%d",p==Page::Video&&s.video_view==VideoView::Benchmark?"Video benchmark":title(p),index+1,pages.count);
     label(c,l.header,heading,l.tokens.large_font,ink(c));
     switch(p){
     case Page::Core:if(s.core_detail)core_details(c,l);else core(c,l);break;
@@ -675,6 +823,8 @@ void draw(PocketOSAppContext& c,const Layout& l,const Catalogue& pages,int index
     case Page::Video:
         if(s.video_view==VideoView::Overview){
             if(overview)video(c,l,*overview);else video(c,l,video_scene(c,l,s,index,pages.count));
+        }else if(s.video_view==VideoView::Benchmark){
+            if(benchmark)video_benchmark(c,l,*benchmark);else video_benchmark(c,l,benchmark_scene(c,s,index,pages.count));
         }else{
             if(profile)video_profile(c,l,*profile);else video_profile(c,l,profile_scene(c,s.video_view,index,pages.count));
         }
@@ -711,7 +861,7 @@ void update(PocketOSAppContext& c){
     const int index=pages.index(s.value.page);
     if(index<0)return;
     if(s.value.page==Page::Video)s.value.video_history.sample(
-        c.millis(),c.service_float("VIDEO","fps"),c.service_float("VIDEO","frame_ms"));
+        c.millis(),c.service_float("VIDEO","present_fps",c.service_float("VIDEO","fps")),c.service_float("VIDEO","render_frame_ms",c.service_float("VIDEO","frame_ms",-1)));
     const auto slide=c.page_slide(index,pages.count);
     if(s.value.page==Page::Video&&!slide.active()){
         const Layout layout(c.width(),c.height());
@@ -719,9 +869,30 @@ void update(PocketOSAppContext& c){
         // updates normally on every sample, even when no new pixels are needed.
         if(s.value.video_view==VideoView::Overview){
             const auto v=video_scene(c,layout,s.value,index,pages.count);
-            if(c.reuse_opaque_region(0,0,c.width(),c.height(),bg(c),v.key,sizeof(v.key)))return;
-            c.clear(bg(c));draw(c,layout,pages,index,s.value,true,&v);
-            c.remember_opaque_region(0,0,c.width(),c.height(),v.key,sizeof(v.key));
+            VideoScene old{};
+            if(c.reuse_opaque_region_prefix(0,0,c.width(),c.height(),bg(c),&v,sizeof(v),offsetof(VideoScene,rates),&old))
+                update_video(c,layout,old,v);
+            else {c.clear(bg(c));draw(c,layout,pages,index,s.value,true,&v);}
+            c.remember_opaque_region(0,0,c.width(),c.height(),&v,sizeof(v));
+        }else if(s.value.video_view==VideoView::Benchmark){
+            if(s.value.benchmark_running)++s.value.benchmark_phase;
+            // Rate labels update at the service's cadence. Likewise sample
+            // stage timings only at 1 Hz to avoid timing label churn being
+            // the dominant workload in sparse-motion mode.
+            const uint32_t now=c.millis();
+            if(!s.value.benchmark_sampled||now-s.value.benchmark_sample_ms>=1000u){
+                s.value.benchmark_sampled=true;s.value.benchmark_sample_ms=now;
+                const bool live=c.service_int("VIDEO","profile_snapshot_mode",-1)==0;
+                s.value.benchmark_app=live?c.service_int("VIDEO","profile_app_us",-1):-1;
+                s.value.benchmark_present=live?c.service_int("VIDEO","profile_present_us",-1):-1;
+                s.value.benchmark_rotate=live?c.service_int("VIDEO","profile_rotate_us",-1):-1;
+            }
+            const auto b=benchmark_scene(c,s.value,index,pages.count);
+            BenchmarkScene old{};
+            if(c.reuse_opaque_region_prefix(0,0,c.width(),c.height(),bg(c),&b,sizeof(b),offsetof(BenchmarkScene,phase),&old))
+                update_benchmark(c,layout,old,b);
+            else {c.clear(bg(c));draw(c,layout,pages,index,s.value,true,nullptr,nullptr,&b);}
+            c.remember_opaque_region(0,0,c.width(),c.height(),&b,sizeof(b));
         }else{
             const auto profile=profile_scene(c,s.value.video_view,index,pages.count);
             ProfileScene old{};
@@ -761,7 +932,13 @@ void move(PocketOSAppContext& c,State& s,const Catalogue& pages,int direction){
 bool activate(PocketOSAppContext& c,State& s,const Layout& l){
     switch(s.page){
     case Page::Core:s.core_detail=!s.core_detail;return true;
-    case Page::Video:s.video_view=next_video_view(s.video_view);return true;
+    case Page::Video:
+        s.video_view=next_video_view(s.video_view);
+        if(s.video_view==VideoView::Benchmark){
+            s.benchmark_phase=0;s.benchmark_running=true;s.benchmark_sampled=false;
+            c.service_set_int("VIDEO","profile_mode",0);
+        }
+        return true;
     case Page::Audio:if(!(pocket_os_target_capabilities()&PocketOSCapabilityAudioOut))return false;c.beep(880,120);return true;
     case Page::Orientation:c.service_set_bool("ORIENT","locked",!c.service_bool("ORIENT","locked"));return true;
     case Page::Accelerometer:return POCKET_OS_APP_LEVEL&&c.launch_app("LEVEL");
@@ -792,7 +969,11 @@ bool event(PocketOSAppContext& c,const PocketOSEvent& e){
         if(l.previous.contains(e.x,e.y)){move(c,s.value,pages,-1);return true;}
         if(l.next.contains(e.x,e.y)){move(c,s.value,pages,1);return true;}
         if(l.details.contains(e.x,e.y)){const bool handled=activate(c,s.value,l);if(handled)c.invalidate();return handled;}
-        if(s.value.page==Page::Video&&s.value.video_view!=VideoView::Overview&&profile_source(l).contains(e.x,e.y)){
+        if(s.value.page==Page::Video&&s.value.video_view==VideoView::Benchmark){
+            if(benchmark_toggle(l).contains(e.x,e.y)){s.value.benchmark_running=!s.value.benchmark_running;c.invalidate();return true;}
+            if(benchmark_pattern_control(l).contains(e.x,e.y)){s.value.benchmark_sparse=!s.value.benchmark_sparse;c.invalidate();return true;}
+        }
+        if(s.value.page==Page::Video&&s.value.video_view!=VideoView::Overview&&s.value.video_view!=VideoView::Benchmark&&profile_source(l).contains(e.x,e.y)){
             c.service_set_int("VIDEO","profile_mode",next_profile_mode(c.service_int("VIDEO","profile_mode"),1));
             c.invalidate();return true;
         }
@@ -826,6 +1007,11 @@ bool event(PocketOSAppContext& c,const PocketOSEvent& e){
         }
     }
     if(e.type==PocketOSEventType::KeyUp||e.type==PocketOSEventType::KeyDown){
+        if(s.value.page==Page::Video&&s.value.video_view==VideoView::Benchmark){
+            if(e.type==PocketOSEventType::KeyUp)s.value.benchmark_running=!s.value.benchmark_running;
+            else s.value.benchmark_sparse=!s.value.benchmark_sparse;
+            c.invalidate();return true;
+        }
         if(s.value.page==Page::Video&&s.value.video_view!=VideoView::Overview){
             c.service_set_int("VIDEO","profile_mode",next_profile_mode(c.service_int("VIDEO","profile_mode"),e.type==PocketOSEventType::KeyUp?-1:1));
             c.invalidate();return true;

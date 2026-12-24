@@ -77,8 +77,16 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Drivers | `/VIDEO/frame_ms` | Float | RO | ms | [video.cpp](../src/drivers/video.cpp) |
 | Drivers | `/VIDEO/height` | Int | RO | px | [video.cpp](../src/drivers/video.cpp) |
 | Drivers | `/VIDEO/orientation` | Int | RO | degrees | [video.cpp](../src/drivers/video.cpp) |
+| Drivers | `/VIDEO/present_failed` | Int | RO | — | [video.cpp](../src/drivers/video.cpp) |
+| Drivers | `/VIDEO/present_fps` | Float | RO | FPS | [video.cpp](../src/drivers/video.cpp) |
+| Drivers | `/VIDEO/present_frames` | Int | RO | — | [video.cpp](../src/drivers/video.cpp) |
 | Drivers | `/VIDEO/ready` | Bool | RO | — | [video.cpp](../src/drivers/video.cpp) |
 | Drivers | `/VIDEO/regions` | Int | RO | — | [video.cpp](../src/drivers/video.cpp) |
+| Drivers | `/VIDEO/render_attempts` | Int | RO | — | [video.cpp](../src/drivers/video.cpp) |
+| Drivers | `/VIDEO/render_fps` | Float | RO | FPS | [video.cpp](../src/drivers/video.cpp) |
+| Drivers | `/VIDEO/render_frame_ms` | Float | RO | ms | [video.cpp](../src/drivers/video.cpp) |
+| Drivers | `/VIDEO/skipped_no_damage` | Int | RO | — | [video.cpp](../src/drivers/video.cpp) |
+| Drivers | `/VIDEO/skipped_same_pixels` | Int | RO | — | [video.cpp](../src/drivers/video.cpp) |
 | Drivers | `/VIDEO/width` | Int | RO | px | [video.cpp](../src/drivers/video.cpp) |
 | Services | `/APPMGR/count` | Int | RO | — | [bridge.cpp](../src/core/bridge.cpp) |
 | Services | `/APPMGR/itemN_accent` | Int | RO | — | [bridge.cpp](../src/core/bridge.cpp) |
@@ -214,6 +222,9 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/frame_ms` | Float | RO | ms | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/height` | Int | RO | px | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/orientation` | Int | control | degrees | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/present_failed` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/present_fps` | Float | RO | FPS | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/present_frames` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_app` | String | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_app_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_app_other_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -221,6 +232,9 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_app_other_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_app_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_app_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_bridge_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_bridge_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_bridge_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_cache_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_cache_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_cache_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -247,6 +261,9 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_fenix_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_fenix_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_history_samples` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_idle_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_idle_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_idle_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_kehmra_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_kehmra_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_kehmra_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -264,6 +281,9 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_pre_draw_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_pre_draw_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_present_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_present_failed` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_present_fps` | Float | RO | FPS | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_present_frames` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_present_other_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_present_other_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_present_other_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -272,6 +292,8 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_rasta_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_rasta_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_rasta_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_render_attempts` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_render_fps` | Float | RO | FPS | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_rotate_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_rotate_path` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_rotate_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -288,6 +310,8 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_silk_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_silk_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_skipped` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_skipped_no_damage` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/profile_skipped_same_pixels` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_snapshot_mode` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_submit_avg_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_submit_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
@@ -296,4 +320,9 @@ The legacy SYSREG row family and count are on-demand projections, not stored key
 | Services | `/VIDEO/profile_total_peak_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/profile_total_us` | Int | RO | us | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/ready` | Bool | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/render_attempts` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/render_fps` | Float | RO | FPS | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/render_frame_ms` | Float | RO | ms | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/skipped_no_damage` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
+| Services | `/VIDEO/skipped_same_pixels` | Int | RO | — | [video.cpp](../src/services/video.cpp) |
 | Services | `/VIDEO/width` | Int | RO | px | [video.cpp](../src/services/video.cpp) |
