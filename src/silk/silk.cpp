@@ -537,8 +537,11 @@ bool switch_app( PocketOS& os, SilkState& silk, int next ) {
     if ( next >= static_cast<int>( state->app_count ) ) next = 0;
     if ( next == state->current_app ) return true;
 
-    // Native providers must not switch apps during a synchronous VM call.
-    if ( state->contract_file_scope && state->contract_file_scope->active ) return false;
+    // Native callbacks cannot interrupt a guest or another app transition.
+    if ( state->app_switching || ( state->contract_file_scope && state->contract_file_scope->active ) )
+        return false;
+
+    state->app_switching = true;
 
     const bool home = str_eq( state->apps[next].id, "LAUNCHER" );
     const bool animate_frame = os.animations_enabled() && state->graphics.ready() && !state->boot_active;
@@ -598,6 +601,7 @@ bool switch_app( PocketOS& os, SilkState& silk, int next ) {
         !os.app_play_pcm( transition_sound( !home ).samples, home_sound_frames, home_sound_sample_rate, 1 ) )
         os.app_beep( home ? 540 : 820, 36 );
 
+    state->app_switching = false;
     return true;
 }
 
@@ -1095,7 +1099,9 @@ void Silk::home( PocketOS& os ) {
     auto& silk = state_;
     auto* state = S( &os );
 
-    if ( !state->app_count || state->boot_active ) return;
+    if ( !state->app_count || state->boot_active || state->app_switching ||
+        ( state->contract_file_scope && state->contract_file_scope->active ) )
+        return;
 
     // If already on HOME, close PULSE normally. On an app exit switch_app
     // resets PULSE itself, leaving only the HOME chime (no second beep).
@@ -1108,6 +1114,9 @@ void Silk::home( PocketOS& os ) {
 void Silk::toggle_pulse( PocketOS& os ) {
     auto& silk = state_;
     auto* state = S( &os );
+
+    if ( state->app_switching || ( state->contract_file_scope && state->contract_file_scope->active ) )
+        return;
 
     if ( text_editing() ) dispatch( os, { PocketOSEventType::TextCancel } );
 
@@ -1127,10 +1136,13 @@ SilkDispatchResult Silk::dispatch(
     auto* state = S( &os );
     using Result = SilkDispatchResult;
 
-    // System notifications are handled before boot, modal and app routing.
+    // Notifications only enter the bounded toast queue; no app callback or
+    // drawing. Preserve these during boot and native transitions.
     if ( event.type == PocketOSEventType::Notification )
         return notification ? enqueue_notification( os, *notification ) : Result::Ignored;
     if ( event.type > PocketOSEventType::TextCancel ) return Result::Ignored;
+    if ( state->app_switching || ( state->contract_file_scope && state->contract_file_scope->active ) )
+        return Result::Ignored;
 
     using Type = PocketOSEventType;
     sample_shell_motion( os, silk );

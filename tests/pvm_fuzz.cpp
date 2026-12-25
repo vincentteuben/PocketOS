@@ -12,6 +12,7 @@
 #include "vm/vm.h"
 #include "abi/contract_operations.h"
 #include <chrono>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,7 +26,10 @@ struct PocketOSAbiAppHandle {
 
 namespace {
 
-uint32_t seed = 0x451acc01u;
+constexpr uint32_t default_seed = 0x451acc01u;
+uint32_t seed = default_seed;
+uint32_t run_seed = default_seed;
+uint64_t cases = 0;
 
 uint32_t random32() {
     seed ^= seed << 13;
@@ -36,7 +40,8 @@ uint32_t random32() {
 
 void check( bool ok, const char* message ) {
     if ( !ok ) {
-        fprintf( stderr, "PVM1 fuzz: %s (rng state=%08x)\n", message, unsigned( seed ) );
+        fprintf( stderr, "PVM1 fuzz: %s (seed=%08x, rng state=%08x, completed=%llu)\n", message,
+            unsigned( run_seed ), unsigned( seed ), static_cast<unsigned long long>( cases ) );
         abort();
     }
 }
@@ -220,24 +225,47 @@ void contract( Fixture& f ) {
     check( vm.memory[31] == 0 && vm.memory[32 + capacity] == 0, "output guard changed" );
 }
 
+// Keep each test run reproducible and reject accidental zero-state PRNG runs.
+bool argument( const char* text, uint32_t& result ) {
+    char* end = nullptr;
+    errno = 0;
+
+    const unsigned long value = strtoul( text, &end, 0 );
+
+    if ( errno || *text < '0' || *text > '9' || *end || value > UINT32_MAX ) return false;
+    result = static_cast<uint32_t>( value );
+    return true;
+}
+
 } // namespace
 
 
 int main( int argc, char** argv ) {
-    const unsigned seconds = argc > 1 ? unsigned( strtoul( argv[1], nullptr, 10 ) ) : 0;
+    uint32_t seconds = 0;
+    uint32_t initial_seed = default_seed;
+
+    if ( argc > 3 || ( argc > 1 && !argument( argv[1], seconds ) ) ||
+        ( argc > 2 && !argument( argv[2], initial_seed ) ) || !initial_seed || seconds > 3600 ) {
+        fprintf( stderr, "Usage: pvm_fuzz [seconds: 0..3600] [non-zero seed]\n" );
+        return 2;
+    }
+
+    seed = run_seed = initial_seed;
+
     const auto start = std::chrono::steady_clock::now();
-    uint64_t cases = 0;
     Fixture f;
 
     do {
         arithmetic( f );
+        ++cases;
         malformed( f );
+        ++cases;
         contract( f );
-        cases += 3;
+        ++cases;
     } while ( cases < 12288 ||
         ( seconds && std::chrono::steady_clock::now() - start < std::chrono::seconds( seconds ) ) );
 
-    printf( "PVM1 fuzz: %llu cases PASS (arithmetic, malformed packages, hostile bridge)\n",
-        static_cast<unsigned long long>( cases ) );
+    printf( "PVM1 fuzz: %llu cases PASS (seed=0x%08x; arithmetic, malformed packages, hostile bridge)\n",
+        static_cast<unsigned long long>( cases ), unsigned( initial_seed ) );
     return 0;
 }

@@ -21,14 +21,14 @@ mkdir -p "build/foundation/$MODE"
 "$CXX" -std=c++17 -O1 -g -Wall -Wextra -Werror -pedantic $FLAGS -Isrc \
     src/vm/vm.cpp tests/vm_contract_bridge.cpp -o "build/foundation/$MODE/vm_contract_bridge"
 "build/foundation/$MODE/vm_contract_bridge"
-# Fixed-seed smoke in normal mode, one minute of sanitizer fuzz in CI.
+# Three reproducible seed streams; one minute total under sanitizers in CI.
 "$CXX" -std=c++17 -O1 -g -Wall -Wextra -Werror -pedantic $FLAGS -Isrc \
     src/vm/vm.cpp tests/pvm_fuzz.cpp -o "build/foundation/$MODE/pvm_fuzz"
-if [ "$MODE" = sanitize ]; then
-    UBSAN_OPTIONS=halt_on_error=1 "build/foundation/$MODE/pvm_fuzz" 60
-else
-    "build/foundation/$MODE/pvm_fuzz"
-fi
+SECONDS_PER_SEED=0
+if [ "$MODE" = sanitize ]; then SECONDS_PER_SEED=20; fi
+for seed in 0x451acc01 0x9e3779b9 0xa5a5a5a5; do
+    UBSAN_OPTIONS=halt_on_error=1 "build/foundation/$MODE/pvm_fuzz" "$SECONDS_PER_SEED" "$seed"
+done
 "$CXX" -std=c++17 -O2 -g -Wall -Wextra -Werror -pedantic $FLAGS \
     -Isrc tests/time_display.cpp -o "build/foundation/$MODE/time_display"
 "build/foundation/$MODE/time_display"

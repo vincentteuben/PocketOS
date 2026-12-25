@@ -603,6 +603,7 @@ struct PocketOS::State {
     pocketos::FramePacing frame_pacing{};
 #endif
     bool dirty = true;
+    bool loop_running = false, app_switching = false, shutting_down = false;
     uint32_t last_frame_ms = 0, frame_count = 0, fps_epoch_ms = 0;
     float fps = 0;
     uint32_t draw_us = 0, loop_us = 0, last_bridge_ms = 0;

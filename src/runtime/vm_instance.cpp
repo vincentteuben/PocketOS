@@ -171,7 +171,8 @@ bool PocketOSVmInstance::active_identity() const {
     if ( !handle || !handle->app_id || !handle->os || !handle->os->state_ ) return false;
 
     const auto* s = handle->os->state_;
-    return s->apps && s->current_app >= 0 && static_cast<size_t>( s->current_app ) < s->app_count &&
+    return !s->shutting_down && s->apps && s->current_app >= 0 &&
+        static_cast<size_t>( s->current_app ) < s->app_count &&
         pocketos::str_eq( s->apps[s->current_app].id, handle->app_id );
 }
 

@@ -12,6 +12,7 @@
 #include "pocketos/internal.h"
 #include "pocketos/registry_schema.h"
 #include "pocketos/contracts/File.h"
+#include "runtime/contract_file_scope.h"
 
 PocketOS::PocketOS( PocketOSPlatform p ) : platform_( p ) {
     state_ = new ( state_storage_ ) State();
@@ -22,6 +23,16 @@ PocketOS::PocketOS( PocketOSPlatform p, pocketos_peripheral::Provider peripheral
 }
 
 PocketOS::~PocketOS() {
+    if ( state_ ) {
+        // Retire any idle foreground guest before native providers are released.
+        state_->shutting_down = true;
+        state_->app_switching = true;
+
+        if ( auto* scope = state_->contract_file_scope ) {
+            if ( !scope->active && scope->abandon_owner ) scope->abandon_owner( scope->owner );
+        }
+    }
+
     if ( platform_.audio_capture_pcm_s16 )
         platform_.audio_capture_pcm_s16( platform_.user, nullptr, nullptr );
 
@@ -249,6 +260,14 @@ bool PocketOS::init() {
 void PocketOS::loop() {
     if ( !state_ ) return;
     if ( state_->core_mode == PocketOSCoreMode::OneTick && state_->one_tick_complete ) return;
+
+    // A synchronous provider must not recursively schedule Core or draw in
+    // the middle of a guest invocation or native app transition.
+    if ( state_->loop_running || state_->app_switching ||
+        ( state_->contract_file_scope && state_->contract_file_scope->active ) )
+        return;
+
+    state_->loop_running = true;
 
     using Stage = pocketos::ProfileStage;
     auto& profiler = state_->render_profiler;
@@ -551,6 +570,8 @@ void PocketOS::loop() {
             if ( profiling ) profiler.accumulate( Stage::Idle, tick() - idle_start );
         }
     }
+
+    state_->loop_running = false;
 }
 
 void PocketOS::note_idle_us( uint32_t elapsed_us ) {

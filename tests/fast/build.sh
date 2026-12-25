@@ -59,7 +59,9 @@ make -j"$JOBS" -f tests/fast/Makefile CXX="$CXX" \
     SOURCES="$POCKETOS_ALL_SOURCES $POCKETOS_APP_SOURCES tests/foundation/unit.cpp"
 build/fast/unit
 build/fast/vm_contract_bridge
-build/fast/pvm_fuzz
+for seed in 0x451acc01 0x9e3779b9 0xa5a5a5a5; do
+    build/fast/pvm_fuzz 0 "$seed"
+done
 build/fast/pvm_contract_examples
 build/fast/time_display
 build/fast/clock_outlines
