@@ -50,6 +50,7 @@ using Bytes = std::vector<uint8_t>;
 // success or hardware acceptance claims. Both guard pixels are independent.
 struct Fixture {
     uint16_t storage[8] = { 0xA55A, 0, 0, 0, 0, 0, 0, 0x5AA5 };
+    unsigned platform_updates = 0;
     std::unique_ptr<PocketOS> os;
 
     Fixture() {
@@ -284,6 +285,30 @@ TEST( VmInstance_RealCoreRegistryDefaultAndExplicitPolicy ) {
     EXPECT_EQ( volume.i, 75 );
 }
 
+TEST( VmInstance_DefaultTelemetryDeniesPrivateAndLookalikeKeys ) {
+    Fixture f;
+    EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
+    PocketOSVmInstance vm;
+    constexpr const char* denied[][2] = { { "SYSREG", "row0_value" }, { "IDENTITY", "address" },
+        { "NETWORK", "ssid" }, { "LOG", "view_offset" }, { "INPUT", "text_focus" }, { "AUDIO", "command" },
+        { "SYSINFO", "current_app" }, { "AUDIO", "volum" }, { "AUDIO", "volume/x" }, { "AUDIOX", "volume" },
+        { "AUDIO/", "volume" }, { "audio", "volume" } };
+
+    for ( const auto& item : denied ) {
+        Bytes code;
+        registry( code, 4, item[0], item[1] );
+        code.push_back( 0 );
+
+        const auto p = package( code );
+        EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
+        EXPECT_FALSE( vm.start() );
+        EXPECT_EQ( vm.vm().host_status, POCKETOS_ABI_PERMISSION_DENIED );
+        EXPECT_EQ( read32( vm.vm().memory ), 0u );
+        EXPECT_TRUE( f.os->state_->contract_file_scope == nullptr );
+    }
+}
+
 TEST( VmInstance_ContractPolicyAndRealAbiTableIdentity ) {
     Fixture f;
     EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
@@ -408,6 +433,109 @@ TEST( VmInstance_RejectsReentrantAppSwitchFromPolicy ) {
     EXPECT_TRUE( vm.start() );
     EXPECT_TRUE( vm.stop() );
     EXPECT_TRUE( f.os->app_launch( "LAUNCHER" ) );
+}
+
+TEST( VmInstance_RejectsReentrantCoreAndInputDuringPolicy ) {
+    PocketOSApp apps[2]{};
+    strcpy( apps[0].id, "LAUNCHER" );
+    strcpy( apps[1].id, "HELLO" );
+
+    static unsigned event_calls;
+    event_calls = 0;
+    apps[1].event = []( PocketOSAppContext&, const PocketOSEvent& ) {
+        ++event_calls;
+        return true;
+    };
+
+    Fixture f;
+    f.os->state_->apps = apps;
+    f.os->state_->app_count = 2;
+    f.os->state_->current_app = 0;
+    f.os->state_->boot_active = false;
+    EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+    f.os->platform_.update = []( void* user, PocketOSPlatformState* ) {
+        auto& fixture = *static_cast<Fixture*>( user );
+        if ( ++fixture.platform_updates == 1 ) fixture.os->loop();
+    };
+
+    const PocketOSEvent key{ PocketOSEventType::KeyActivate };
+    EXPECT_EQ( f.os->state_->silk.dispatch( *f.os, key ), pocketos::SilkDispatchResult::Handled );
+    EXPECT_EQ( event_calls, 1u );
+
+    Bytes code{ 1, 0x00, 0xf8 };
+    registry( code, 4, "AUDIO", "volume" );
+    code.push_back( 0 );
+
+    const auto p = package( code );
+    const auto policy = []( void* user, bool, const char*, size_t, const char*, size_t ) {
+        auto& fixture = *static_cast<Fixture*>( user );
+        auto& os = *fixture.os;
+
+        os.loop();
+        EXPECT_EQ( fixture.platform_updates, 0u );
+        EXPECT_EQ( os.state_->silk.dispatch( os, { PocketOSEventType::KeyActivate } ),
+            pocketos::SilkDispatchResult::Ignored );
+        EXPECT_EQ( event_calls, 1u );
+        fixture.expect_frame( red );
+        return true;
+    };
+    PocketOSVmInstance vm;
+
+    EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size(), policy, &f ) );
+    EXPECT_TRUE( vm.start() );
+    EXPECT_TRUE( vm.stop() );
+    f.expect_frame( red );
+    EXPECT_EQ( f.os->state_->silk.dispatch( *f.os, key ), pocketos::SilkDispatchResult::Handled );
+    EXPECT_EQ( event_calls, 2u );
+    f.os->loop();
+    EXPECT_EQ( f.platform_updates, 1u );
+}
+
+TEST( VmInstance_NativeTransitionRejectsNestedAppSwitch ) {
+    PocketOSApp apps[3]{};
+    strcpy( apps[0].id, "HELLO" );
+    strcpy( apps[1].id, "LAUNCHER" );
+    strcpy( apps[2].id, "THIRD" );
+
+    static unsigned exit_calls;
+    static unsigned init_calls;
+
+    exit_calls = init_calls = 0;
+    apps[0].exit = []( PocketOSAppContext& c ) {
+        if ( ++exit_calls == 1 ) EXPECT_FALSE( c.launch_app( "THIRD" ) );
+    };
+    apps[1].init = []( PocketOSAppContext& c ) {
+        ++init_calls;
+        EXPECT_FALSE( c.launch_app( "THIRD" ) );
+    };
+
+    Fixture f;
+    f.os->state_->apps = apps;
+    f.os->state_->app_count = 3;
+    f.os->state_->current_app = 0;
+    EXPECT_TRUE( f.os->app_launch( "LAUNCHER" ) );
+    EXPECT_EQ( exit_calls, 1u );
+    EXPECT_EQ( init_calls, 1u );
+    EXPECT_EQ( f.os->state_->current_app, 1 );
+    EXPECT_TRUE( f.os->app_launch( "THIRD" ) );
+    EXPECT_EQ( f.os->state_->current_app, 2 );
+}
+
+TEST( VmInstance_CoreShutdownAbandonsForegroundWithoutGuestExit ) {
+    PocketOSVmInstance vm;
+    Fixture f;
+
+    EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
+    const auto p = package( { 1, 0x00, 0xf8, 0, 1, 0xff, 0xff, 0 }, 4, 0, 0, 4 );
+    EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
+    EXPECT_TRUE( vm.start() );
+    f.expect_frame( red );
+    f.os.reset();
+    EXPECT_EQ( vm.state(), State::Exited );
+    EXPECT_FALSE( vm.update() );
+    EXPECT_FALSE( vm.stop() );
+    f.expect_frame( red );
 }
 
 #include "contract_native_cases.h"
