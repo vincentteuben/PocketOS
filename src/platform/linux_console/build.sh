@@ -16,7 +16,7 @@ OUT=build/linux_console
 FLAGS="-O2"
 if [ "$MODE" = sanitize ]; then
     OUT=build/linux_console/sanitize
-    FLAGS="-O2 -g -fsanitize=address,undefined -fno-omit-frame-pointer"
+    FLAGS="-O2 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
     export UBSAN_OPTIONS=halt_on_error=1
 fi
 mkdir -p "$OUT"

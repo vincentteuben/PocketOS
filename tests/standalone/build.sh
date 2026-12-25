@@ -8,7 +8,7 @@ MODE=${1:-normal}
 FLAGS=
 case "$MODE" in
  normal) ;;
- sanitize) FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"; export UBSAN_OPTIONS=halt_on_error=1 ;;
+ sanitize) FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"; export UBSAN_OPTIONS=halt_on_error=1 ;;
  *) exit 2 ;;
 esac
 BUILD="build/standalone/$MODE"

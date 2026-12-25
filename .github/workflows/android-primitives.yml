@@ -12,11 +12,15 @@ on:
       - 'src/apps/launcher/**'
       - 'src/pocketos/display_profile.h'
       - '.github/workflows/android-primitives.yml'
+permissions:
+  contents: read
 jobs:
   primitives:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Compile and test portable Android primitives
         run: |
           cat > /tmp/android-test.cpp <<'CPP'

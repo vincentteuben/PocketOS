@@ -17,7 +17,9 @@ jobs:
       matrix:
         mode: [test, sanitize]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y clang
       - run: CXX=clang++ sh build.sh linux-console ${{ matrix.mode }}
   platformio:
@@ -26,7 +28,9 @@ jobs:
     env:
       PLATFORMIO_SETTING_ENABLE_TELEMETRY: "no"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: |
           set -o pipefail
           python3 -m venv "$RUNNER_TEMP/pio"
