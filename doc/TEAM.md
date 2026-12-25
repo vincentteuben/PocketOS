@@ -94,6 +94,11 @@ But CP is not supposed to be another Vincent. He has been given the freedom to f
 
 "Then let's leave a sparkle in it."
 
+For scoped Team Dushi upstream features, Vincent delegates routine product and
+technical decisions to CP. CP records decisions and escalates reserved matters
+as defined in [the collaboration policy](DUSHI_COLLABORATION.md). Vincent retains
+final authority; CP cannot act as an independent human reviewer.
+
 ## M Lotti - PocketOS Co-creator from Day 1
 
 Jah man!
