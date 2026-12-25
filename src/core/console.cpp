@@ -11,6 +11,7 @@
 // Includes
 #include "pocketos/internal.h"
 #include "pocketos/console.h"
+#include "vm/compliance_v1.h"
 
 namespace {
 
@@ -265,6 +266,7 @@ const PocketOSConsoleCommandInfo COMMANDS[] = {
     { "Core", "version", "version", "Shows PocketOS version" },
     { "Core", "help", "help [prefix]", "Shows compiled commands." },
     { "Core", "clear", "clear", "Clears CONSOLE output." },
+    { "Core", "vmcheck", "vmcheck [verbose]", "Runs the frozen PVM1 interpreter/transport test." },
     { "Core", "core status", "core status", "Shows scheduler and memory telemetry." },
     { "Core", "core fps", "core fps [10-60]", "Gets or sets the target frame rate." },
     { "Core", "core mode", "core mode [one_tick|sleepy|no_brakes]", "Gets or sets scheduling/power mode." },
@@ -584,6 +586,38 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
     if ( equal_ci( name, "clear" ) ) {
         pocket_os_console_clear( os );
         return true;
+    }
+
+    if ( equal_ci( name, "vmcheck" ) ) {
+        if ( tokens.count > 2 || ( tokens.count == 2 && !equal_ci( tokens.value[1], "verbose" ) ) )
+            return false;
+
+        struct Output {
+            PocketOS& os;
+            bool verbose;
+        } output{ os, tokens.count == 2 };
+
+        pocket_os_console_write( os, "PVM1 V1 smoke test (isolated ABI; no physical I/O)" );
+
+        const auto start = os.clock_micros();
+        const auto result = pocketos_vm_v1::run(
+            []( void* user, const char* group, unsigned id, const char* label, bool pass ) {
+                auto& out = *static_cast<Output*>( user );
+                if ( out.verbose || !pass )
+                    write_format( out.os, "%s %02u %-5s %s", group, id, pass ? "PASS" : "FAIL", label );
+            },
+            &output );
+        const auto elapsed = os.clock_micros() - start;
+
+        write_format( os, "Opcodes: %u/21 | Contract IDs: %u/87 | Guards: %u/5", result.opcodes,
+            result.contracts, result.guards );
+
+        const bool pass =
+            result.failures == 0 && result.opcodes == 21 && result.contracts == 87 && result.guards == 5;
+        write_format( os, "PVM1 V1 SMOKE %s | %u failed | %u us", pass ? "PASS" : "FAIL", result.failures,
+            unsigned( elapsed ) );
+
+        return pass;
     }
 
     if ( equal_ci( name, "core status" ) ) {

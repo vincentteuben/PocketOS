@@ -111,8 +111,17 @@ def main():
     for operation in (15, 16, 17, 21, 59, 60, 72, 73, 80, 83, 84):
         assert_contract(output, operation, 0)
 
+    # The frozen checker is also an operator command on the real device.
+    output = run("vmcheck\nvmcheck verbose\nvmcheck\n")
+    check(output.count("Opcodes: 21/21 | Contract IDs: 87/87 | Guards: 5/5") == 3 and
+          output.count("PVM1 V1 SMOKE PASS | 0 failed |") == 3, "V1 compliance summary", output)
+    for group, expected in (("OP", range(21)), ("ID", range(1, 88)), ("GUARD", range(1, 6))):
+        reported = re.findall(rf"^{group} (\d+) PASS +.+$", output, re.M)
+        check(list(map(int, reported)) == list(expected), f"V1 {group} coverage", output)
+    check(not re.search(r"^(OP|ID|GUARD) \d+ FAIL", output, re.M), "V1 failure report", output)
+
     if "--fast" in sys.argv[2:]:
-        print("linux_console FAST: no display, zero framebuffer, Registry/reset and all 87 VM routes PASS")
+        print("linux_console FAST: no display, zero framebuffer, Registry/reset, all 87 VM routes and PVM1 V1 checker PASS")
         return
 
     output = run("vm call 83\nvm allow 83\nvm call 83\nvm revoke\nvm call 83\n")
