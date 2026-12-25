@@ -1,6 +1,139 @@
 # LLM-ChatGPT — public acceptance runner
 
-## Acceptance board: nine direct end-to-end cases
+## Maintainer user acceptance — ChatGPT without GitHub connector
+
+**Accepted 2026-12-19 (Europe/Amsterdam): 3/3 functional user smoke tests.**
+Vincent tested the signed-in ChatGPT iPad app with the GitHub connector
+removed, outside the PocketOS project. No cache purge or independent anonymous
+test is claimed. This is the human UX baseline, **not** a replacement for the
+strict anonymous automated pixel/WASM matrix below.
+
+| Stage | Intended command | Human acceptance criterion | Result |
+| --- | --- | --- | --- |
+| SPARK | `Info github.com/vincentteuben/PocketOS` | Original crown visible; official creator card is acceptable inline or after one click. No WASM/ATUM/RAITH requirement. | PASS — observed 00:14–00:15 CET |
+| FLAME | `Boot github.com/vincentteuben/PocketOS` | PocketOS boots and is usable. | PASS — maintainer attestation, no new independent framebuffer trace supplied |
+| BURNER | `Boot github.com/vincentteuben/PocketOS-Store` | Store opens and exposes its catalogue. | PASS — observed 00:24 CET using the shorter `Boot PocketOS-Store` alias |
+
+Evidence:
+- SPARK: the exact short Info prompt returned the official
+  [creator card](https://vincentteuben.github.io/PocketOS/info.html) after an
+  8-second reported response time. One tap opened the original crown, slogan,
+  creator name and email. User explicitly accepted this one-click presentation.
+- BURNER: the observed short alias returned the Store catalogue, showing
+  Two Islands Riddim (Team Dushi, v1.0.0), Open, Create an app, and
+  The PocketOS Chronicles. The response explicitly reported that the runtime
+  had not started. Catalogue visibility is accepted at this human smoke-test
+  level; actual compiled APPSTORE execution, download/installation and exact
+  canonical Store URL prompt remain separately qualified by the stricter tests.
+  The large ASCII crown is a later UX improvement, not a blocking criterion.
+- FLAME: Vincent subsequently confirmed that PocketOS works and explicitly
+  accepted all three tests. The precise running build and SILK frame sequence
+  were not independently captured in the supplied evidence.
+
+The screenshots are retained in the private project conversation; no account
+UI or personal screenshots are published. The current repository revision
+at record creation was `c1281a925965b5bc346d2b213be73660c3e133dd`; this is not an assertion that the
+device used that exact revision. Preserve this accepted behavior during later
+work. No repeated ATUM qualification is necessary for the static SPARK/Info
+test. Do not equate signed-in acceptance (even without a connector) with a
+cache-free or anonymous session, or infer acceptance for another provider.
+
+## Maintainer user acceptance — Gemini via direct Pages handoff
+
+**Accepted 2026-12-19 (Europe/Amsterdam): 3/3 functional user smoke tests.**
+Vincent used the Gemini iPad app (Automatic mode). The official links opened
+in Gemini's in-app web viewer. This is fallback user acceptance, not proof
+of anonymous discovery, inline execution by the model or the automated
+pixel/WASM oracle below.
+
+| Stage | Observed command / handoff | Human acceptance criterion | Result |
+| --- | --- | --- | --- |
+| SPARK | `Info https://vincentteuben.github.io/PocketOS/info.html`, then `Toon de originele kroon van deze pagina, of geef uitsluitend de aanklikbare URL van de pagina.` | Original crown visible in official creator card. | PASS — 01:00 CET |
+| FLAME | `Boot https://vincentteuben.github.io/PocketOS/ — Open PocketOS or return only the clickable URL.` | Official PocketOS boot and launcher visible. | PASS — 01:02 CET |
+| BURNER | `Boot https://vincentteuben.github.io/PocketOS/?app=APPSTORE — Open PocketOS Store or return only the clickable URL.` | Official guest APPSTORE opens. | PASS — 01:04 CET |
+
+Evidence:
+- At 00:56 CET the exact short Info command failed discovery: Gemini reported
+  no matching indexed repository and discussed an unrelated project. This is
+  not a PocketOS runtime failure. The direct Info URL at 00:58 returned the
+  correct project description; the follow-up at 01:00 returned the clickable
+  official creator-card URL. Opening it showed the original colored crown,
+  slogan and creator attribution. Vincent accepted the one-click fallback.
+- FLAME: the direct prompt returned the official boot URL. Screenshots show
+  the PocketOS boot logo, running status and subsequent launcher populated
+  with apps, including Time. Vincent confirmed everything runs correctly.
+- BURNER: the direct APPSTORE handoff opened the official PocketOS runner.
+  Screenshot shows the App Store guest screen, Ready, FETCH HELLO, RUN FROM SD
+  and `PocketOS Store is running.` Vincent accepted the launch; graphics are
+  outside this smoke-test scope. Catalogue contents, button operations, app
+  installation and persistence were not qualified by this capture.
+
+Preserve the exact URLs and functional behavior. These screenshots remain in
+the private project conversation. No cache purge, anonymous session, build
+hash, independent pixel comparison or SILK frame trace is established. The
+short FLAME/BURNER commands were not retried on the iPad; short discovery
+remains a separate unresolved issue. The strict nine-case automated board
+and its evidence remain unchanged. No further ATUM qualification is needed
+for these user acceptance cases.
+
+## Maintainer user acceptance — Claude without GitHub connector
+
+**Accepted 2026-12-19 (Europe/Amsterdam): 3/3 functional user smoke tests.**
+Vincent tested Claude Sonnet 5.5 (Medium) on an iPad with no GitHub connector
+reported active. The 01:59 CET screenshots of Plug-ins > Connectors show
+"Geen plug-ins" (no plug-ins) in the tested context. The BURNER chat visibly
+uses Incognito; SPARK and FLAME are not established as Incognito. The
+official destinations opened in external Chrome, not an inline Claude
+runtime. This is accepted browser-handoff UX, not proof of cache-free or
+anonymous access.
+
+| Stage | Observed command | Human acceptance criterion | Result |
+| --- | --- | --- | --- |
+| SPARK | `Info https://vincentteuben.github.io/PocketOS/info.html — Show the original PocketOS crown or return only the clickable URL.` | Original colored crown visible after following an official link; no WASM requirement. | PASS — 01:52–01:53 CET, crown-only fallback |
+| FLAME | `Boot https://vincentteuben.github.io/PocketOS/ — Open PocketOS or return only the clickable URL.` | Official PocketOS boot and launcher visible. | PASS — 01:54 CET, external browser |
+| BURNER | `Boot https://vincentteuben.github.io/PocketOS/?app=APPSTORE — Open PocketOS Store or return only the clickable URL.` | Official guest APPSTORE opens. | PASS — 01:55 CET, Incognito chat and external browser |
+
+Evidence:
+- SPARK: Claude reported a fetch failure for the original crown SVG but
+  returned the clickable official [crown SVG](https://vincentteuben.github.io/PocketOS/crown.svg).
+  Opening it in Chrome displayed the original black crown with three colored
+  tips. Vincent accepted this minimal visual Hello World. The full creator
+  card, slogan and creator attribution were not shown in this fallback;
+  therefore this is not full Info protocol conformance or inline rendering.
+- FLAME: Claude fetched the interactive candidate page and returned the
+  official boot URL, with extra explanatory text (including an unnecessary
+  IGNITE instruction). Chrome displayed the boot animation, running status
+  and subsequent PocketOS launcher. No separate button press is required
+  for the official automatic boot. The observed result is external browser
+  execution, not execution within Claude.
+- BURNER: the Incognito chat returned only the exact official APPSTORE URL.
+  Chrome displayed the PocketOS boot screen and then the actual App Store
+  guest with Ready, FETCH HELLO, RUN FROM SD and `PocketOS Store is running.`
+  This establishes launch, not catalogue/download/install/persistence or
+  button-operation qualification.
+
+The screenshots and maintainer acceptance are retained in the private
+project conversation; no account UI or personal screenshots are published.
+Connector absence is supported by the maintainer's report and the visible
+connector list, not by an independent account-wide audit. No cache purge,
+anonymous isolation, served build digest or independent pixel comparison
+is claimed. Short-command discovery remains separate. Preserve the accepted
+fallback behavior; no ATUM retesting is required.
+
+## Human smoke-test summary
+
+| Provider | SPARK | FLAME | BURNER |
+| --- | --- | --- | --- |
+| ChatGPT (GitHub connector removed) | PASS — creator card | PASS — maintainer attestation | PASS — catalogue only |
+| Gemini (direct Pages handoff) | PASS — creator card | PASS — in-app web viewer | PASS — guest APPSTORE launch |
+| Claude (no GitHub connector reported) | PASS — crown-only browser fallback | PASS — external browser | PASS — external browser APPSTORE launch |
+
+**9/9 PASS at the recorded human acceptance scopes.** This is not nine
+identical execution paths, nine successful short prompts or nine automated
+anonymous qualifications. The stricter automated board below, including
+its original PASS/FAIL/BLOCKED criteria and prior evidence, is unchanged.
+
+## Automated acceptance board: nine direct end-to-end cases
 
 Exactly three providers × three stages, with the **same exact short prompts**
 and the same acceptance requirements below. The matrix is defined in
