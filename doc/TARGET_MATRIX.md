@@ -32,12 +32,13 @@ acceptance. The historical RAITH no-argument build remains the iPad route.
 | Target | ATUM / ATUM-Ports | RAITH-Ports | PocketOS |
 | --- | --- | --- | --- |
 | Linux console | Not required | Not required | Native headless Core + terminal, Registry and PVM1; [target notes](../src/platform/linux_console/README.md) |
-| Cardputer ADV | Existing port; see acceptance record | Initial port compile PASS | Existing native candidate |
+| Cardputer ADV | Existing port; see acceptance record | Initial port compile PASS | CI candidate; physical qualification separate; [target guide](../src/platform/cardputer_adv/README.md) |
+| Waveshare AMOLED 1.8 V1 | Pinned native loader | Pinned native runtime | CI candidate; physical qualification separate; [target guide](../src/platform/waveshare_amoled_18/README.md) |
 | TAB5 / ESP32-P4 native | Not required | Not required | PlatformIO `tab5` / ESP-IDF 5.5.2; shared Core and SILK; [target notes](../src/platform/tab5_native/README.md) |
 | CrowPanel / ESP32-S3 | Existing ATUM S3 reference compatibility | Initial port compile PASS | No claim of OS qualification |
 | ATmega328P | Existing port | Initial port compile PASS | Not qualified |
 | Arduino Due | No port verified here | Initial port compile PASS | Not qualified |
-| Android native | Existing ATUM port | Planned | Not qualified |
+| Android native | Existing ATUM port | Not needed by native PocketOS APK | Native APK CI build and Android primitives; physical qualification separate; [target guide](../src/platform/android/README.md) |
 | iPadOS native | Existing ATUM candidate | Planned | Not qualified |
 | Switch 2 | Existing ATUM candidate | Planned | Not qualified |
 
