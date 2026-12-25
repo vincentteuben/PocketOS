@@ -11,7 +11,18 @@
 // Includes
 #include "pocketos/internal.h"
 #include "pocketos/console.h"
+// The pinned freestanding boot image has a strict storage budget.
+// Native builds include the checker; constrained ports can opt in explicitly.
+#ifndef POCKETOS_VM_V1_CHECK
+#if defined( POCKET_OS_FREESTANDING ) && POCKET_OS_FREESTANDING
+#define POCKETOS_VM_V1_CHECK 0
+#else
+#define POCKETOS_VM_V1_CHECK 1
+#endif
+#endif
+#if POCKETOS_VM_V1_CHECK
 #include "vm/compliance_v1.h"
+#endif
 
 namespace {
 
@@ -266,7 +277,9 @@ const PocketOSConsoleCommandInfo COMMANDS[] = {
     { "Core", "version", "version", "Shows PocketOS version" },
     { "Core", "help", "help [prefix]", "Shows compiled commands." },
     { "Core", "clear", "clear", "Clears CONSOLE output." },
+#if POCKETOS_VM_V1_CHECK
     { "Core", "vmcheck", "vmcheck [verbose]", "Runs the frozen PVM1 interpreter/transport test." },
+#endif
     { "Core", "core status", "core status", "Shows scheduler and memory telemetry." },
     { "Core", "core fps", "core fps [10-60]", "Gets or sets the target frame rate." },
     { "Core", "core mode", "core mode [one_tick|sleepy|no_brakes]", "Gets or sets scheduling/power mode." },
@@ -588,6 +601,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
         return true;
     }
 
+#if POCKETOS_VM_V1_CHECK
     if ( equal_ci( name, "vmcheck" ) ) {
         if ( tokens.count > 2 || ( tokens.count == 2 && !equal_ci( tokens.value[1], "verbose" ) ) )
             return false;
@@ -619,6 +633,7 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
 
         return pass;
     }
+#endif
 
     if ( equal_ci( name, "core status" ) ) {
         pocketos::publish_core_bridge( os );

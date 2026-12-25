@@ -394,8 +394,12 @@ inline Result run( Report report = nullptr, void* user = nullptr ) {
     const uint8_t halt[] = { 0, 9, 0, 0, 1, 0, 0, 0, 0 };
 
     op( 0, "HALT", r.run( 0, halt ) && word( r.vm.memory ) == 0 );
-    op( 1, "CLEAR", r.run( 1, { 1, 0x34, 0x12, 0 }, 1 ) );
-    op( 2, "TEXT", r.run( 2, { 2, 0xfe, 0xff, 3, 0, 1, 0x34, 0x12, 2, 'O', 'K', 0 }, 1 ) );
+
+    static constexpr uint8_t clear[] = { 1, 0x34, 0x12, 0 };
+    op( 1, "CLEAR", r.run( 1, clear, 1 ) );
+
+    static constexpr uint8_t text[] = { 2, 0xfe, 0xff, 3, 0, 1, 0x34, 0x12, 2, 'O', 'K', 0 };
+    op( 2, "TEXT", r.run( 2, text, 1 ) );
 
     PocketOSAbiEvent event{};
     event.struct_size = sizeof( event );
@@ -410,56 +414,78 @@ inline Result run( Report report = nullptr, void* user = nullptr ) {
     op( 4, "REG_GET",
         r.run( 4, get, 1 ) && word( r.vm.memory ) == 2 && word( r.vm.memory + 4 ) == uint32_t( -75 ) &&
             zero( r.vm.memory + 8, 36 ) );
-    op( 5, "REG_SET",
-        r.run( 5,
-            { 6, 0, 0, 2, 75, 0, 0, 0, 5, 0, 0, 5, 6, 'A', 'U', 'D', 'I', 'O', 'v', 'o', 'l', 'u', 'm', 'e',
-                0 },
-            1 ) );
+
+    static constexpr uint8_t set[] = {
+        6, 0, 0, 2, 75, 0, 0, 0, 5, 0, 0, 5, 6, 'A', 'U', 'D', 'I', 'O', 'v', 'o', 'l', 'u', 'm', 'e', 0 };
+    op( 5, "REG_SET", r.run( 5, set, 1 ) );
+
+    static constexpr uint8_t value_int[] = { 6, 0, 0, 2, 75, 0, 0, 0, 0 };
+    static constexpr uint8_t value_string[] = { 6, 0, 0, 4, 2, 'O', 'K', 0 };
+    static constexpr uint8_t value_empty[] = { 6, 0, 0, 0, 0 };
+    static constexpr uint8_t value_bool[] = { 6, 0, 0, 1, 1, 0, 0, 0, 0 };
+    static constexpr uint8_t value_float[] = { 6, 0, 0, 3, 0, 0, 0x20, 0x40, 0 };
 
     op( 6, "VALUE_CONST",
-        r.run( 6, { 6, 0, 0, 2, 75, 0, 0, 0, 0 } ) && word( r.vm.memory ) == 2 &&
-            word( r.vm.memory + 4 ) == 75 && zero( r.vm.memory + 8, 36 ) &&
-            r.run( 6, { 6, 0, 0, 4, 2, 'O', 'K', 0 } ) && word( r.vm.memory ) == 4 &&
-            word( r.vm.memory + 4 ) == 0x4b4f && zero( r.vm.memory + 8, 36 ) &&
-            r.run( 6, { 6, 0, 0, 0, 0 } ) && zero( r.vm.memory, 44 ) &&
-            r.run( 6, { 6, 0, 0, 1, 1, 0, 0, 0, 0 } ) && word( r.vm.memory ) == 1 &&
-            word( r.vm.memory + 4 ) == 1 && zero( r.vm.memory + 8, 36 ) &&
-            r.run( 6, { 6, 0, 0, 3, 0, 0, 0x20, 0x40, 0 } ) && word( r.vm.memory ) == 3 &&
-            word( r.vm.memory + 4 ) == 0x40200000 && zero( r.vm.memory + 8, 36 ) );
+        r.run( 6, value_int ) && word( r.vm.memory ) == 2 && word( r.vm.memory + 4 ) == 75 &&
+            zero( r.vm.memory + 8, 36 ) && r.run( 6, value_string ) && word( r.vm.memory ) == 4 &&
+            word( r.vm.memory + 4 ) == 0x4b4f && zero( r.vm.memory + 8, 36 ) && r.run( 6, value_empty ) &&
+            zero( r.vm.memory, 44 ) && r.run( 6, value_bool ) && word( r.vm.memory ) == 1 &&
+            word( r.vm.memory + 4 ) == 1 && zero( r.vm.memory + 8, 36 ) && r.run( 6, value_float ) &&
+            word( r.vm.memory ) == 3 && word( r.vm.memory + 4 ) == 0x40200000 &&
+            zero( r.vm.memory + 8, 36 ) );
 
     const uint32_t sys[] = { 0x12345678, 123, 456, 800, 480 };
     bool sys_ok = true;
 
     for ( uint8_t i = 0; i < 5; ++i ) {
-        const bool pass = r.run( 7, { 7, 0, 0, i, 0 }, 1 ) && word( r.vm.memory ) == sys[i];
+        const uint8_t code[] = { 7, 0, 0, i, 0 };
+        const bool pass = r.run( 7, code, 1 ) && word( r.vm.memory ) == sys[i];
         sys_ok = sys_ok && pass;
     }
 
     op( 7, "SYS_GET", sys_ok );
-    op( 8, "INVALIDATE", r.run( 8, { 8, 0 }, 1 ) );
-    op( 9, "U32_CONST",
-        r.run( 9, { 9, 0, 0, 0x78, 0x56, 0x34, 0x12, 0 } ) && word( r.vm.memory ) == 0x12345678 );
-    op( 10, "ADD_U32",
-        r.run( 10, { 9, 0, 0, 0xff, 0xff, 0xff, 0xff, 9, 4, 0, 2, 0, 0, 0, 10, 8, 0, 0, 0, 4, 0, 0 } ) &&
-            word( r.vm.memory + 8 ) == 1 );
-    op( 11, "SUB_U32",
-        r.run( 11, { 9, 4, 0, 1, 0, 0, 0, 11, 8, 0, 0, 0, 4, 0, 0 } ) &&
-            word( r.vm.memory + 8 ) == 0xffffffffu );
-    op( 12, "JUMP", r.run( 12, { 12, 10, 0, 9, 0, 0, 1, 0, 0, 0, 0 } ) && word( r.vm.memory ) == 0 );
+
+    static constexpr uint8_t invalidate[] = { 8, 0 };
+    op( 8, "INVALIDATE", r.run( 8, invalidate, 1 ) );
+
+    static constexpr uint8_t u32_const[] = { 9, 0, 0, 0x78, 0x56, 0x34, 0x12, 0 };
+    op( 9, "U32_CONST", r.run( 9, u32_const ) && word( r.vm.memory ) == 0x12345678 );
+
+    static constexpr uint8_t add[] = {
+        9, 0, 0, 0xff, 0xff, 0xff, 0xff, 9, 4, 0, 2, 0, 0, 0, 10, 8, 0, 0, 0, 4, 0, 0 };
+    op( 10, "ADD_U32", r.run( 10, add ) && word( r.vm.memory + 8 ) == 1 );
+
+    static constexpr uint8_t sub[] = { 9, 4, 0, 1, 0, 0, 0, 11, 8, 0, 0, 0, 4, 0, 0 };
+    op( 11, "SUB_U32", r.run( 11, sub ) && word( r.vm.memory + 8 ) == 0xffffffffu );
+
+    static constexpr uint8_t jump[] = { 12, 10, 0, 9, 0, 0, 1, 0, 0, 0, 0 };
+    op( 12, "JUMP", r.run( 12, jump ) && word( r.vm.memory ) == 0 );
 
     const uint8_t jz[] = { 13, 0, 0, 12, 0, 9, 4, 0, 1, 0, 0, 0, 0 };
+    static constexpr uint8_t jz_nonzero[] = { 9, 0, 0, 1, 0, 0, 0, 13, 0, 0, 19, 0, 9, 4, 0, 1, 0, 0, 0, 0 };
+
     op( 13, "JZ",
-        r.run( 13, jz ) && word( r.vm.memory + 4 ) == 0 &&
-            r.run( 13, { 9, 0, 0, 1, 0, 0, 0, 13, 0, 0, 19, 0, 9, 4, 0, 1, 0, 0, 0, 0 } ) &&
+        r.run( 13, jz ) && word( r.vm.memory + 4 ) == 0 && r.run( 13, jz_nonzero ) &&
             word( r.vm.memory + 4 ) == 1 );
 
-    op( 14, "PIXEL", r.run( 14, { 14, 0xfe, 0xff, 3, 0, 0x34, 0x12, 0 }, 1 ) );
-    op( 15, "LINE", r.run( 15, { 15, 0xfe, 0xff, 3, 0, 4, 0, 5, 0, 0x34, 0x12, 0 }, 1 ) );
-    op( 16, "RECT", r.run( 16, { 16, 0xfe, 0xff, 3, 0, 4, 0, 6, 0, 0x34, 0x12, 1, 2, 0, 0 }, 1 ) );
-    op( 17, "CIRCLE", r.run( 17, { 17, 0xfe, 0xff, 3, 0, 4, 0, 0x34, 0x12, 1, 0 }, 1 ) );
+    static constexpr uint8_t pixel[] = { 14, 0xfe, 0xff, 3, 0, 0x34, 0x12, 0 };
+    op( 14, "PIXEL", r.run( 14, pixel, 1 ) );
+
+    static constexpr uint8_t line[] = { 15, 0xfe, 0xff, 3, 0, 4, 0, 5, 0, 0x34, 0x12, 0 };
+    op( 15, "LINE", r.run( 15, line, 1 ) );
+
+    static constexpr uint8_t rect[] = { 16, 0xfe, 0xff, 3, 0, 4, 0, 6, 0, 0x34, 0x12, 1, 2, 0, 0 };
+    op( 16, "RECT", r.run( 16, rect, 1 ) );
+
+    static constexpr uint8_t circle[] = { 17, 0xfe, 0xff, 3, 0, 4, 0, 0x34, 0x12, 1, 0 };
+    op( 17, "CIRCLE", r.run( 17, circle, 1 ) );
+
+    static constexpr uint8_t time_millis[] = { 18, 0, 0, 0, 0 };
+    static constexpr uint8_t time_micros[] = { 18, 0, 0, 1, 0 };
+
     op( 18, "SYS_TIME64",
-        r.run( 18, { 18, 0, 0, 0, 0 }, 1 ) && word( r.vm.memory ) == 0x9abcdef0 &&
-            word( r.vm.memory + 4 ) == 0x12345678 && r.run( 18, { 18, 0, 0, 1, 0 }, 1 ) &&
+        r.run( 18, time_millis, 1 ) && word( r.vm.memory ) == 0x9abcdef0 &&
+            word( r.vm.memory + 4 ) == 0x12345678 && r.run( 18, time_micros, 1 ) &&
             word( r.vm.memory ) == 0x76543210 && word( r.vm.memory + 4 ) == 0xfedcba98 );
 
     // Each operation must pass with a policy grant, default denial and an
@@ -474,8 +500,9 @@ inline Result run( Report report = nullptr, void* user = nullptr ) {
     }
 
     op( 19, "CONTRACT_CALL", result.contracts == 87 );
-    op( 20, "U8_GET",
-        r.run( 20, { 9, 0, 0, 0x11, 0xfe, 0x33, 0x44, 20, 0, 0, 1, 0, 0 } ) && word( r.vm.memory ) == 0xfe );
+
+    static constexpr uint8_t u8_get[] = { 9, 0, 0, 0x11, 0xfe, 0x33, 0x44, 20, 0, 0, 1, 0, 0 };
+    op( 20, "U8_GET", r.run( 20, u8_get ) && word( r.vm.memory ) == 0xfe );
 
     auto guard = [&]( unsigned id, const char* name, bool pass ) {
         check( "GUARD", id, name, pass, result.guards );
