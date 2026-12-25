@@ -9,11 +9,11 @@ MODE=${1:-normal}
 FLAGS=
 case "$MODE" in
   normal) ;;
-  sanitize) FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" ;;
+  sanitize) FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" ;;
   *) echo "usage: $0 [normal|sanitize]" >&2; exit 2 ;;
 esac
 mkdir -p "build/foundation/$MODE"
-"$CXX" -std=c++17 -O0 -g -Wall -Wextra -Werror -pedantic -DPOCKETOS_GRAPHICS_RETAINED_REGIONS=1 $FLAGS \
+"$CXX" -std=c++17 -O0 -g -Wall -Wextra -Werror -pedantic -DPOCKETOS_CONTRACT_BACKENDS=1 -DPOCKETOS_GRAPHICS_RETAINED_REGIONS=1 $FLAGS \
     -Isrc -Isrc/platform/linux_sdl $POCKETOS_ALL_SOURCES $POCKETOS_APP_SOURCES \
     src/platform/linux_sdl/platform_sdl.cpp tests/foundation/unit.cpp \
     -ldl -o "build/foundation/$MODE/unit"
@@ -21,6 +21,10 @@ mkdir -p "build/foundation/$MODE"
 "$CXX" -std=c++17 -O1 -g -Wall -Wextra -Werror -pedantic $FLAGS -Isrc \
     src/vm/vm.cpp tests/vm_contract_bridge.cpp -o "build/foundation/$MODE/vm_contract_bridge"
 "build/foundation/$MODE/vm_contract_bridge"
+# Include the generated 87-operation contract examples in both modes.
+"$CXX" -std=c++17 -O1 -g -Wall -Wextra -Werror -pedantic $FLAGS -Isrc \
+    src/vm/vm.cpp tests/pvm_contract_examples.cpp -o "build/foundation/$MODE/pvm_contract_examples"
+"build/foundation/$MODE/pvm_contract_examples"
 # Three reproducible seed streams; one minute total under sanitizers in CI.
 "$CXX" -std=c++17 -O1 -g -Wall -Wextra -Werror -pedantic $FLAGS -Isrc \
     src/vm/vm.cpp tests/pvm_fuzz.cpp -o "build/foundation/$MODE/pvm_fuzz"

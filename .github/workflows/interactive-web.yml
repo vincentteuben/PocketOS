@@ -14,8 +14,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y clang lld
@@ -58,7 +60,7 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/pocketos-browser/node_modules" node src/platform/atum/interactive/public-browser-test.cjs "$RUNNER_TEMP/pocketos-site" chromium
       - name: Preserve staged framebuffer evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: PocketOS-staged-oracle
           path: ${{ runner.temp }}/pocketos-staged-oracle
@@ -74,7 +76,7 @@ jobs:
           cp src/platform/atum/interactive/serve.cjs src/platform/atum/build/interactive/serve.cjs
           cp packages/hello.pos src/platform/atum/build/interactive/hello.pos
       - run: git diff --exit-code
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: PocketOS-interactive-candidate
           path: |
@@ -85,7 +87,7 @@ jobs:
           if-no-files-found: error
       - name: Stage tested public boot site
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: ${{ runner.temp }}/pocketos-site
   publish:
@@ -104,4 +106,4 @@ jobs:
     steps:
       - name: Deploy tested public boot
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

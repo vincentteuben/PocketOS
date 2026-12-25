@@ -10,6 +10,8 @@ esac
 ROOT=.
 . ./src/sources.sh
 sh tests/fast/check_contracts.sh
+python3 -B tools/check_ci_policy.py
+python3 -B tests/test_ci_policy.py
 python3 -B tools/check_contract_coverage.py --check
 python3 -B tools/pvm_contract_examples.py --check
 python3 -B tools/pvm_target_matrix.py --check

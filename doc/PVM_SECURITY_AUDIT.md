@@ -66,3 +66,40 @@ TAB5, peripheral and power-loss behavior require separate acceptance testing.
   tests (2,807 assertions), all 87 contract examples (6,049 assertions),
   36,864 seeded cases, RGB565 fixtures and Linux console checker: PASS.
   All four additional foundation regression tests passed.
+
+## Follow-up: verification and build integrity (baseline PR #113)
+
+PR #113 (`1b0ec09`) passed all 14 PR and all 14 post-merge workflows.
+The post-merge foundation sanitizer job reported 234 foundation tests and 18
+VM tests passing, and 28,609,890 seeded cases. A review of that job log found
+no ASan/UBSan diagnostics. The original three Core findings are closed in
+that baseline, subject to the trust and hardware limits above.
+
+| ID | Defensive finding | Correction / qualification |
+| --- | --- | --- |
+| PVM-SEC-04 | Some sanitizer build scripts relied on runtime environment configuration for stopping on undefined behavior. | Compile all affected Foundation, standalone, Linux Console and TAB5 host sanitizer targets with `-fno-sanitize-recover=all`. Preserve existing normal builds and local leak-detection accommodations. |
+| PVM-SEC-05 | Foundation's sanitizer matrix did not compile the extended native contract fixtures or execute the 87 generated examples. | Enable the existing optional backends in Foundation and run the complete generated example suite in both Foundation modes. FAST retains its default fixture and real console checks. |
+| BUILD-SEC-01 | Some test workflows had implicit token permissions and retained checkout credentials; mutable action tags could also change the selected third-party code. | Explicit read-only defaults; disable checkout credential persistence; resolve existing tags to immutable commits, including the SDL release checkout. The separately gated main-only Pages deployment retains its necessary job-scoped permissions. A dependency-free FAST policy check and three unit tests guard the repository's workflow block style. |
+
+No PVM1 instruction, native contract interface, guest permissions, or runtime
+algorithm changes are part of this verification follow-up. Pinning the existing
+workflow versions reduces unintended changes; it is not an independent audit of
+those third-party dependencies. CI policy checking is limited to the project's
+workflow conventions, not a general YAML security validator. Native providers,
+package distribution/provenance, hardware acceptance, and the independent review
+limitations described above remain explicit scope boundaries. Do not equate
+passing tests and closing the documented findings with proof of absence of bugs.
+
+Local follow-up qualification (before PR):
+
+- FAST: 236 foundation tests (6,084,589 assertions), 18 VM tests, 87 contract
+  examples, 36,864 seeded cases, RGB565 fixtures, Linux Console, 18 workflow
+  definitions and three policy tests passed.
+- Strict local ASan/UBSan Foundation: 236 foundation tests (6,084,568
+  assertions), 18 VM tests (2,807 assertions), all 87 generated examples
+  (6,049 assertions), 11,244,762 seeded cases, time display, legacy adapter,
+  PocketGUI and RIDDIM workspace passed. Local leak detection was disabled;
+  the existing CI Foundation sanitizer configuration retains its normal behavior.
+- All 18 workflow YAML files parsed locally; existing triggers, job names,
+  permissions for the Pages deployment, and run commands were preserved.
+  The action SHAs were resolved from the corresponding existing tags.
