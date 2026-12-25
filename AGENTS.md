@@ -1,5 +1,19 @@
 # PocketOS agent instructions
 
+## RC1 feature freeze — active (maintainer direction, 2026-12-25)
+
+The supported release scope and evidence are recorded in
+[RC1 readiness](doc/RC1_READINESS.md). Until Vincent explicitly lifts the
+freeze, do not integrate new apps, drivers, ports, ABI/contract operations,
+UI redesigns, dependencies or feature work. Defer feature proposals and stale
+PRs; do not delete other contributors' work. Only reproducible defects,
+regressions, release-blocking corrections and qualification documentation/tests
+are eligible, with the smallest possible changes and protected PR verification.
+Requalify affected software and repeat the corresponding physical test after
+any code/configuration fix. Do not tag RC1 or claim physical acceptance before
+Vincent records the hardware results. Keep actual CI results and unsupported
+capabilities distinct; do not claim independent security certification.
+
 ## Vincent coding style — mandatory (zZz)
 
 The canonical C/C++ coding style is the current
