@@ -66,8 +66,10 @@ inline void hex_dump( const uint8_t* bytes, size_t size ) {
 
 inline const char* vm_status( PocketOSVmStatus status ) {
     const char* names[] = { "Empty", "Ready", "Running", "Halted", "InvalidPackage", "InvalidInstruction",
-        "MemoryBounds", "BudgetExceeded", "HostFailure", "InvalidValue" };
-    return names[unsigned( status )];
+        "MemoryBounds", "BudgetExceeded", "HostFailure", "InvalidValue", "TimeBudgetExceeded" };
+    const auto index = unsigned( status );
+
+    return index < sizeof( names ) / sizeof( names[0] ) ? names[index] : "Unknown";
 }
 
 inline const char* instance_status( PocketOSVmInstanceState status ) {
@@ -161,7 +163,7 @@ private:
                    "  vm status                       VM state, runtime status and ABI result\n"
                    "  vm load <path.pvm>              Validate a local PVM1 package\n"
                    "  vm start | tick | stop          Run Init, Update or Exit\n"
-                   "  vm event <type> <x> <y>         Run Event with a synthetic event\n"
+                   "  vm event <type> <x> <y> [dx dy duration_ms]  Run Event with a synthetic event\n"
                    "  vm mem [offset count]           Inspect VM memory as hex\n"
                    "  vm allow <id|all|none>          Edit explicit Contract-call grants\n"
                    "  vm grant <read|write> <service> <key>  Grant an exact Registry key\n"
@@ -212,6 +214,19 @@ private:
     static void show_status( const PocketOSVmInstance& vm ) {
         std::printf( "VM %s: %s, ABI %d, memory %zu bytes\n", instance_status( vm.state() ),
             vm_status( vm.vm().status ), int( vm.vm().host_status ), vm.vm().memory_size );
+
+        const auto& state = vm.vm();
+
+        if ( state.last_pc != POCKETOS_VM_NO_LOCATION )
+            std::printf( "  pc=%u opcode=0x%02x instructions=%u", unsigned( state.last_pc ),
+                unsigned( state.last_opcode ), unsigned( state.instructions_executed ) );
+        else
+            std::printf( "  pc=- opcode=- instructions=%u", unsigned( state.instructions_executed ) );
+
+        if ( state.clock_available )
+            std::printf( " elapsed=%u us\n", unsigned( state.elapsed_us ) );
+        else
+            std::puts( " elapsed=unavailable" );
     }
 
     bool load_file( const std::string& path ) {
@@ -425,15 +440,22 @@ private:
             ok = vm_->update();
         else if ( command == "stop" && end( input ) )
             ok = vm_->stop();
-        else if ( command == "event" && input >> a >> b >> c && end( input ) ) {
-            int type, x, y;
+        else if ( command == "event" && input >> a >> b >> c ) {
+            int type, x, y, dx = 0, dy = 0, duration = 0;
 
             if ( !number( a, type ) || !number( b, x ) || !number( c, y ) || type < 0 || x < INT16_MIN ||
                 x > INT16_MAX || y < INT16_MIN || y > INT16_MAX )
                 return error( "invalid event values" );
 
-            PocketOSAbiEvent event{
-                sizeof( PocketOSAbiEvent ), uint32_t( type ), int16_t( x ), int16_t( y ), 0, 0, 0 };
+            if ( !end( input ) ) {
+                if ( !( input >> a >> b >> c ) || !end( input ) || !number( a, dx ) || !number( b, dy ) ||
+                    !number( c, duration ) || dx < INT16_MIN || dx > INT16_MAX || dy < INT16_MIN ||
+                    dy > INT16_MAX || duration < 0 )
+                    return error( "invalid event delta or duration" );
+            }
+
+            PocketOSAbiEvent event{ sizeof( PocketOSAbiEvent ), uint32_t( type ), int16_t( x ), int16_t( y ),
+                int16_t( dx ), int16_t( dy ), uint32_t( duration ) };
             ok = vm_->event( event );
         } else
             return error( "unknown or malformed VM command; help vm" );

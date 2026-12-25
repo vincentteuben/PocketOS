@@ -43,7 +43,8 @@ enum Opcode : uint8_t {
     Circle = 0x11,
     SystemTime64 = 0x12,
     ContractCall = 0x13,
-    U8Get = 0x14
+    U8Get = 0x14,
+    EventGet = 0x15
 };
 
 static_assert( sizeof( float ) == 4 && FLT_RADIX == 2 && FLT_MANT_DIG == 24 && FLT_MAX_EXP == 128,
@@ -191,6 +192,12 @@ Status decode( const PocketOSVm& vm, size_t pc, Instruction& ins ) {
         if ( p[2] > 4 ) return Status::InvalidInstruction;
         n = 3;
         break;
+    case EventGet:
+        if ( !room( pc, 3, vm.code_size ) ) return Status::InvalidPackage;
+        if ( !mem_room( vm, p, 4 ) ) return Status::MemoryBounds;
+        if ( p[2] > 5 ) return Status::InvalidInstruction;
+        n = 3;
+        break;
     case SystemTime64:
         if ( !room( pc, 3, vm.code_size ) ) return Status::InvalidPackage;
         if ( !mem_room( vm, p, 8 ) ) return Status::MemoryBounds;
@@ -289,6 +296,67 @@ PocketOSAbiStatus table_status( const PocketOSAbiSystemApi* table ) {
         return POCKETOS_ABI_UNSUPPORTED_VERSION;
 
     return POCKETOS_ABI_OK;
+}
+
+// An unsigned subtraction remains correct across a 32-bit timer wrap. Never
+// use a guest-provided timer value or permit bytecode to adjust this limit.
+struct RunClock {
+    PocketOSVm& vm;
+    PocketOSApplicationAbi& host;
+    uint32_t limit;
+    uint32_t start = 0;
+
+    RunClock( PocketOSVm& instance, PocketOSApplicationAbi& abi )
+        : vm( instance ), host( abi ), limit( instance.time_budget_us < POCKETOS_VM_DEFAULT_TIME_BUDGET_US
+                                               ? instance.time_budget_us
+                                               : POCKETOS_VM_DEFAULT_TIME_BUDGET_US ) {
+        vm.clock_available = vm.clock ||
+            ( table_status( host.system ) == POCKETOS_ABI_OK &&
+                ( host.system->micros || host.system->millis ) );
+        if ( vm.clock_available ) start = read();
+    }
+
+    uint32_t read() const {
+        if ( vm.clock ) return vm.clock( vm.clock_user );
+        if ( host.system->micros ) return host.system->micros( host.handle );
+        return host.system->millis( host.handle ) * 1000u;
+    }
+
+    bool expired() {
+        if ( vm.clock_available ) vm.elapsed_us = read() - start;
+        return vm.elapsed_us >= limit;
+    }
+};
+
+// Diagnostics refer to the faulting instruction, not the next instruction.
+void location( PocketOSVm& vm, size_t pc ) {
+    vm.last_pc = pc < POCKETOS_VM_BODY_BYTES ? static_cast<uint16_t>( pc ) : POCKETOS_VM_NO_LOCATION;
+    vm.last_opcode = pc < vm.code_size && pc < POCKETOS_VM_BODY_BYTES ? vm.code[pc] : POCKETOS_VM_NO_LOCATION;
+}
+
+void reset_diagnostics( PocketOSVm& vm ) {
+    vm.last_pc = vm.last_opcode = POCKETOS_VM_NO_LOCATION;
+    vm.instructions_executed = 0;
+    vm.elapsed_us = 0;
+    vm.clock_available = false;
+}
+
+bool uses_host( Opcode op ) {
+    switch ( op ) {
+    case Halt:
+    case EventX:
+    case EventGet:
+    case ValueConst:
+    case U32Const:
+    case U8Get:
+    case AddU32:
+    case SubU32:
+    case Jump:
+    case JumpZero:
+        return false;
+    default:
+        return true;
+    }
 }
 
 Status host_failure( PocketOSVm& vm, PocketOSAbiStatus status ) {
@@ -406,6 +474,8 @@ bool pocket_os_vm_load( PocketOSVm& vm, const void* data, size_t size ) {
 }
 
 bool pocket_os_vm_validate( PocketOSVm& vm ) {
+    reset_diagnostics( vm );
+
     if ( vm.memory_size > POCKETOS_VM_MEMORY_BYTES || vm.code_size > POCKETOS_VM_BODY_BYTES ) {
         vm.status = Status::MemoryBounds;
         return false;
@@ -423,13 +493,19 @@ bool pocket_os_vm_validate( PocketOSVm& vm ) {
     for ( size_t pc = 0; pc < vm.code_size; ) {
         Instruction ins{};
         vm.status = decode( vm, pc, ins );
-        if ( vm.status != Status::Ready ) return false;
+
+        if ( vm.status != Status::Ready ) {
+            location( vm, pc );
+            return false;
+        }
+
         mark_start( vm, pc );
         pc = ins.next;
     }
 
     for ( size_t entry : vm.entry )
         if ( !is_start( vm, entry ) ) {
+            location( vm, entry );
             vm.status = Status::InvalidPackage;
             return false;
         }
@@ -437,9 +513,14 @@ bool pocket_os_vm_validate( PocketOSVm& vm ) {
     for ( size_t pc = 0; pc < vm.code_size; ) {
         Instruction ins{};
         vm.status = decode( vm, pc, ins );
-        if ( vm.status != Status::Ready ) return false;
+
+        if ( vm.status != Status::Ready ) {
+            location( vm, pc );
+            return false;
+        }
 
         if ( ins.branch && !is_start( vm, ins.target ) ) {
+            location( vm, pc );
             vm.status = Status::InvalidPackage;
             return false;
         }
@@ -461,11 +542,19 @@ bool pocket_os_vm_instantiate( PocketOSVm& vm ) {
 PocketOSVmStatus pocket_os_vm_run(
     PocketOSVm& vm, PocketOSApplicationAbi& host, PocketOSVmLifecycle life, const PocketOSAbiEvent* event ) {
     if ( vm.status != Status::Ready && vm.status != Status::Halted ) return vm.status;
+    reset_diagnostics( vm );
+
     if ( vm.memory_size > POCKETOS_VM_MEMORY_BYTES || vm.code_size > POCKETOS_VM_BODY_BYTES )
         return vm.status = Status::MemoryBounds;
 
     const unsigned index = static_cast<unsigned>( life );
-    if ( index >= 4 || !is_start( vm, vm.entry[index] ) ) return vm.status = Status::InvalidPackage;
+    if ( index >= 4 ) return vm.status = Status::InvalidPackage;
+
+    if ( !is_start( vm, vm.entry[index] ) ) {
+        location( vm, vm.entry[index] );
+        return vm.status = Status::InvalidPackage;
+    }
+
     if ( event && event->struct_size < sizeof( *event ) )
         return host_failure( vm, POCKETOS_ABI_INVALID_ARGUMENT );
 
@@ -477,21 +566,29 @@ PocketOSVmStatus pocket_os_vm_run(
     vm.status = Status::Running;
 
     const uint32_t limit = vm.budget < POCKETOS_VM_DEFAULT_BUDGET ? vm.budget : POCKETOS_VM_DEFAULT_BUDGET;
+    RunClock clock( vm, host );
 
-    // Check table version/size and the individual callback before dispatch.
-    // A table with an optional null slot is still usable for other instructions.
+    if ( clock.expired() ) return vm.status = Status::TimeBudgetExceeded;
+
+        // Check table version/size and the individual callback before dispatch.
+        // A table with an optional null slot is still usable for other instructions.
 #define REQUIRE_CALLBACK( group, method ) do { \
     const auto s = table_status(host.group); \
     if (s != POCKETOS_ABI_OK) return host_failure(vm, s); \
-    if (!host.group->method) return host_failure(vm, POCKETOS_ABI_CAPABILITY_MISSING); \
+    if (!host.group->method || !vm.clock_available) return host_failure(vm, POCKETOS_ABI_CAPABILITY_MISSING); \
+    if (clock.expired()) return vm.status = Status::TimeBudgetExceeded; \
 } while (false)
 #define CALL_HOST( group, method, ... ) do { \
     REQUIRE_CALLBACK(group, method); \
     const auto s = host.group->method(host.handle, __VA_ARGS__); \
-    if (s != POCKETOS_ABI_OK) return host_failure(vm, s); \
+    if (s != POCKETOS_ABI_OK) { \
+        if (clock.expired()) return vm.status = Status::TimeBudgetExceeded; \
+        return host_failure(vm, s); \
+    } \
 } while (false)
 
     for ( uint32_t used = 0; used < limit; ++used ) {
+        location( vm, pc );
         if ( !is_start( vm, pc ) ) return vm.status = Status::InvalidPackage;
 
         Instruction ins{};
@@ -502,9 +599,11 @@ PocketOSVmStatus pocket_os_vm_run(
 
         const uint8_t* p = ins.args;
         pc = ins.next;
+        ++vm.instructions_executed;
 
         switch ( ins.op ) {
         case Halt:
+            if ( clock.expired() ) return vm.status = Status::TimeBudgetExceeded;
             return vm.status = Status::Halted;
         case Clear:
             CALL_HOST( graphics, clear, u16( p ) );
@@ -519,6 +618,35 @@ PocketOSVmStatus pocket_os_vm_run(
 
             dst[0] = static_cast<uint8_t>( x );
             dst[1] = static_cast<uint8_t>( x >> 8 );
+            break;
+        }
+        case EventGet: {
+            uint32_t value = 0;
+
+            if ( event ) {
+                switch ( p[2] ) {
+                case 0:
+                    value = event->type;
+                    break;
+                case 1:
+                    value = uint32_t( int32_t( event->x ) );
+                    break;
+                case 2:
+                    value = uint32_t( int32_t( event->y ) );
+                    break;
+                case 3:
+                    value = uint32_t( int32_t( event->dx ) );
+                    break;
+                case 4:
+                    value = uint32_t( int32_t( event->dy ) );
+                    break;
+                case 5:
+                    value = event->duration_ms;
+                    break;
+                }
+            }
+
+            put32( vm.memory + u16( p ), value );
             break;
         }
         case RegistryGet:
@@ -590,6 +718,8 @@ PocketOSVmStatus pocket_os_vm_run(
         case SystemTime64: {
             const auto ts = table_status( host.system );
             if ( ts != POCKETOS_ABI_OK ) return host_failure( vm, ts );
+            if ( !vm.clock_available ) return host_failure( vm, POCKETOS_ABI_CAPABILITY_MISSING );
+            if ( clock.expired() ) return vm.status = Status::TimeBudgetExceeded;
 
             uint64_t value = 0;
             PocketOSAbiStatus result;
@@ -608,7 +738,11 @@ PocketOSVmStatus pocket_os_vm_run(
                 result = host.system->micros64( host.handle, &value );
             }
 
-            if ( result != POCKETOS_ABI_OK ) return host_failure( vm, result );
+            if ( result != POCKETOS_ABI_OK ) {
+                if ( clock.expired() ) return vm.status = Status::TimeBudgetExceeded;
+                return host_failure( vm, result );
+            }
+
             put64( vm.memory + u16( p ), value );
             break;
         }
@@ -633,9 +767,36 @@ PocketOSVmStatus pocket_os_vm_run(
                 else {
                     status = table_status( table );
                     if ( status == POCKETOS_ABI_OK ) {
-                        status = table->call ? table->call( host.handle, operation, input, input_size, output,
-                                                   capacity, &written )
-                                             : POCKETOS_ABI_CAPABILITY_MISSING;
+                        if ( !table->call || !vm.clock_available ) {
+                            status = POCKETOS_ABI_CAPABILITY_MISSING;
+                        } else if ( clock.expired() ) {
+                            put32( result, uint32_t( POCKETOS_ABI_BACKEND_FAILURE ) );
+                            put32( result + 4, 0 );
+                            return vm.status = Status::TimeBudgetExceeded;
+                        } else if ( operation == POCKETOS_CONTRACT_HTTP_GET &&
+                            ( input_size < 6 || input_size > 260 || !u32( input ) || u32( input ) > 1000 ) ) {
+                            status = POCKETOS_ABI_INVALID_ARGUMENT;
+                        } else if ( operation == POCKETOS_CONTRACT_HTTP_GET ) {
+                            // Http.get accepts whole milliseconds. Never pass a
+                            // larger timeout than the remaining execution slice.
+                            // Keep the guest's original bytes unchanged.
+                            if ( clock.limit - vm.elapsed_us < 1000 ) {
+                                put32( result, uint32_t( POCKETOS_ABI_BACKEND_FAILURE ) );
+                                put32( result + 4, 0 );
+                                return vm.status = Status::TimeBudgetExceeded;
+                            }
+
+                            const uint32_t remaining_ms = ( clock.limit - vm.elapsed_us ) / 1000;
+                            uint8_t bounded[260];
+
+                            memcpy( bounded, input, input_size );
+                            if ( u32( input ) > remaining_ms ) put32( bounded, remaining_ms );
+                            status = table->call(
+                                host.handle, operation, bounded, input_size, output, capacity, &written );
+                        } else {
+                            status = table->call(
+                                host.handle, operation, input, input_size, output, capacity, &written );
+                        }
                     }
                 }
             }
@@ -654,7 +815,12 @@ PocketOSVmStatus pocket_os_vm_run(
             REQUIRE_CALLBACK( system, invalidate );
 
             const auto s = host.system->invalidate( host.handle );
-            if ( s != POCKETOS_ABI_OK ) return host_failure( vm, s );
+
+            if ( s != POCKETOS_ABI_OK ) {
+                if ( clock.expired() ) return vm.status = Status::TimeBudgetExceeded;
+                return host_failure( vm, s );
+            }
+
             break;
         }
         case U32Const:
@@ -692,8 +858,14 @@ PocketOSVmStatus pocket_os_vm_run(
             CALL_HOST( graphics, circle, i16( p ), i16( p + 2 ), u16( p + 4 ), u16( p + 6 ), p[8] );
             break;
         }
+
+        // Pure operations remain instruction-bounded. Sample every 16 of them
+        // as well, but always check after a native dispatch before any next op.
+        if ( ( uses_host( ins.op ) || ( vm.instructions_executed & 15u ) == 0 ) && clock.expired() )
+            return vm.status = Status::TimeBudgetExceeded;
     }
 #undef CALL_HOST
 #undef REQUIRE_CALLBACK
+    if ( clock.expired() ) return vm.status = Status::TimeBudgetExceeded;
     return vm.status = Status::BudgetExceeded;
 }

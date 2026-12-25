@@ -576,7 +576,8 @@ struct PocketOS::State {
     uint32_t last_hardware_registry_ms = 0;
     uint32_t registry_invalid_writes = 0;
     uint32_t contract_random_state = 1;
-    PocketOSContractFileScope* contract_file_scope = nullptr; // active invocation or live file lease
+    PocketOSContractFileScope* contract_file_scope =
+        nullptr; // foreground VM owner (including between invocations)
     pocketos::Graphics graphics;
     pocketos::Graphics console_graphics;
 

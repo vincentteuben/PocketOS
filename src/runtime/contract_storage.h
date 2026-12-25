@@ -150,22 +150,19 @@ inline PocketOSAbiStatus whole_write( PocketOSAbiAppHandle* h, uint16_t op, cons
         return POCKETOS_ABI_INVALID_ARGUMENT;
     if ( cap < 1 ) return POCKETOS_ABI_BUFFER_TOO_SMALL;
 
-    const bool update = op == POCKETOS_CONTRACT_FILESYSTEM_UPDATE;
+    const size_t offset = 1u + in[0];
+    const auto bytes = static_cast<uint32_t>( len - offset );
 
-    // Existing-file preflight on the serialized Core owner, with no simultaneous handles.
-    if ( update ) {
-        ScopedFile check;
-        auto r = check.open( h, path, M::ReadWrite );
-
-        r = check.close( r );
-        if ( r != R::Ok ) return wire_result( r, out, 1, actual );
+    // A stream-only provider cannot promise safe replacement. Fail closed
+    // instead of opening the old path with Mode::Truncate.
+    if ( op == POCKETOS_CONTRACT_FILESYSTEM_UPDATE ) {
+        const auto r = static_cast<R>( h->os->app_storage_replace( h->app_id, path, in + offset, bytes ) );
+        return wire_result( r, out, 1, actual );
     }
 
     ScopedFile f;
-    auto r = f.open( h, path, update ? M::Truncate : M::CreateNew );
+    auto r = f.open( h, path, M::CreateNew );
     uint32_t total = 0;
-    const size_t offset = 1u + in[0];
-    const auto bytes = static_cast<uint32_t>( len - offset );
 
     while ( r == R::Ok && total < bytes ) {
         uint32_t got = 0;

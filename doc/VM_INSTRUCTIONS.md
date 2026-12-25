@@ -6,7 +6,8 @@ access through the Application ABI, system/display queries, graphics dispatch an
 bounded control flow. CONTRACT_CALL identifies every frozen hardware contract
 operation, while individually permission-gated native routes, unavailable
 capabilities and host-only privileged operations remain distinct. It is not
-a Store package installer.
+a Store package installer. Assemble a package and try the real Linux console
+using the [developer quickstart](PVM_QUICKSTART.md).
 
 ## Package and lifecycle
 
@@ -30,9 +31,18 @@ Loops are legal, but consume the same instruction budget as any other program.
 
 The host instantiates zero-filled VM memory once; memory persists between halted
 lifecycle calls. Each call may execute at most 256 instructions including HALT.
-The host can lower the budget. Errors terminate execution without rolling back
-earlier effects. This is an instruction bound, **not** a real-time guarantee for
-host callbacks. A failed VM must be explicitly reloaded/revalidated to run again.
+The host can lower the instruction and 4000 µs default time budgets. The VM
+checks the clock during pure bytecode and before/after native calls; a trusted
+monotonic clock may be supplied independently of the guest-visible Timer ABI.
+The native dispatcher refuses host callbacks when no usable clock exists
+(Contract calls return CAPABILITY_MISSING normally). Pure arithmetic and
+control flow may still use the instruction limit without native calls.
+Http.get is bounded to remaining whole milliseconds; with less than 1 ms
+remaining it faults rather than dispatching. The guest timeout argument is
+not modified. A time overrun yields TimeBudgetExceeded. The VM cannot interrupt
+a synchronous callback already in progress, so this is not physical hard
+real-time preemption. Errors terminate execution without rolling back
+earlier effects. A failed VM must be explicitly reloaded/revalidated to run again.
 
 ## Opcodes
 
@@ -62,11 +72,19 @@ a u16 code offset. RGB565 colours are u16. Coordinates are signed i16.
 | 12 | SYS_TIME64 | u16 dst, u8 selector (0 millis, 1 micros) | Write LE u64 from optional system.millis64/micros64 |
 | 13 | CONTRACT_CALL | u16 operation, u16 input address, u16 input length, u16 output address, u16 output capacity, u16 result address | Invoke a stable frozen Contract ID; write recoverable ABI status and actual output length into an 8-byte result record |
 | 14 | U8_GET | u16 dst, u16 src | Zero-extend the byte at src into a raw LE u32 at dst (source read first, so aliasing allowed) |
+| 15 | EVENT_GET | u16 dst, u8 selector | Write a complete LE u32 event field; 0 type, 1 x, 2 y, 3 dx, 4 dy, 5 duration_ms |
 
 New graphics primitives require coordinates in [-4096,4096]; extents at most
 4096; positive rectangle width/height; radius at most half both sides; filled is
 0 or 1. The existing graphics ABI provides clip/raster semantics. TEXT keeps
 signed 16-bit coordinates and a 255-byte text limit.
+
+EVENT_GET uses the [native ABI event](../src/abi/application.h).
+Coordinates and deltas sign-extend their i16 value into a 32-bit two's
+complement word; type and duration are unsigned. With no event, the field
+is zero. Type 0 is Tap, not an absence marker; use the Event lifecycle entry
+to handle input. The original EVENT_X opcode retains its exact i16 layout.
+The event numbering is defined by [PocketOSEventType](../src/pocketos/app.h).
 
 SYS_GET selector: 0 capabilities, 1 millis, 2 micros, 3 display width, 4 display
 height. These return 32-bit values (widened where necessary). For actual 64-bit
@@ -157,7 +175,12 @@ Host table versions, sizes and selected callbacks are checked. Older ABI opcode 
 halt with HostFailure and retain the original PocketOSAbiStatus in
 vm.host_status (including permission denial, capability missing, not found and
 backend failure). CONTRACT_CALL instead returns its recoverable status record.
-Invalid cells fail with InvalidValue. No raw host pointers, arbitrary native
+Invalid cells fail with InvalidValue. Each invocation reports last attempted
+`last_pc` (code-body offset), `last_opcode`, `instructions_executed`
+(number of decoded instructions, including HALT), `elapsed_us` and
+`clock_available`. POCKETOS_VM_NO_LOCATION marks an unavailable PC or opcode.
+These diagnostics are trusted native state, not guest memory or a new
+bytecode capability. No raw host pointers, arbitrary native
 invocation, app launch or permission elevation are available; unsafe privileged IDs
 are denied.
 

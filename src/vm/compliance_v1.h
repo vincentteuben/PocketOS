@@ -103,7 +103,7 @@ static constexpr Contract contracts[] = {
     { "Gamepad.get", 0, 16, "" },
     { "Gyroscope.get", 0, 12, "" },
     { "Http.get", 21, 376,
-        "\xf4\x01\x00\x00\x68\x74\x74\x70\x3a\x2f\x2f\x31\x32\x37\x2e\x30\x2e\x30\x2e\x31\x2f" },
+        "\x01\x00\x00\x00\x68\x74\x74\x70\x3a\x2f\x2f\x31\x32\x37\x2e\x30\x2e\x30\x2e\x31\x2f" },
     { "Keyboard.is_down", 2, 1, "\x04\x00" },
     { "Keyboard.read", 0, 3, "" },
     { "LightSensor.get", 0, 4, "" },
@@ -301,7 +301,12 @@ struct Runner {
         fixture.calls = 0;
         fixture.valid = true;
 
-        return pocket_os_vm_load( vm, package, size + 16 ) && pocket_os_vm_instantiate( vm );
+        if ( !pocket_os_vm_load( vm, package, size + 16 ) ) return false;
+
+        // Independent, deterministic watchdog clock. Guest Timer calls above
+        // must still be counted exactly once by the contract fixture.
+        vm.clock = []( void* ) -> uint32_t { return 0; };
+        return pocket_os_vm_instantiate( vm );
     }
 
     bool execute( unsigned op, const uint8_t* code, size_t size, unsigned calls = 0,
@@ -504,6 +509,26 @@ inline Result run( Report report = nullptr, void* user = nullptr ) {
     static constexpr uint8_t u8_get[] = { 9, 0, 0, 0x11, 0xfe, 0x33, 0x44, 20, 0, 0, 1, 0, 0 };
     op( 20, "U8_GET", r.run( 20, u8_get ) && word( r.vm.memory ) == 0xfe );
 
+    event.type = 4;
+    event.y = -7;
+    event.dx = -3;
+    event.dy = 9;
+    event.duration_ms = 123456;
+
+    const uint32_t event_fields[] = { 4, uint32_t( -2 ), uint32_t( -7 ), uint32_t( -3 ), 9, 123456 };
+    bool event_ok = true;
+
+    for ( uint8_t selector = 0; selector < 6; ++selector ) {
+        const uint8_t get_event[] = { 0x15, 0, 0, selector, 0 };
+        const bool pass = r.run( 0x15, get_event, 0, &event ) &&
+            word( r.vm.memory ) == event_fields[selector] && r.run( 0x15, get_event ) &&
+            word( r.vm.memory ) == 0;
+
+        event_ok = event_ok && pass;
+    }
+
+    op( 21, "EVENT_GET", event_ok );
+
     auto guard = [&]( unsigned id, const char* name, bool pass ) {
         check( "GUARD", id, name, pass, result.guards );
     };
@@ -536,6 +561,24 @@ inline Result run( Report report = nullptr, void* user = nullptr ) {
             r.vm.host_status == POCKETOS_ABI_PERMISSION_DENIED && r.fixture.calls == 0;
 
     guard( 5, "Default Registry denial", deny );
+
+    bool timed = r.load( loop, sizeof( loop ) );
+    uint32_t ticks = 0;
+
+    if ( timed ) {
+        r.vm.clock_user = &ticks;
+        r.vm.clock = []( void* user ) -> uint32_t {
+            auto& now = *static_cast<uint32_t*>( user );
+            now += 1000;
+            return now;
+        };
+        timed = pocket_os_vm_run( r.vm, r.fixture.host, PocketOSVmLifecycle::Init ) ==
+                Status::TimeBudgetExceeded &&
+            r.vm.instructions_executed == 48 && r.vm.last_pc == 0 && r.vm.last_opcode == 12 &&
+            r.vm.elapsed_us == 4000;
+    }
+
+    guard( 6, "Wall-clock budget and diagnostics", timed );
     return result;
 }
 

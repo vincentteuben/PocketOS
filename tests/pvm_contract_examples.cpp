@@ -60,6 +60,11 @@ PocketOSAbiStatus unavailable( PocketOSAbiAppHandle* h, uint16_t operation, cons
 void execute( const Example& example, bool policy_grant ) {
     PocketOSAbiAppHandle handle{ &example, 0 };
     PocketOSAbiSystemApi system{};
+
+    system.struct_size = sizeof( system );
+    system.version = POCKETOS_APP_ABI_VERSION;
+    system.micros = []( PocketOSAbiAppHandle* ) -> uint32_t { return 0; };
+
     PocketOSAbiServiceApi services{};
     PocketOSAbiGraphicsApi graphics{};
     PocketOSAbiIoApi io{};

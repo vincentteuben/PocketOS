@@ -214,10 +214,15 @@ TEST( VmInstance_IdentityAndDescriptorCannotBeSubstituted ) {
     EXPECT_TRUE( f.os->app_launch( "LAUNCHER" ) );
     EXPECT_FALSE( vm.update() );
 
-    // Native owner must stop before switching. Without ownership, even Exit
-    // is rejected; it cannot clear/draw over another app's frame.
+    // Core abandons a VM left behind by its native owner. The old instance
+    // cannot run Exit or resume even when its app regains the frame.
+    EXPECT_EQ( vm.state(), State::Exited );
     EXPECT_FALSE( vm.stop() );
     EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+    EXPECT_FALSE( vm.stop() );
+    EXPECT_FALSE( vm.update() );
+    EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
+    EXPECT_TRUE( vm.start() );
     EXPECT_TRUE( vm.stop() );
     EXPECT_FALSE( vm.load( *f.os, "HELLO", nullptr, 0 ) );
     EXPECT_EQ( vm.state(), State::Faulted );
@@ -354,6 +359,55 @@ TEST( VmInstance_BudgetFaultDoesNotRunExit ) {
     EXPECT_EQ( vm.vm().status, PocketOSVmStatus::BudgetExceeded );
     EXPECT_FALSE( vm.stop() );
     f.expect_frame( red );
+}
+
+
+TEST( VmInstance_NoTimerAndPreferredMonotonicClock ) {
+    Fixture f;
+    EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
+    const auto p = package( { 0 } );
+    PocketOSVmInstance vm;
+
+    f.os->platform_.millis = nullptr;
+    EXPECT_FALSE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
+    EXPECT_EQ( vm.vm().host_status, POCKETOS_ABI_CAPABILITY_MISSING );
+
+    // Only the monotonic provider is present. The ABI's compatibility
+    // micros() returns zero; this VM must use the actual native clock.
+    f.os->platform_.monotonic_micros = []( void* ) -> uint64_t {
+        static uint64_t t = 0x100000000ULL;
+        return ++t;
+    };
+    EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size() ) );
+    EXPECT_TRUE( vm.start() );
+    EXPECT_TRUE( vm.vm().clock_available );
+    EXPECT_TRUE( vm.vm().elapsed_us > 0u );
+    EXPECT_TRUE( vm.stop() );
+}
+
+TEST( VmInstance_RejectsReentrantAppSwitchFromPolicy ) {
+    Fixture f;
+    EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
+    Bytes code;
+    registry( code, 4, "AUDIO", "volume" );
+    code.push_back( 0 );
+
+    const auto p = package( code );
+
+    const auto policy = []( void* user, bool, const char*, size_t, const char*, size_t ) {
+        auto& os = *static_cast<PocketOS*>( user );
+        EXPECT_FALSE( os.app_launch( "LAUNCHER" ) );
+        return true;
+    };
+
+    PocketOSVmInstance vm;
+
+    EXPECT_TRUE( vm.load( *f.os, "HELLO", p.data(), p.size(), policy, f.os.get() ) );
+    EXPECT_TRUE( vm.start() );
+    EXPECT_TRUE( vm.stop() );
+    EXPECT_TRUE( f.os->app_launch( "LAUNCHER" ) );
 }
 
 #include "contract_native_cases.h"

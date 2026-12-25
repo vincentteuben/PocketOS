@@ -91,17 +91,24 @@ vm mem 128 8
 vm mem 504 8
 vm tick
 vm event 1 17 20
+vm event 0 17 20 -4 5 630
 vm stop
 vm status
 ```
 
 Init, Update, Event and Exit use the real VM lifecycle. Update is **manual**,
 one bounded invocation per `vm tick`; memory persists until reload. A failed
-load invalidates the previously inactive package. The existing 768-byte
-package/512-byte memory/256-instruction budget is not changed. The operator
+load invalidates the previously inactive package. The 768-byte
+package/512-byte memory/256-instruction budget is unchanged, and the VM has
+a 4000 µs default time slice. `vm event <type> <x> <y> [dx dy duration_ms]`
+adds optional signed deltas and elapsed event time; the short form still
+works. `vm status` shows PC, opcode, instruction count and elapsed time. The operator
 chooses local package files; guest code cannot open host paths. See
 [VM_INSTRUCTIONS](../../../doc/VM_INSTRUCTIONS.md) and
-[the 87 wire operations](../../../doc/VM_CONTRACT_OPERATIONS.md) for encodings.
+[the 87 wire operations](../../../doc/VM_CONTRACT_OPERATIONS.md) for encodings. For a complete assembler-built interactive program,
+follow the [PVM1 quickstart](../../../doc/PVM_QUICKSTART.md). The [capability
+matrix](../../../doc/VM_TARGET_CAPABILITIES.md) is verified against every
+Linux sample operation in FAST.
 
 Every stable Contract ID can be attempted, not every operation can succeed on
 headless Linux. Grants start empty. `vm allow all` explicitly enables all
@@ -120,7 +127,8 @@ never granted. Writes still pass the Core's typed schema.
   interpreted as terminal control sequences.
 - Files: bounded RAM-only virtual storage, 16 files, up to 4096 bytes each,
   scoped to VMHOST. File and filesystem operations are real; parent
-  directories are implicit. Reset/exit loses files; there is no persistence.
+  directories are implicit. Reset/exit loses files; there is no persistence. Safe `Filesystem.update`
+  keeps the original RAM file on a reported replacement failure.
 - Core Random and resource manager routes use the unchanged implementation.
 - No display, sound, physical sensors, GPIO, camera, microphone, raw host
   keyboard, sockets or network provider. Native operations for unavailable

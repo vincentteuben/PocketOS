@@ -340,6 +340,9 @@ Use `help` or `help vm` for the target extension. `registry list [prefix]`
 shows the four live Registry layers, `registry get <path>` reads a value and
 `service set <id> <key> <value>` uses the Core's schema-checked write. The
 `vm load/start/tick/event/stop/status/mem` commands manage a PVM1 lifecycle;
+`vm event <type> <x> <y> [dx dy duration_ms]` injects one event (0 = Tap);
+the three-argument form keeps delta and duration zero.
+`vm status` reports state, PC, opcode, instruction count and available elapsed time;
 `vm allow/grant/revoke/call` control and inspect its explicit policy.
 `vm input <hex>` and `vm output` address the dedicated guest Console;
 the VM never receives operator stdin. See the [target guide](src/platform/linux_console/README.md).

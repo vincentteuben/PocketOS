@@ -25,6 +25,10 @@ struct PocketOSContractFileScope {
     uint32_t socket_handle = 0;
     uint32_t socket_token = 0;
 
+    // Native owner notification; Core needs no link-time VM dependency.
+    void* owner = nullptr;
+    void ( *abandon_owner )( void* ) = nullptr;
+
     bool leased() const { return file || socket_handle; }
 
     void release();

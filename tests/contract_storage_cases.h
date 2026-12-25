@@ -19,7 +19,7 @@ struct Disk {
     uint16_t frame[6] = {};
     uint8_t bytes[32] = {};
     uint32_t size = 0;
-    bool exists = false, live = false, fail_close = false;
+    bool exists = false, live = false, fail_close = false, fail_replace = false;
     unsigned opens = 0, releases = 0, flushes = 0;
     Resource binary{ 0x10001, Resource::Type::Binary, 3, bytes };
 
@@ -108,6 +108,7 @@ struct Disk {
     PocketOSPlatform platform() {
         PocketOSPlatform p{};
         p.user = this;
+        p.millis = []( void* ) { return 0u; };
         p.video_width = 3;
         p.video_height = 2;
         p.video_framebuffer = []( void* u, size_t* n ) {
@@ -132,6 +133,17 @@ struct Disk {
             }
 
             out = new Stream( d, m );
+            return uint8_t( R::Ok );
+        };
+        p.storage_replace = []( void* u, const char* path, const void* data, uint32_t n ) -> uint8_t {
+            auto& d = *static_cast<Disk*>( u );
+            EXPECT_STREQ( path, "appdata/APPSTORE/x" );
+            if ( strcmp( path, "appdata/APPSTORE/x" ) ) return uint8_t( R::InvalidArgument );
+            if ( !d.exists ) return uint8_t( R::NotFound );
+            if ( d.fail_replace || n > sizeof( d.bytes ) ) return uint8_t( R::NoSpace );
+
+            memcpy( d.bytes, data, n );
+            d.size = n;
             return uint8_t( R::Ok );
         };
         p.resource_retrieve = []( void* u, uint32_t id ) -> const Resource* {
@@ -255,6 +267,31 @@ TEST( ContractStorage_WholeFileAndResourceTransport ) {
     EXPECT_EQ( n, 8u );
     EXPECT_EQ( out[5], 9u );
     EXPECT_EQ( out[7], 7u );
+
+    // A provider with no space returns its precise status, and a legacy
+    // stream-only provider fails closed without opening/truncating anything.
+    disk.fail_replace = true;
+
+    const auto opens = disk.opens;
+    EXPECT_EQ(
+        dispatch( POCKETOS_CONTRACT_FILESYSTEM_UPDATE, updated, sizeof( updated ), 1 ), POCKETOS_ABI_OK );
+    EXPECT_EQ( out[0], uint8_t( R::NoSpace ) );
+    EXPECT_EQ( disk.size, 3u );
+    EXPECT_EQ( disk.bytes[0], 9u );
+    EXPECT_EQ( disk.bytes[1], 8u );
+    EXPECT_EQ( disk.bytes[2], 7u );
+    EXPECT_EQ( disk.opens, opens );
+    disk.fail_replace = false;
+
+    const auto replace = os->platform_.storage_replace;
+    os->platform_.storage_replace = nullptr;
+    EXPECT_EQ( dispatch( POCKETOS_CONTRACT_FILESYSTEM_UPDATE, updated, sizeof( updated ), 1 ),
+        POCKETOS_ABI_CAPABILITY_MISSING );
+    EXPECT_EQ( disk.opens, opens );
+    EXPECT_EQ( disk.size, 3u );
+    EXPECT_EQ( disk.bytes[0], 9u );
+    os->platform_.storage_replace = replace;
+
     EXPECT_EQ(
         dispatch( POCKETOS_CONTRACT_FILESYSTEM_UPDATE, updated, sizeof( updated ), 1 ), POCKETOS_ABI_OK );
     EXPECT_EQ( out[0], 0u );
@@ -321,5 +358,49 @@ TEST( ContractStorage_LeaseIsolationAndFaultCleanup ) {
     EXPECT_EQ( disk.releases, 1u );
     EXPECT_TRUE( other.start() );
     EXPECT_TRUE( other.stop() );
+}
+
+TEST( ContractStorage_SwitchAbandonsLeaseWithoutExit ) {
+    Disk disk;
+    auto os = std::make_unique<PocketOS>( disk.platform() );
+
+    EXPECT_TRUE( os->init() );
+    EXPECT_TRUE( os->app_launch( "APPSTORE" ) );
+
+    Bytes code;
+    constant( code, 0, 0x7802 );
+    call( code, POCKETOS_CONTRACT_FILESYSTEM_OPEN, 0, 2, 16, 5, 32 );
+    code.push_back( 0 );
+
+    const auto exit = uint16_t( code.size() );
+    constant( code, 64, 0x1234 ); // must not run when abandoned
+    code.push_back( 0 );
+
+    const auto halt = uint16_t( code.size() - 1 );
+
+    PocketOSVmInstance vm, other;
+    const auto bytes = package( code, 512, halt, halt, exit );
+
+    EXPECT_TRUE( vm.load( *os, "APPSTORE", bytes.data(), bytes.size(), nullptr, nullptr, allowed ) );
+    EXPECT_TRUE( vm.start() );
+    EXPECT_TRUE( disk.live );
+    EXPECT_TRUE( os->app_launch( "HELLO" ) );
+    EXPECT_EQ( vm.state(), PocketOSVmInstanceState::Exited );
+    EXPECT_FALSE( disk.live );
+    EXPECT_EQ( disk.releases, 1u );
+    EXPECT_EQ( read32( vm.vm().memory + 64 ), 0u );
+    EXPECT_FALSE( vm.abandon() );
+    EXPECT_FALSE( vm.stop() );
+
+    const auto noop = package( { 0 } );
+    EXPECT_TRUE( other.load( *os, "HELLO", noop.data(), noop.size() ) );
+    EXPECT_TRUE( other.start() );
+    EXPECT_TRUE( other.abandon() );
+    EXPECT_EQ( other.state(), PocketOSVmInstanceState::Exited );
+    EXPECT_FALSE( other.update() );
+    EXPECT_TRUE( os->app_launch( "APPSTORE" ) );
+    EXPECT_TRUE( vm.load( *os, "APPSTORE", noop.data(), noop.size() ) );
+    EXPECT_TRUE( vm.start() );
+    EXPECT_TRUE( vm.stop() );
 }
 } // namespace contract_storage_tests

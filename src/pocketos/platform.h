@@ -322,6 +322,11 @@ struct PocketOSPlatform {
     // console input/output and explicit serial driver messages still work.
     void ( *diagnostic_enable )( void*, bool ) = nullptr;
     const PocketOSContractBackends* contract_backends = nullptr;
+
+    // Optional safe replacement of an existing scoped file. Return the
+    // File::Result wire value, preserving old contents on failure. Do not
+    // supply this callback for backends that can only truncate in place.
+    uint8_t ( *storage_replace )( void* user, const char* path, const void* data, uint32_t size ) = nullptr;
 };
 
 PocketOSPlatform pocket_os_platform_default();

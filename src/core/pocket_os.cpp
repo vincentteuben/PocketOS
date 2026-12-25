@@ -790,3 +790,21 @@ uint8_t PocketOS::app_storage_open( const char* id, const char* path, uint8_t mo
     if ( result == static_cast<uint8_t>( R::Ok ) && !handle ) return static_cast<uint8_t>( R::IoError );
     return result;
 }
+
+
+// Replacement must never truncate the destination before a write succeeds.
+uint8_t PocketOS::app_storage_replace( const char* id, const char* path, const void* data, uint32_t size ) {
+    using R = File::Result;
+
+    if ( !app_has_permission( state_, id, PocketOSPermissionStorageRead ) ||
+        !app_has_permission( state_, id, PocketOSPermissionStorageWrite ) )
+        return static_cast<uint8_t>( R::AccessDenied );
+
+    char scoped[256];
+
+    if ( !app_storage_resolve( id, path, scoped ) || ( size && !data ) )
+        return static_cast<uint8_t>( R::InvalidArgument );
+    if ( !platform_.storage_replace ) return static_cast<uint8_t>( R::NotSupported );
+
+    return platform_.storage_replace( platform_.user, scoped, data, size );
+}

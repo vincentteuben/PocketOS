@@ -1309,6 +1309,7 @@ TEST( VM_LoadValidateInstantiateAndRunHelloWorld ) {
 
     sys.struct_size = sizeof( sys );
     sys.version = POCKETOS_APP_ABI_VERSION;
+    sys.micros = []( PocketOSAbiAppHandle* ) -> uint32_t { return 0; };
 
     PocketOSAbiServiceApi svc{};
     svc.struct_size = sizeof( svc );
