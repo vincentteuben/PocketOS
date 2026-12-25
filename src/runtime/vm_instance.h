@@ -21,7 +21,8 @@ enum class PocketOSVmInstanceState : uint8_t { Empty, Loaded, Active, Exited, Fa
 
 // A native, single-threaded lifecycle adapter for a registered PocketOS app.
 // The owner must outlive the adapter, schedule it only while that app owns the
-// frame, and call exit before switching away. Bytecode never chooses an ID.
+// frame, and call exit before switching away. Core abandons an adapter that
+// remains active at an app switch. Bytecode never chooses an ID.
 // The VM owns its validated code and memory; no heap or borrowed package bytes.
 class PocketOSVmInstance final {
 public:
@@ -52,6 +53,10 @@ public:
     bool update();
     bool event( const PocketOSAbiEvent& event );
     bool stop();
+
+    // Stop without invoking untrusted Exit, even if the app no longer owns
+    // its frame. Release all leases. Refuse reentrant abandonment.
+    bool abandon();
 
     PocketOSVmInstanceState state() const { return state_; }
 

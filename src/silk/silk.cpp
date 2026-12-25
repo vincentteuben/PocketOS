@@ -14,6 +14,7 @@
 #include "pocketos/display_profile.h"
 #include "pocketos/game.h"
 #include "silk/home_sound.h"
+#include "runtime/contract_file_scope.h"
 #if !defined( POCKET_OS_FREESTANDING )
 #include "resources/images/crown_vector.h"
 #endif
@@ -529,12 +530,15 @@ void move_quick_action_page( PocketOS& os, SilkState& silk, int delta ) {
     os.app_beep( delta > 0 ? 820 : 720, 14 );
 }
 
-void switch_app( PocketOS& os, SilkState& silk, int next ) {
+bool switch_app( PocketOS& os, SilkState& silk, int next ) {
     auto* state = S( &os );
-    if ( !state->app_count ) return;
+    if ( !state->app_count ) return false;
     if ( next < 0 ) next = static_cast<int>( state->app_count ) - 1;
     if ( next >= static_cast<int>( state->app_count ) ) next = 0;
-    if ( next == state->current_app ) return;
+    if ( next == state->current_app ) return true;
+
+    // Native providers must not switch apps during a synchronous VM call.
+    if ( state->contract_file_scope && state->contract_file_scope->active ) return false;
 
     const bool home = str_eq( state->apps[next].id, "LAUNCHER" );
     const bool animate_frame = os.animations_enabled() && state->graphics.ready() && !state->boot_active;
@@ -552,6 +556,12 @@ void switch_app( PocketOS& os, SilkState& silk, int next ) {
 
     if ( state->apps[state->current_app].exit ) {
         state->apps[state->current_app].exit( old_context );
+    }
+
+    // Give the native owner its ordinary Exit first. If it did not stop the
+    // foreground VM, abandon it without executing any more guest bytecode.
+    if ( auto* scope = state->contract_file_scope ) {
+        if ( scope->abandon_owner ) scope->abandon_owner( scope->owner );
     }
 
     if ( ( state->apps[state->current_app].permissions & PocketOSPermissionPeripherals ) &&
@@ -587,6 +597,8 @@ void switch_app( PocketOS& os, SilkState& silk, int next ) {
     if ( !state->hw.audio_ready || state->audio_muted ||
         !os.app_play_pcm( transition_sound( !home ).samples, home_sound_frames, home_sound_sample_rate, 1 ) )
         os.app_beep( home ? 540 : 820, 36 );
+
+    return true;
 }
 
 void shell_button( PocketOS& os, Silk& owner, SilkState& silk, bool right ) {
@@ -1072,8 +1084,7 @@ bool Silk::launch( PocketOS& os, const char* app_id ) {
 
     for ( size_t i = 0; i < state->app_count; ++i ) {
         if ( str_eq( state->apps[i].id, app_id ) ) {
-            switch_app( os, silk, static_cast<int>( i ) );
-            return true;
+            return switch_app( os, silk, static_cast<int>( i ) );
         }
     }
 

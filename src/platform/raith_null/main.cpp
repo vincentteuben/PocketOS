@@ -54,6 +54,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <exception>
+#include <new>
 #include <memory>
 #include <vector>
 
@@ -797,6 +799,17 @@ PocketOSPlatform platform( Adapter& t ) {
 
         handle = file;
         return static_cast<uint8_t>( result );
+    };
+    p.storage_replace = []( void* user, const char* path, const void* data, uint32_t size ) -> uint8_t {
+        // The pinned RAITH image backend stages a new image and publishes via
+        // temporary file + rename; RAM backend validates before replacement.
+        try {
+            return static_cast<uint8_t>( a( user ).vm.filesystem.update( path, data, size ) );
+        } catch ( const std::bad_alloc& ) {
+            return static_cast<uint8_t>( FileResult::NoSpace );
+        } catch ( const std::exception& ) {
+            return static_cast<uint8_t>( FileResult::IoError );
+        }
     };
 #ifndef POCKETOS_RAITH_LINUX
     // NULL is intentionally virtual, not evidence of physical peripherals.

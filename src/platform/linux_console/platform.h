@@ -197,6 +197,9 @@ struct Platform {
             handle = file;
             return uint8_t( result );
         };
+        p.storage_replace = []( void* user, const char* path, const void* data, uint32_t size ) {
+            return uint8_t( from( user ).files.update( path, data, size ) );
+        };
         p.storage_read = []( void* user, const char* path, void* data, size_t cap, size_t* size ) {
             uint32_t bytes = 0;
             const auto result = from( user ).files.read(

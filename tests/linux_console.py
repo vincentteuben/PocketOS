@@ -14,6 +14,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from pvm_contract_examples import load_operations  # noqa: E402
+from pvm_target_matrix import LINUX_STATUS  # noqa: E402
+from pvm_asm import assemble  # noqa: E402
 
 EXE = Path(sys.argv[1]).resolve()
 VERSION = re.search(r'^#define POCKETOS_VERSION_STRING "([^"]+)"',
@@ -104,6 +106,8 @@ def main():
     check(len(ids) == len(rows) == 87, "missing or duplicated Contract routes", output)
     for row, (operation, status, size) in zip(rows, ids):
         check(int(operation) == row["id"], "Contract order", output)
+        check(int(status) == LINUX_STATUS[row["id"]],
+              f"Linux target matrix changed for {row['name']}", output)
         if row["privileged"]:
             check((int(status), int(size)) == (-3, 0), "privileged operation escaped", output)
     for operation in (25, 26, 27, 28, 29, 30, 31, 32, 33):
@@ -113,15 +117,44 @@ def main():
 
     # The frozen checker is also an operator command on the real device.
     output = run("vmcheck\nvmcheck verbose\nvmcheck\n")
-    check(output.count("Opcodes: 21/21 | Contract IDs: 87/87 | Guards: 5/5") == 3 and
+    check(output.count("Opcodes: 22/22 | Contract IDs: 87/87 | Guards: 6/6") == 3 and
           output.count("PVM1 V1 SMOKE PASS | 0 failed |") == 3, "V1 compliance summary", output)
-    for group, expected in (("OP", range(21)), ("ID", range(1, 88)), ("GUARD", range(1, 6))):
+    for group, expected in (("OP", range(22)), ("ID", range(1, 88)), ("GUARD", range(1, 7))):
         reported = re.findall(rf"^{group} (\d+) PASS +.+$", output, re.M)
         check(list(map(int, reported)) == list(expected), f"V1 {group} coverage", output)
     check(not re.search(r"^(OP|ID|GUARD) \d+ FAIL", output, re.M), "V1 failure report", output)
 
+    # Assemble and execute a complete public developer example, not hand-coded
+    # bytes. Two taps count; a swipe is ignored, but event fields are recorded.
+    with tempfile.TemporaryDirectory(prefix="pocketos-button-") as directory:
+        path = Path(directory) / "button.pvm"
+        source = (ROOT / "examples/pvm/button.pvmasm").read_text()
+        path.write_bytes(assemble(source))
+        output = run(f'vm allow 24\nvm load "{path}"\nvm start\nvm tick\n'
+                     "vm event 0 17 20\nvm event 1 4 5\n"
+                     "vm event 0 -12 23 -4 5 630\nvm mem 0 40\n"
+                     "vm mem 48 8\nvm output\nvm stop\n")
+        expected = struct.pack("<IIIiiiiIII", 2, 1, 0, -12, 23, -4, 5, 630, 5, 1).hex(" ")
+        check(expected in output, "assembled button event fields/counter", output)
+        check("00 00 00 00 04 00 00 00" in output, "button recoverable Contract result", output)
+        check("VM output (10 bytes): 43 4c 49 43 4b 43 4c 49 43 4b" in output,
+              "two real guest Console writes", output)
+        check(re.search(r"pc=\d+ opcode=0x[0-9a-f]{2} instructions=\d+ elapsed=\d+ us", output),
+              "VM diagnostics", output)
+        # Default-deny grants leave the button functional but suppress Console.
+        output = run(f'vm load "{path}"\nvm start\nvm event 0 1 2\n'
+                     "vm mem 0 4\nvm mem 36 4\nvm mem 48 8\nvm output\nvm stop\n")
+        check("01 00 00 00" in output and "fd ff ff ff 00 00 00 00" in output and
+              "VM output (0 bytes):" in output, "button handles a denied Console", output)
+        # Native graphics package validates despite the headless target.
+        source = (ROOT / "examples/pvm/graphics_button.pvmasm").read_text()
+        path.write_bytes(assemble(source))
+        output = run(f'vm load "{path}"\nvm start\n', 1)
+        check("VM Loaded: Ready" in output and "HostFailure, ABI -4" in output,
+              "graphics example assembled and validated; unavailable no-video provider", output)
+
     if "--fast" in sys.argv[2:]:
-        print("linux_console FAST: no display, zero framebuffer, Registry/reset, all 87 VM routes and PVM1 V1 checker PASS")
+        print("linux_console FAST: no display, zero framebuffer, Registry/reset, all 87 target matrix statuses, assembled button and PVM1 V1 checker PASS")
         return
 
     output = run("vm call 83\nvm allow 83\nvm call 83\nvm revoke\nvm call 83\n")

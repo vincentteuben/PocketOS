@@ -623,11 +623,11 @@ bool execute_command( PocketOS& os, const PocketOSConsoleCommandInfo& command, c
             &output );
         const auto elapsed = os.clock_micros() - start;
 
-        write_format( os, "Opcodes: %u/21 | Contract IDs: %u/87 | Guards: %u/5", result.opcodes,
+        write_format( os, "Opcodes: %u/22 | Contract IDs: %u/87 | Guards: %u/6", result.opcodes,
             result.contracts, result.guards );
 
         const bool pass =
-            result.failures == 0 && result.opcodes == 21 && result.contracts == 87 && result.guards == 5;
+            result.failures == 0 && result.opcodes == 22 && result.contracts == 87 && result.guards == 6;
         write_format( os, "PVM1 V1 SMOKE %s | %u failed | %u us", pass ? "PASS" : "FAIL", result.failures,
             unsigned( elapsed ) );
 

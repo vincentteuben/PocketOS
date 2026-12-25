@@ -32,13 +32,23 @@ void PocketOSContractFileScope::release() {
 }
 
 void PocketOSVmInstance::release_file_scope() {
-    const bool leased = file_scope_.leased();
+    // Native close callbacks may themselves try to reenter Core. Keep the
+    // invocation guarded until both the lease and owner slot are released.
+    const bool owned = file_scope_.owner == this;
+    if ( !owned ) return;
+
+    executing_ = true;
+    file_scope_.active = true;
     file_scope_.release();
 
-    if ( leased && host_.handle && host_.handle->os && host_.handle->os->state_ ) {
+    if ( host_.handle && host_.handle->os && host_.handle->os->state_ ) {
         auto& current = host_.handle->os->state_->contract_file_scope;
         if ( current == &file_scope_ ) current = nullptr;
     }
+
+    file_scope_.abandon_owner = nullptr;
+    file_scope_.owner = nullptr;
+    executing_ = false;
 }
 
 PocketOSVmInstance::~PocketOSVmInstance() {
@@ -47,29 +57,20 @@ PocketOSVmInstance::~PocketOSVmInstance() {
 
 
 namespace {
-struct ReadableKey {
-    const char* service;
-    const char* key;
-};
-
 // Default PVM application policy: selected non-sensitive service telemetry only.
-// No registry projection (which traverses other layers), identity, logs, network
-// credentials/SSID, microphone level, global input counters or writes. A new
-// producer is not exposed automatically: it needs separate policy review.
-constexpr ReadableKey readable[] = { { "VIDEO", "width" }, { "VIDEO", "height" }, { "VIDEO", "format" },
-    { "VIDEO", "ready" }, { "VIDEO", "brightness" }, { "VIDEO", "orientation" }, { "AUDIO", "ready" },
-    { "AUDIO", "volume" }, { "AUDIO", "muted" }, { "POWER", "ready" }, { "POWER", "percent" },
-    { "POWER", "mv" }, { "POWER", "charging" }, { "POWER", "usb" }, { "POWER", "source" },
-    { "DATETIME", "ready" }, { "DATETIME", "hour" }, { "DATETIME", "minute" }, { "DATETIME", "second" },
-    { "DATETIME", "year" }, { "DATETIME", "month" }, { "DATETIME", "day" }, { "DATETIME", "calendar_day" },
-    { "DATETIME", "calendar_ready" }, { "DATETIME", "hhmm" }, { "DATETIME", "hhmmss" }, { "ORIENT", "ready" },
-    { "ORIENT", "rotation" }, { "ORIENT", "landscape" }, { "ORIENT", "portrait" }, { "ORIENT", "locked" },
-    { "ORIENT", "roll" }, { "ORIENT", "pitch" }, { "ORIENT", "ax" }, { "ORIENT", "ay" }, { "ORIENT", "az" },
-    { "ORIENT", "gx" }, { "ORIENT", "gy" }, { "ORIENT", "gz" }, { "ORIENT", "ax_mps2" },
-    { "ORIENT", "ay_mps2" }, { "ORIENT", "az_mps2" }, { "STORAGE", "ready" }, { "STORAGE", "total_mb" },
-    { "STORAGE", "free_mb" }, { "SYSINFO", "version" }, { "SYSINFO", "uptime_ms" },
-    { "SYSINFO", "heap_total_bytes" }, { "SYSINFO", "heap_free_bytes" }, { "HARDWARE", "ready" },
-    { "HARDWARE", "available_mask" }, { "HARDWARE", "ready_mask" }, { "HARDWARE", "busy_mask" } };
+// A service group is matched once, not repeated for each key. No registry
+// projection, identity, logs, network credentials, microphone level, global
+// input counters or writes. New producer keys need separate policy review.
+constexpr const char* video[] = { "width", "height", "format", "ready", "brightness", "orientation" };
+constexpr const char* audio[] = { "ready", "volume", "muted" };
+constexpr const char* power[] = { "ready", "percent", "mv", "charging", "usb", "source" };
+constexpr const char* datetime[] = { "ready", "hour", "minute", "second", "year", "month", "day",
+    "calendar_day", "calendar_ready", "hhmm", "hhmmss" };
+constexpr const char* orient[] = { "ready", "rotation", "landscape", "portrait", "locked", "roll", "pitch",
+    "ax", "ay", "az", "gx", "gy", "gz", "ax_mps2", "ay_mps2", "az_mps2" };
+constexpr const char* storage[] = { "ready", "total_mb", "free_mb" };
+constexpr const char* sysinfo[] = { "version", "uptime_ms", "heap_total_bytes", "heap_free_bytes" };
+constexpr const char* hardware[] = { "ready", "available_mask", "ready_mask", "busy_mask" };
 
 bool equal( const char* span, size_t length, const char* literal ) {
     if ( !span ) return false;
@@ -81,12 +82,25 @@ bool equal( const char* span, size_t length, const char* literal ) {
     return literal[length] == 0;
 }
 
+template <size_t N> bool readable_key( const char* key, size_t length, const char* const ( &keys )[N] ) {
+    for ( const auto* allowed : keys ) {
+        if ( equal( key, length, allowed ) ) return true;
+    }
+
+    return false;
+}
+
 bool public_telemetry( void*, bool write, const char* service, size_t sn, const char* key, size_t kn ) {
     if ( write ) return false;
 
-    for ( const auto& pair : readable ) {
-        if ( equal( service, sn, pair.service ) && equal( key, kn, pair.key ) ) return true;
-    }
+    if ( equal( service, sn, "VIDEO" ) ) return readable_key( key, kn, video );
+    if ( equal( service, sn, "AUDIO" ) ) return readable_key( key, kn, audio );
+    if ( equal( service, sn, "POWER" ) ) return readable_key( key, kn, power );
+    if ( equal( service, sn, "DATETIME" ) ) return readable_key( key, kn, datetime );
+    if ( equal( service, sn, "ORIENT" ) ) return readable_key( key, kn, orient );
+    if ( equal( service, sn, "STORAGE" ) ) return readable_key( key, kn, storage );
+    if ( equal( service, sn, "SYSINFO" ) ) return readable_key( key, kn, sysinfo );
+    if ( equal( service, sn, "HARDWARE" ) ) return readable_key( key, kn, hardware );
 
     return false;
 }
@@ -115,7 +129,24 @@ bool PocketOSVmInstance::load( PocketOS& os, const char* registered_app_id, cons
         return false;
     }
 
+    if ( !os.platform_.monotonic_micros && !os.platform_.micros && !os.platform_.millis ) {
+        vm_.status = PocketOSVmStatus::HostFailure;
+        vm_.host_status = POCKETOS_ABI_CAPABILITY_MISSING;
+        return false;
+    }
+
     if ( !pocket_os_vm_load( vm_, package, size ) ) return false;
+
+    // Prefer the provider's actual monotonic clock to the compatibility
+    // micros() callback, which may be derived from millisecond ticks.
+    if ( os.platform_.monotonic_micros ) {
+        vm_.clock = []( void* user ) -> uint32_t {
+            auto& p = static_cast<PocketOS*>( user )->platform_;
+            return static_cast<uint32_t>( p.monotonic_micros( p.user ) );
+        };
+        vm_.clock_user = &os;
+    }
+
     vm_.service_policy = policy ? policy : public_telemetry;
     vm_.service_policy_user = policy ? policy_user : nullptr;
     vm_.contract_policy = contract_policy;
@@ -148,14 +179,15 @@ bool PocketOSVmInstance::run( PocketOSVmLifecycle lifecycle, const PocketOSAbiEv
     if ( executing_ || !active_identity() ) return false;
 
     auto& scope = host_.handle->os->state_->contract_file_scope;
-    if ( scope && scope != &file_scope_ ) return false; // one live file lease per Core
+    if ( scope && scope != &file_scope_ ) return false; // one foreground VM per Core
     executing_ = true;
     scope = &file_scope_;
     file_scope_.active = true;
+    file_scope_.owner = this;
+    file_scope_.abandon_owner = []( void* owner ) { static_cast<PocketOSVmInstance*>( owner )->abandon(); };
 
     const auto status = pocket_os_vm_run( vm_, host_, lifecycle, event );
     file_scope_.active = false;
-    if ( !file_scope_.leased() ) scope = nullptr;
     executing_ = false;
 
     if ( status != PocketOSVmStatus::Halted ) {
@@ -169,6 +201,8 @@ bool PocketOSVmInstance::run( PocketOSVmLifecycle lifecycle, const PocketOSAbiEv
 
 bool PocketOSVmInstance::start() {
     if ( executing_ || state_ != PocketOSVmInstanceState::Loaded || !active_identity() ) return false;
+
+    if ( host_.handle->os->state_->contract_file_scope ) return false;
 
     if ( !pocket_os_vm_instantiate( vm_ ) ) {
         state_ = PocketOSVmInstanceState::Faulted;
@@ -191,7 +225,15 @@ bool PocketOSVmInstance::event( const PocketOSAbiEvent& event ) {
 
 bool PocketOSVmInstance::stop() {
     if ( state_ != PocketOSVmInstanceState::Active || !run( PocketOSVmLifecycle::Exit ) ) return false;
-    release_file_scope(); // force release any file still open on Exit
+    release_file_scope(); // force release any file or socket still open on Exit
+    state_ = PocketOSVmInstanceState::Exited;
+    return true;
+}
+
+bool PocketOSVmInstance::abandon() {
+    if ( executing_ || state_ != PocketOSVmInstanceState::Active ) return false;
+
+    release_file_scope();
     state_ = PocketOSVmInstanceState::Exited;
     return true;
 }

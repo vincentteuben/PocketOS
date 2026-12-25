@@ -28,6 +28,7 @@
 - [Render pipeline profiler and TAB5 performance acceptance](RENDER_PROFILER.md).
 - [Display and design standard](PocketOS_Dispay_and_Design_Standard.md) (legacy filename retained).
 - [Hardware contracts (all interfaces)](CONTRACTS.md).
+- [PVM1 quickstart and assembler](PVM_QUICKSTART.md), [target-by-operation capability matrix](VM_TARGET_CAPABILITIES.md).
 - [PVM1 bytecode instruction set](VM_INSTRUCTIONS.md) and [native VM lifecycle bridge](VM_RUNTIME.md), [87 Contract-call operation wire reference and examples](VM_CONTRACT_OPERATIONS.md).
 - [Filesystem and resource contracts](FILESYSTEM_RESOURCES.md).
 - [Foundation API](foundation/PUBLIC_API.md) and [subsystems](foundation/SUBSYSTEMS.md).

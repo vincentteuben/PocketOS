@@ -54,17 +54,22 @@ bool exit()   { return runtime.stop(); }
 ```
 
 A lifecycle callback is successful only if that bytecode invocation reaches
-HALT before its instruction budget. `start()` calls VM instantiate once;
+HALT before its instruction or time budget (256 instructions and 4000 µs by default). `start()` calls VM instantiate once;
 RAM persists across Update/Event/Exit. Invalid lifecycle order is rejected.
 `stop()` runs Exit once; once exited, load again before starting. A bytecode
 fault is sticky until reload; Exit is not executed after a fault. This avoids
 running additional untrusted bytecode to recover from failed execution. A bounded
 File scope owns at most one live native stream per adapter and one active lease
-per Core. It is activated only while this VM is executing. Faults, Exit, reload
-and destruction release any remaining stream without executing more bytecode.
+per Core. It is activated only while this VM is executing. Faults, Exit, reload, abandonment
+and destruction release any remaining stream/socket without executing more bytecode.
 Cleanup is best-effort; explicitly call File.close and check its result to
 observe flush/close errors. The native owner handles its own error UI and
-should call `stop()` before the native app leaves. The owning OS and provider
+should call `stop()` before the native app leaves. Core holds at most one
+active native VM instance, runs the normal app exit callback and abandons
+any remaining adapter at an app switch. `abandon()` is a trusted host method
+which deliberately does not run the VM's Exit bytecode, relinquishes its leases,
+and requires reload before reentry. It cannot be used reentrantly while bytecode
+is executing. The owning OS and provider
 must outlive the adapter, including its native stream cleanup.
 
 `instance()` and `abi()` also expose the generic app-instance callbacks; the
@@ -161,7 +166,9 @@ Enable the extended dispatcher with `POCKETOS_CONTRACT_BACKENDS=1` on a
 platform that supplies those interfaces. FAST and RAITH NULL enable it
 automatically. RAITH NULL is an explicitly simulated machine, not a physical
 sensor or network qualification. Its independent console, keyboard and
-microphone queues do not consume the kernel shell's queues. Other targets
+microphone queues do not consume the kernel shell's queues. The native Linux
+console also enables exact backends for its explicitly available RAM storage,
+clock, memory and dedicated Console. Other targets
 return CAPABILITY_MISSING when the exact provider is absent; the existing
 registry and native routes remain available.
 
@@ -170,13 +177,27 @@ Peripherals, network and socket calls need Network, and scoped filesystem
 mutations need both StorageRead and StorageWrite. Camera capture never
 returns a partial frame: a full frame larger than the current bounded PVM1
 payload returns BUFFER_TOO_SMALL before capture. The HTTP bridge carries a
-binary response and explicit status code, with a 1–1000 ms timeout ceiling.
+binary response and explicit status code, with a native 1–1000 ms timeout
+range. PVM clamps that request before dispatch to the remaining execution
+slice in whole milliseconds; it does not dispatch if less than 1 ms
+remains. Each VM invocation checks its monotonic trusted clock around native
+operations and during pure bytecode, records diagnostics, and faults with
+TimeBudgetExceeded when exhausted. A synchronous provider that blocks beyond
+its own timeout cannot be preempted by this interpreter.
 A live socket token is local to the same VM lifecycle, supports one native
 socket lease, rejects stale/foreign tokens and closes on fault, stop or
-destruction. Filesystem rename/list/remove stay beneath the app namespace.
+destruction. Filesystem rename/list/remove stay beneath the app namespace. Filesystem.update
+requires the platform's explicit safe replacement hook (old data retained on
+reported failure). Linux RAM storage and the pinned RAITH image/RAM providers
+implement it; legacy stream-only providers report CAPABILITY_MISSING instead
+of truncating the existing file. This is not a guarantee of persistence across
+power loss.
 
 Run `sh build.sh fast` for the real Core fixture, all generated packages,
 permission/shape/overflow tests and the scoped socket sequence.
 Run `sh build.sh raith-null` (see the RAITH NULL target README for current
 invocation) for the virtual providers and loopback acceptance. Physical
 hardware and larger camera/display buffers require separate qualification.
+
+Start with the [assembler and complete button example](PVM_QUICKSTART.md) and
+check [operation availability by target](VM_TARGET_CAPABILITIES.md).

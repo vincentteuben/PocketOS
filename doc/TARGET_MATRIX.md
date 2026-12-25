@@ -22,6 +22,8 @@ an experimental port merely because a target is listed.
 | iPad / WASM | sh build.sh ipad | sh build.sh ipad | Interactive WASM candidate |
 | LLM / WASM | sh build.sh llm | sh build.sh llm --crown-micro | Interactive WASM route; host qualification separate |
 
+For all 87 PVM1 operation IDs and verified sample dispatch results, see the dedicated [PVM1 capability matrix](VM_TARGET_CAPABILITIES.md).
+
 These are routes, not an assertion of identical feature sets or real-device
 acceptance. The historical RAITH no-argument build remains the iPad route.
 

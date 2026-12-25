@@ -124,9 +124,17 @@ public:
     }
 
     Result update( const char* path, const void* data, uint32_t size ) override {
-        if ( !valid_path( path ) ) return Result::InvalidArgument;
-        if ( !find( path ) ) return Result::NotFound;
-        return replace( path, data, size, File::Mode::Truncate );
+        if ( !valid_path( path ) || ( size && !data ) ) return Result::InvalidArgument;
+
+        auto* entry = find( path );
+        if ( !entry ) return Result::NotFound;
+        if ( size > FileBytes ) return Result::NoSpace;
+
+        // Fixed RAM capacity: validate before the only mutation. No heap,
+        // open/truncate sequence or temporary file is needed here.
+        if ( size ) std::memmove( entry->data.data(), data, size );
+        entry->size = size;
+        return Result::Ok;
     }
 
     Result read( const char* path, void* data, uint32_t capacity, uint32_t& size ) override {

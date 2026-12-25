@@ -159,7 +159,7 @@ struct TestBackends final : Accelerometer,
 
     bool get(
         const char*, void* data, uint32_t cap, uint32_t& n, uint16_t& status, uint32_t timeout ) override {
-        EXPECT_EQ( timeout, 500u );
+        EXPECT_EQ( timeout, 1u );
         if ( cap < 3 ) return false;
 
         auto* p = static_cast<uint8_t*>( data );
@@ -401,4 +401,39 @@ TEST( VmInstance_ExactExtendedBackendExamples ) {
 
     EXPECT_EQ( unavailable, 43u );
 }
+
+TEST( VmInstance_SwitchAbandonsSocketAndAllowsAnotherApp ) {
+    TestBackends backend;
+    auto providers = backend.providers();
+    Fixture f;
+
+    f.os->platform_.contract_backends = &providers;
+    EXPECT_TRUE( f.os->app_launch( "HELLO" ) );
+
+    auto& app = f.os->state_->apps[f.os->state_->current_app];
+    const auto old = app.permissions;
+
+    app.permissions = PocketOSPermissionNetwork;
+
+    const auto& example = ::pvm_contract_example_data::examples[74];
+    EXPECT_EQ( example.operation, POCKETOS_CONTRACT_SOCKET_OPEN );
+
+    PocketOSVmInstance vm, other;
+    EXPECT_TRUE( vm.load(
+        *f.os, "HELLO", example.package, example.package_size, nullptr, nullptr, allow_all_contracts ) );
+    EXPECT_TRUE( vm.start() );
+    EXPECT_EQ( backend.opens, 1u );
+    EXPECT_EQ( backend.closes, 0u );
+    EXPECT_TRUE( f.os->app_launch( "LAUNCHER" ) );
+    EXPECT_EQ( vm.state(), State::Exited );
+    EXPECT_EQ( backend.closes, 1u );
+
+    const auto noop = package( { 0 } );
+    EXPECT_TRUE( other.load( *f.os, "LAUNCHER", noop.data(), noop.size() ) );
+    EXPECT_TRUE( other.start() );
+    EXPECT_TRUE( other.stop() );
+    EXPECT_EQ( backend.closes, 1u );
+    app.permissions = old;
+}
+
 #endif

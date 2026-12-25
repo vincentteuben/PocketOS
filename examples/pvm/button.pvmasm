@@ -1,0 +1,41 @@
+# Headless single-button counter. Tap = 0; the native host supplies events.
+# VM memory 0..3: press count; 4..7: increment; 8..11: event type.
+# 12..35: event x, y, dx, dy, duration and an output byte count.
+# 36..39: last delivery success flag; 40..44: ASCII CLICK; 48..55: ABI result.
+.memory 56
+.entry init init
+.entry update idle
+.entry event event
+.entry exit idle
+
+init:
+    U32_CONST 0 0
+    U32_CONST 4 1
+    U32_CONST 40 0x43494c43  # CLIC in little endian
+    U32_CONST 44 0x4b        # K
+    HALT
+
+idle:
+    HALT
+
+event:
+    EVENT_GET 8 type
+    EVENT_GET 12 x
+    EVENT_GET 16 y
+    EVENT_GET 20 dx
+    EVENT_GET 24 dy
+    EVENT_GET 28 duration_ms
+    JZ 8 tap
+    HALT
+
+tap:
+    ADD_U32 0 0 4
+    CONTRACT_CALL Console.write 40 5 32 4 48
+    # A missing/denied Console does not prevent counting button presses.
+    JZ 48 delivered
+    U32_CONST 36 0
+    HALT
+
+delivered:
+    U32_CONST 36 1
+    HALT

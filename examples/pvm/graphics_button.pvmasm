@@ -1,0 +1,25 @@
+# Native graphical single-button screen. All taps activate the button.
+# For a trusted native host (not a Store package).
+.memory 8
+.entry init init
+.entry update idle
+.entry event event
+.entry exit idle
+
+init:
+    CLEAR 0x0000
+    RECT 0 0 160 60 0x001f 1 4
+    TEXT 8 8 1 0xffff "PRESS TO START"
+    INVALIDATE
+    HALT
+idle:
+    HALT
+event:
+    EVENT_GET 0 type
+    JZ 0 pressed
+    HALT
+pressed:
+    RECT 0 0 160 60 0x07e0 1 4
+    TEXT 8 8 1 0x0000 "PRESSED"
+    INVALIDATE
+    HALT

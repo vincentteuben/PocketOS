@@ -25,6 +25,8 @@ struct PocketOSAbiAppHandle {
     uint16_t operation = 0;
     uint8_t input_bytes[512] = {};
     size_t input_size = 0, output_capacity = 0, reported_size = 1;
+    uint32_t now_us = 0xffffffffu, clock_step = 0, draw_us = 0;
+    bool http_wait = false;
 };
 
 
@@ -93,6 +95,9 @@ PocketOSAbiStatus contract_callback( PocketOSAbiAppHandle* h, uint16_t operation
     h->output_capacity = capacity;
     memcpy( h->input_bytes, input, input_size );
 
+    if ( h->http_wait && operation == POCKETOS_CONTRACT_HTTP_GET && input_size >= 4 )
+        h->now_us += le32( input ) * 1000u;
+
     for ( size_t i = 0; i < capacity; ++i ) {
         EXPECT_EQ( output[i], 0u );
         output[i] = 0x42; // Deliberately fill the entire span, including unused tail.
@@ -140,8 +145,9 @@ uint32_t millis( PocketOSAbiAppHandle* ) {
     return 123456789u;
 }
 
-uint32_t micros( PocketOSAbiAppHandle* ) {
-    return 0xffffffffu;
+uint32_t micros( PocketOSAbiAppHandle* h ) {
+    h->now_us += h->clock_step;
+    return h->now_us;
 }
 
 uint16_t width( PocketOSAbiAppHandle* ) {
@@ -170,6 +176,7 @@ PocketOSAbiStatus invalidate( PocketOSAbiAppHandle* h ) {
 PocketOSAbiStatus clear( PocketOSAbiAppHandle* h, uint16_t c ) {
     h->args[0] = c;
     ++h->draws;
+    h->now_us += h->draw_us;
     return h->next_status;
 }
 
@@ -523,6 +530,9 @@ TEST( BranchTargetsAndInstructionBudget ) {
     EXPECT_TRUE( load( vm, { 12, 0, 0 }, 0 ) );
     vm.budget = 3;
     EXPECT_EQ( h.run( vm ), Status::BudgetExceeded );
+    EXPECT_EQ( vm.instructions_executed, 3u );
+    EXPECT_EQ( vm.last_pc, 0u );
+    EXPECT_EQ( vm.last_opcode, 12u );
     EXPECT_TRUE( load( vm, { 12, 0, 0 }, 0 ) );
     vm.budget = 0xffffffffu;
     EXPECT_EQ( h.run( vm ), Status::BudgetExceeded );
@@ -645,6 +655,12 @@ TEST( ContractInstructionDispatchEveryFrozenOperationAndPrivilege ) {
             EXPECT_EQ( le32( vm.memory + 16 ), status_word( POCKETOS_ABI_PERMISSION_DENIED ) );
             EXPECT_EQ( le32( vm.memory + 20 ), 0u );
             EXPECT_EQ( le32( vm.memory + 8 ), 0u );
+        } else if ( op == POCKETOS_CONTRACT_HTTP_GET ) {
+            // HTTP's time-bearing input is validated before dispatch. The
+            // generic three-byte fixture is intentionally not a valid request.
+            EXPECT_EQ( h.handle.contract_calls, calls );
+            EXPECT_EQ( le32( vm.memory + 16 ), status_word( POCKETOS_ABI_INVALID_ARGUMENT ) );
+            EXPECT_EQ( le32( vm.memory + 20 ), 0u );
         } else {
             EXPECT_EQ( h.handle.contract_calls, ++calls );
             EXPECT_EQ( h.handle.operation, op );
@@ -666,7 +682,7 @@ TEST( ContractInstructionDispatchEveryFrozenOperationAndPrivilege ) {
     }
 
     EXPECT_EQ( privileged, 8u );
-    EXPECT_EQ( calls, 79u );
+    EXPECT_EQ( calls, 78u ); // The remaining (HTTP) route is tested with a valid request below.
 }
 
 TEST( ContractInstructionBoundsAndUnknownIds ) {
@@ -838,6 +854,144 @@ TEST( U8GetPackedByteZeroExtensionAndAliasing ) {
     EXPECT_TRUE( load( vm, { 0x14, 0, 0, 0, 0, 0 }, 4 ) );
     vm.code[3] = 4; // Runtime source check also rejects the one-past-end pointer.
     EXPECT_EQ( h.run( vm ), Status::MemoryBounds );
+}
+
+
+TEST( WallClockBudgetStopsDrawLoopAndSurvivesTimerWrap ) {
+    PocketOSVm vm;
+    Host h;
+
+    h.handle.now_us = 0xfffffff0u;
+    h.handle.draw_us = 2000;
+
+    // Two clears consume the 4 ms slice. The third may never run.
+    EXPECT_TRUE( load( vm, { 1, 0, 0, 1, 0, 0, 1, 0, 0, 0 } ) );
+    vm.time_budget_us = 60000000u; // A caller cannot raise the maximum.
+    EXPECT_EQ( h.run( vm ), Status::TimeBudgetExceeded );
+    EXPECT_EQ( h.handle.draws, 2u );
+    EXPECT_EQ( vm.elapsed_us, 4000u );
+    EXPECT_EQ( vm.last_pc, 3u );
+    EXPECT_EQ( vm.last_opcode, 1u );
+    EXPECT_EQ( vm.instructions_executed, 2u );
+    EXPECT_TRUE( vm.clock_available );
+
+    // A failed VM is not runnable until revalidated or reloaded.
+    EXPECT_EQ( h.run( vm ), Status::TimeBudgetExceeded );
+    EXPECT_EQ( h.handle.draws, 2u );
+    EXPECT_TRUE( load( vm, { 1, 0, 0, 0 } ) );
+    vm.time_budget_us = 1000;
+    EXPECT_EQ( h.run( vm ), Status::TimeBudgetExceeded );
+    EXPECT_EQ( vm.elapsed_us, 2000u ); // Native callbacks are not preempted.
+    EXPECT_EQ( vm.instructions_executed, 1u );
+
+    // Pure loops are sampled periodically; they still have an instruction cap.
+    h.handle.clock_step = 1000;
+    EXPECT_TRUE( load( vm, { 12, 0, 0 }, 0 ) );
+    EXPECT_EQ( h.run( vm ), Status::TimeBudgetExceeded );
+    EXPECT_EQ( vm.instructions_executed, 48u );
+    EXPECT_EQ( vm.last_opcode, 12u );
+}
+
+TEST( HttpGetsOnlyRemainingMillisecondsWithoutMutatingGuestInput ) {
+    PocketOSVm vm;
+    Host h;
+    constexpr uint16_t op = POCKETOS_CONTRACT_HTTP_GET;
+    const uint8_t input[] = { 0xe8, 3, 0, 0, 'h', 't', 't', 'p', ':', '/', '/', 'x' };
+    Bytes loop;
+
+    append_contract( loop, op, 0, sizeof( input ), 16, 8, 24 );
+    loop.insert( loop.end(), { 12, 0, 0 } );
+
+    EXPECT_TRUE( load( vm, loop ) );
+    vm.contract_policy = contract_policy;
+    memcpy( vm.memory, input, sizeof( input ) );
+    h.handle.http_wait = true;
+    EXPECT_EQ( h.run( vm ), Status::TimeBudgetExceeded );
+    EXPECT_EQ( h.handle.contract_calls, 1u );
+    EXPECT_EQ( le32( h.handle.input_bytes ), 4u );
+    EXPECT_EQ( vm.elapsed_us, 4000u );
+    EXPECT_EQ( vm.last_pc, 0u );
+    EXPECT_EQ( vm.last_opcode, 0x13u );
+    EXPECT_EQ( vm.instructions_executed, 1u );
+    EXPECT_TRUE( memcmp( vm.memory, input, sizeof( input ) ) == 0 );
+
+    // A sub-millisecond remainder cannot be rounded up into another call.
+    Bytes after_draw = { 1, 0, 0 };
+    append_contract( after_draw, op, 0, sizeof( input ), 16, 8, 24 );
+    after_draw.push_back( 0 );
+    EXPECT_TRUE( load( vm, after_draw ) );
+    vm.contract_policy = contract_policy;
+    memcpy( vm.memory, input, sizeof( input ) );
+    h.handle.draw_us = 3501;
+    EXPECT_EQ( h.run( vm ), Status::TimeBudgetExceeded );
+    EXPECT_EQ( h.handle.contract_calls, 1u );
+    EXPECT_EQ( le32( vm.memory + 24 ), status_word( POCKETOS_ABI_BACKEND_FAILURE ) );
+    EXPECT_EQ( vm.last_pc, 3u );
+    EXPECT_EQ( vm.instructions_executed, 2u );
+
+    // Missing time source never starts a native request; pure code still runs.
+    h.system.micros = nullptr;
+    h.system.millis = nullptr;
+    EXPECT_TRUE( load( vm, contract( op, 0, sizeof( input ), 16, 8, 24 ) ) );
+    vm.contract_policy = contract_policy;
+    memcpy( vm.memory, input, sizeof( input ) );
+    EXPECT_EQ( h.run( vm ), Status::Halted );
+    EXPECT_FALSE( vm.clock_available );
+    EXPECT_EQ( h.handle.contract_calls, 1u );
+    EXPECT_EQ( le32( vm.memory + 24 ), status_word( POCKETOS_ABI_CAPABILITY_MISSING ) );
+    EXPECT_TRUE( load( vm, { 1, 0, 0, 0 } ) );
+    EXPECT_EQ( h.run( vm ), Status::HostFailure );
+    EXPECT_EQ( vm.host_status, POCKETOS_ABI_CAPABILITY_MISSING );
+}
+
+TEST( EventGetFullFieldsAndDiagnostics ) {
+    PocketOSVm vm;
+    Host h;
+    Bytes code;
+
+    for ( uint8_t selector = 0; selector < 6; ++selector )
+        code.insert( code.end(), { 0x15, uint8_t( 4 * selector ), 0, selector } );
+
+    code.push_back( 0 );
+    EXPECT_TRUE( load( vm, code, 24 ) );
+
+    PocketOSAbiEvent event{};
+    event.struct_size = sizeof( event );
+    event.type = 0x12345678;
+    event.x = -32768;
+    event.y = 32767;
+    event.dx = -3;
+    event.dy = 42;
+    event.duration_ms = 0xfedcba98;
+
+    const uint32_t expected[] = { 0x12345678, uint32_t( -32768 ), 32767, uint32_t( -3 ), 42, 0xfedcba98 };
+
+    EXPECT_EQ( pocket_os_vm_run( vm, h.abi, PocketOSVmLifecycle::Event, &event ), Status::Halted );
+
+    for ( unsigned i = 0; i < 6; ++i )
+        EXPECT_EQ( le32( vm.memory + i * 4 ), expected[i] );
+
+    EXPECT_EQ( vm.instructions_executed, 7u );
+    EXPECT_EQ( vm.last_pc, 24u );
+    EXPECT_EQ( vm.last_opcode, 0u );
+    EXPECT_EQ( h.run( vm ), Status::Halted );
+
+    for ( unsigned i = 0; i < 6; ++i )
+        EXPECT_EQ( le32( vm.memory + i * 4 ), 0u );
+
+    EXPECT_FALSE( load( vm, { 0, 0x15, 0, 0, 6, 0 }, 4 ) );
+    EXPECT_EQ( vm.status, Status::InvalidInstruction );
+    EXPECT_EQ( vm.last_pc, 1u );
+    EXPECT_EQ( vm.last_opcode, 0x15u );
+    EXPECT_EQ( vm.instructions_executed, 0u );
+    EXPECT_FALSE( load( vm, { 0x15, 1, 0, 0, 0 }, 4 ) );
+    EXPECT_EQ( vm.status, Status::MemoryBounds );
+    EXPECT_TRUE( load( vm, { 9, 0, 0, 0, 0, 0, 0, 0x15, 0, 0, 0, 0 }, 4 ) );
+    vm.code[10] = 6;
+    EXPECT_EQ( h.run( vm ), Status::InvalidInstruction );
+    EXPECT_EQ( vm.last_pc, 7u );
+    EXPECT_EQ( vm.last_opcode, 0x15u );
+    EXPECT_EQ( vm.instructions_executed, 1u );
 }
 
 int main() {

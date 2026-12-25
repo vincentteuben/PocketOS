@@ -1,6 +1,6 @@
 # Random
 
-**Status:** Contract only / OS bridge not verified · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/4fc27a97f209f231f355785defb20fee5df6c1d3/Random.h) · [Index](CONTRACTS.md) · [Current operation coverage](CONTRACT_COVERAGE.md#random)
+**Status:** Native Core VM bridge · [Contract header](https://github.com/vincentteuben/PocketOS-Contracts/blob/4fc27a97f209f231f355785defb20fee5df6c1d3/Random.h) · [Index](CONTRACTS.md) · [Current operation coverage](CONTRACT_COVERAGE.md#random)
 
 ## Contract
 
@@ -8,10 +8,13 @@
 
 ## PocketOS support
 
-No Random callback in PocketOSPlatform. Individual games may implement deterministic PRNGs; that is not a portable Random contract adapter. Do not use for secrets, tokens or cryptographic randomness.
+PVM1 IDs 72/73 implement an OS-scoped seeded deterministic 32-bit generator.
+The get/seed route does not require a separate hardware callback. This is not a
+cryptographic RNG; never use its output for secrets or authentication tokens.
+See [wire layouts](VM_CONTRACT_OPERATIONS.md).
 
 ## Source
 
 - [src/pocketos/platform.h](../src/pocketos/platform.h)
 
-Source audit: `c729c6b`. Implementation status is not release qualification; see [CI](https://github.com/vincentteuben/PocketOS/actions).
+Historical native source audit: `c729c6b`; current PVM1 updates above. Implementation status is not release qualification; see [CI](https://github.com/vincentteuben/PocketOS/actions).

@@ -104,6 +104,7 @@ private:
         char* output, size_t capacity );
     bool app_storage_resolve( const char* app_id, const char* path, char ( &out )[256] );
     uint8_t app_storage_open( const char* app_id, const char* path, uint8_t mode, void*& handle );
+    uint8_t app_storage_replace( const char* app_id, const char* path, const void* data, uint32_t size );
     bool app_storage_read(
         const char* app_id, const char* path, void* output, size_t capacity, size_t* size );
     PocketOSStorageReadResult app_storage_read_checked(
