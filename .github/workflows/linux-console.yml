@@ -1,0 +1,38 @@
+name: PocketOS Linux console
+on:
+  push:
+    paths-ignore:
+      - 'journal/**'
+      - 'doc/TEAM.md'
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  console:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [test, sanitize]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang
+      - run: CXX=clang++ sh build.sh linux-console ${{ matrix.mode }}
+  platformio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PLATFORMIO_SETTING_ENABLE_TELEMETRY: "no"
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          python3 -m venv "$RUNNER_TEMP/pio"
+          "$RUNNER_TEMP/pio/bin/pip" install platformio==6.1.18
+          "$RUNNER_TEMP/pio/bin/pio" run -e linux_console
+          "$RUNNER_TEMP/pio/bin/pio" run -e linux_console -t pocketos_test
+          printf 'version\nexit\n' | "$RUNNER_TEMP/pio/bin/pio" run -e linux_console -t pocketos_run | tee /tmp/pocketos-console.log
+          grep -F 'PocketOS ready' /tmp/pocketos-console.log
+          grep -Eq '^PocketOS [0-9]+\.[0-9]+\.[0-9]+$' /tmp/pocketos-console.log

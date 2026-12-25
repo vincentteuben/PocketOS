@@ -324,7 +324,27 @@ These are compatibility profiles, not RAITH desktop.
 
 Text focus takes precedence. F1–F10 RAITH host bindings do not apply.
 
-## 7. Automated and limited profiles
+## 7. Native Linux console (linux_console)
+
+Start `sh build.sh linux-console` or `pio run -e linux_console -t pocketos_run`.
+There is no physical or virtual display, SILK navigation, graphical launcher
+or F-key mapping. The normal terminal line discipline handles echo and
+Backspace; Enter submits one command. Up/Down command history and tab
+completion are not provided. Ctrl-D (EOF), `exit` or `quit` ends the process;
+Ctrl-C and SIGTERM interrupt it. `reset` reboots the guest Core and clears
+volatile guest data and grants. Piped stdin uses the same command path; a
+malformed command makes the batch exit nonzero, while a recoverable VM
+Contract ABI error is a normal result and must be inspected by the caller.
+
+Use `help` or `help vm` for the target extension. `registry list [prefix]`
+shows the four live Registry layers, `registry get <path>` reads a value and
+`service set <id> <key> <value>` uses the Core's schema-checked write. The
+`vm load/start/tick/event/stop/status/mem` commands manage a PVM1 lifecycle;
+`vm allow/grant/revoke/call` control and inspect its explicit policy.
+`vm input <hex>` and `vm output` address the dedicated guest Console;
+the VM never receives operator stdin. See the [target guide](src/platform/linux_console/README.md).
+
+## 7a. Automated and limited profiles
 
 | Target | Controls |
 | --- | --- |

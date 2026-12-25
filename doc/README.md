@@ -19,6 +19,7 @@
 
 - [Vincent coding style and zZz review](CODING_STYLE.md).
 - [Build and targets (former technical README, historical)](BUILD_AND_TARGETS.md).
+- [Linux console — headless kernel, Registry and PVM1](../src/platform/linux_console/README.md).
 - [Target matrix](TARGET_MATRIX.md), [controls](../CONTROLS.md), [display](Display.md).
 - [PocketGUI reusable components](PocketGUI.md).
 - [Application design sheets and review workflow](APP_DESIGN.md).

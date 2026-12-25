@@ -47,6 +47,7 @@ For native development and testing:
 
 | Target | Command |
 | --- | --- |
+| Linux (terminal, no SDL) | `pio run -e linux_console -t pocketos_run` |
 | Linux (SDL3) | `pio run -e raith_linux -t pocketos_run` |
 | Windows (SDL3) | `pio run -e raith_windows -t pocketos_run` |
 | Windows Full HD | `pio run -e raith_windows_xl -t pocketos_run` |
