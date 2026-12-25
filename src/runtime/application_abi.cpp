@@ -187,7 +187,10 @@ PocketOSAbiStatus service_set( PocketOSAbiAppHandle* h, const char* s, size_t sn
                                                                  : POCKETOS_ABI_BACKEND_FAILURE;
 }
 
-#define GRAPHICS_HANDLE() if(!h||!h->os||!h->os->state_)return POCKETOS_ABI_INVALID_ARGUMENT; auto&g=h->os->state_->graphics
+#define GRAPHICS_HANDLE() \
+    if ( !h || !h->os || !h->os->state_ ) return POCKETOS_ABI_INVALID_ARGUMENT; \
+    auto& g = h->os->state_->graphics; \
+    if ( !POCKET_OS_DRIVER_VIDEO ) return POCKETOS_ABI_CAPABILITY_MISSING
 PocketOSAbiStatus clear( PocketOSAbiAppHandle* h, uint16_t c ) {
     GRAPHICS_HANDLE();
     g.clear( c );

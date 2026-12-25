@@ -15,6 +15,14 @@ isolated CI-pinned PlatformIO Core. See [native target setup](../src/platform/ta
 and physical acceptance. `tab5` is the only supported PlatformIO Tab5 target;
 its internal IDF profiles are CI qualification configurations.
 
+## Native Linux console (current)
+
+`sh build.sh linux-console` boots the real Core without graphics, SDL, ATUM or
+RAITH. Launch the interactive terminal with
+`pio run -e linux_console -t pocketos_run`; test with
+`pio run -e linux_console -t pocketos_test`. See [the target guide](../src/platform/linux_console/README.md)
+for Registry, PVM1 commands and explicit provider limitations.
+
 ## Fast developer feedback (current)
 
 `sh build.sh fast` builds and executes the Foundation synthetic-platform suite,
@@ -134,6 +142,7 @@ Select the environment explicitly with `pio run -e <environment>`. The existing 
 
 | Environment | Operation |
 | --- | --- |
+| linux_console | Native headless console build/run/test |
 | linux_sdl | Original SDL2 build |
 | raith_linux | SDL3 Linux build |
 | raith_windows | Native SDL3 Windows x64 build; automatic pinned compiler |

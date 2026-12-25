@@ -22,7 +22,7 @@ env.AddCustomTarget("pocketos_build", None, build,
                     title="Build PocketOS", description="Run the pinned target pipeline",
                     always_build=True)
 
-if env.subst("$PIOENV") in ("raith_linux", "raith_windows", "raith_linux_xl"):
+if env.subst("$PIOENV") in ("raith_linux", "raith_windows", "raith_linux_xl", "linux_console"):
     def run(source, target, env):
         invoke([args[0], "run"])
     def test(source, target, env):

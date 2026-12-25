@@ -64,3 +64,9 @@ build/fast/pocketgui_components
 build/fast/pocketgui_riddim_workspace
 
 build/fast/native_graphics
+
+# Real Linux console smoke: cached target build, no SDL or external dependencies.
+if [ "$(uname -s)" = Linux ]; then
+    CXX="$CXX" JOBS="$JOBS" sh build.sh linux-console build
+    python3 -B tests/linux_console.py build/linux_console/PocketOS --fast
+fi

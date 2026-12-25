@@ -10,6 +10,10 @@ if [ "${1:-}" = tab5 ]; then
     shift
     exec sh src/platform/tab5_native/build.sh "$@"
 fi
+if [ "${1:-}" = linux-console ] || [ "${1:-}" = linux_console ]; then
+    shift
+    exec sh src/platform/linux_console/build.sh "$@"
+fi
 if [ "${1:-}" = raith-windows ]; then
     exec sh src/platform/raith_windows/build.sh "${2:-run}"
 fi

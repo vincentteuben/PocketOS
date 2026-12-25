@@ -8,7 +8,7 @@
 
 ## PocketOS support
 
-CONSOLE command shell, serial output, app/service/driver controls, history and text submission. RAITH desktop terminal stdin/stdout, F5 toggles CONSOLE; legacy SDL2 separate window; Tab5/Cardputer USB serial 115200 baud (printable ASCII, LF submit, Backspace/DEL); WASM console form; Android log output hooks, not a verified interactive byte stream. Platform transient text/events differ from raw contract. See [controls](../CONTROLS.md).
+CONSOLE command shell, serial output, app/service/driver controls, history and text submission. Native [Linux console](../src/platform/linux_console/README.md) runs without SDL or a framebuffer; its operator stream is separate from the VM-owned raw Console contract. RAITH desktop terminal stdin/stdout, F5 toggles CONSOLE; legacy SDL2 separate window; Tab5/Cardputer USB serial 115200 baud (printable ASCII, LF submit, Backspace/DEL); WASM console form; Android log output hooks, not a verified interactive byte stream. Platform transient text/events differ from raw contract. See [controls](../CONTROLS.md).
 
 ## Source
 
