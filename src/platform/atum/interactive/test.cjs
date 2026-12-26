@@ -104,6 +104,17 @@ app.keyboardPresent(false);
 assert.ok(pcmFrames>0,'No original PCM delivered to test sink');
 assert.ok(nonSilent,'Startup PCM contains no non-zero samples');
 for(const id of ['SYSTEM','CORE','VIDEO','INPUT','AUDIO','RIDDIM','STORAGE','THEME','FOUNTAIN','HELLO','TODO','TEXT','ANIMATION','FULLSCREEN','CONSOLE','RAM','REGISTRY','LOG','APPMGR','FLAPPY','GROVEGUARD','EVENTTX','EVENTRX','TIME','POCKETCUBE','FENIX','PERF','LEVEL','GYROACCEL','ORIENTATION','POWER','AIR','DOMOTICA','APPSTORE','LAUNCHER'])launch(id);
+// Native guest Text: the same keyboard transport used by iPad hardware and
+// the real SILK gesture/PULSE path must save the exact multiline document.
+launch('TEXT');app.keyboardPresent(true);tick(3);assert.ok(app.textFocus());
+for(const key of [65,257,66,259,88,256,260])assert.ok(app.textKey(key));
+tick(3);swipe(400,10,400,270);tick(24);assert.equal(app.textFocus(),false);
+tap(200,230);swipe(400,450,400,140);tick(24);assert.ok(app.textFocus());
+for(const key of new TextEncoder().encode('wasm-notes'))assert.ok(app.textKey(key));
+assert.ok(app.textKey(257));tick(8);
+assert.equal(new TextDecoder().decode(files.get('apps/text-wasm-notes.txt')),'A\nB');
+app.keyboardPresent(false);launch('LAUNCHER');
+console.log('Native Text WASM multiline keyboard and PULSE storage PASS');
 launch('FENIX');
 const islandFrame=app.nativePixels().slice();tick(5);
 assert.notEqual(islandFrame[0],0x8410,'FENIX launches on the island');
