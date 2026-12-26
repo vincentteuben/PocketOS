@@ -9,6 +9,13 @@ release-blocking defects/regressions and qualification work are eligible through
 protected PRs. Any subsequent code/configuration fix invalidates the affected
 qualification and requires fresh CI and relevant device tests.
 
+**Maintainer exception — 2026-12-26:** one host-only fullscreen control in
+the official browser runner, with an in-page fallback when the native
+Fullscreen API is unavailable. The guest/Core, Contracts, VM and native
+platform inputs remain frozen. This exception requires fresh protected CI,
+browser regression checks and physical iPad acceptance of the published
+runner; the remaining freeze is unchanged.
+
 This is a release-readiness checkpoint, not a version bump or release tag.
 Only the existing, CI-qualified scope is a candidate for physical acceptance.
 

@@ -267,7 +267,14 @@ No generic keyboard text-entry, PULSE hotkey or unsupported keys are promised.
 ## 5. Interactive WebAssembly — browser / iPad
 
 Target: atum_interactive. The [public browser runner](https://vincentteuben.github.io/PocketOS/) starts automatically; the first real touch, mouse click or keypress activates Web Audio within the browser gesture policy. Start PocketOS retries boot. RETRY AUDIO remains in diagnostics for backend recovery; sensors, microphone and HTTP are not enabled automatically. The developer candidate retains manual IGNITE. Browser host buttons IGNITE, PAUSE/RESUME,
-REBOOT and ENABLE KEYBOARD; separate audio diagnostics.
+REBOOT, FULLSCREEN and ENABLE KEYBOARD; separate audio diagnostics.
+FULLSCREEN enlarges the existing guest canvas without changing its native
+resolution, restarting the guest or altering SILK input. EXIT FULLSCREEN
+restores the runner controls; browser-native exit also restores them.
+If the Fullscreen API is unavailable or refused, the same view fills the
+available browser viewport, preserving aspect ratio and a dedicated exit
+button outside the guest pixels. An embedded browser may retain its own outer
+chrome; physical iPad fullscreen acceptance remains separate.
 The optional [native HiDPI page](https://vincentteuben.github.io/PocketOS/hidpi.html)
 uses a separate 1600×960 guest framebuffer and matching RAITH kernel; it retains
 the same input actions and maps CSS pointer coordinates to actual guest pixels.

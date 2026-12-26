@@ -39,6 +39,35 @@ const server=http.createServer((req,res)=>{
    assert.equal(await commit.textContent(),manifest.source_commit.slice(0,12));
    assert.equal(await identity.textContent(),'Build '+manifest.source_commit.slice(0,12)+' · '+resolution);
   };
+  // The host may resize the canvas's CSS box, never the framebuffer or guest.
+  const checkExpanded=async(target,width,height)=>{
+   await target.waitForFunction(({width,height})=>{
+    const c=screen.getBoundingClientRect(),stage=$('displayStage').getBoundingClientRect(),exit=$('fullscreenExit').getBoundingClientRect();
+    return expanded()&&screen.width===width&&screen.height===height&&app.nativePixels().length===width*height&&
+     c.width>0&&c.height>0&&Math.abs(c.width/c.height-width/height)<0.02&&
+     c.left>=stage.left-1&&c.right<=stage.right+1&&c.top>=stage.top-1&&c.bottom<=exit.top+1&&
+     (Math.abs(c.width-stage.width)<2||Math.abs(c.height-stage.height)<2)&&
+     exit.width>0&&exit.bottom<=window.innerHeight+1;
+   },{width,height},{timeout:10000});
+   assert.equal(await target.locator('#fullscreen').getAttribute('aria-pressed'),'true');
+   assert.equal(await target.locator('#pause').isVisible(),false);
+   assert.ok(await target.locator('#fullscreenExit').isVisible());
+   assert.equal(await target.evaluate(()=>app===window.fullscreenTestApp),true,'Fullscreen must not reboot');
+  };
+  const endExpanded=async(target)=>{
+   await target.waitForFunction(()=>!expanded()&&!fullscreenElement(),null,{timeout:10000});
+   assert.equal(await target.locator('#fullscreen').getAttribute('aria-pressed'),'false');
+   assert.ok(await target.locator('#fullscreen').isVisible());
+   assert.ok(await target.locator('#pause').isVisible());
+   assert.equal(await target.locator('#fullscreenExit').isVisible(),false);
+   assert.equal(await target.evaluate(()=>app===window.fullscreenTestApp),true,'Exiting must not reboot');
+  };
+  const expandedTap=async(target,x,y,width,height)=>{
+   const b=await target.locator('#screen').boundingBox();
+   const pos={x:x*b.width/width,y:y*b.height/height};
+   if(engine==='webkit')await target.locator('#screen').tap({position:pos});
+   else await target.locator('#screen').click({position:pos,delay:100});
+  };
   await page.goto(url);await waitApp('LAUNCHER');
   await checkBuild(page,manifest,'800×480');
   assert.match(await page.locator('#publicStatus').textContent(),/PocketOS is running/);
@@ -65,6 +94,19 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#publicStatus').textContent(),/Tap Start PocketOS/);
   assert.equal(await page.evaluate(()=>!!app),false);
   await page.locator('#start').click();await waitApp('LAUNCHER');
+  await page.evaluate(()=>{window.fullscreenTestApp=app;});
+  await page.locator('#fullscreen').click();
+  if(engine==='chromium')await page.waitForFunction(()=>fullscreenElement()===$('displayViewport'));
+  await checkExpanded(page,800,480);
+  await expandedTap(page,76,92,800,480);await waitApp('TODO');
+  await page.locator('#fullscreenExit').click();await endExpanded(page);await waitApp('TODO');
+  // A native browser exit (e.g. Escape/browser gesture) must restore the UI.
+  if(engine==='chromium'){
+   await page.locator('#fullscreen').click();
+   await page.waitForFunction(()=>fullscreenElement()===$('displayViewport'));
+   await page.evaluate(()=>document.exitFullscreen());
+   await endExpanded(page);await waitApp('TODO');
+  }
   assert.deepEqual(errors,[]);
   await page.close();
   // Separate compiled XL guest and real browser pointer-to-guest mapping.
@@ -79,13 +121,34 @@ const server=http.createServer((req,res)=>{
   await checkBuild(hi,hiManifest,'1600×960');
   assert.deepEqual(await hi.evaluate(()=>[screen.width,screen.height,app.nativePixels().length]),[1600,960,1536000]);
   assert.ok(await hi.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
-  const hb=await hi.locator('#screen').boundingBox();
-  const hx=hb.x+144*hb.width/1600,hy=hb.y+140*hb.height/960;
-  if(engine==='webkit')await hi.touchscreen.tap(hx,hy);else await hi.mouse.click(hx,hy,{delay:100});
-  await waitGuest(hi,'TODO');
+  // iPad/in-app webview fallback: force a denied native request, then rotate
+  // the available viewport. Exact native backing and touch mapping survive.
+  await hi.setViewportSize({width:1180,height:820});
+  await hi.evaluate(()=>{
+   window.fullscreenTestApp=app;window.fullscreenTestRequests=0;
+   Object.defineProperty(document,'fullscreenEnabled',{value:true,configurable:true});
+   Object.defineProperty($('displayViewport'),'requestFullscreen',{value:()=>{
+    ++window.fullscreenTestRequests;return Promise.reject(Error('test fullscreen denied'));
+   },configurable:true});
+  });
+  await hi.locator('#fullscreen').click();
+  await checkExpanded(hi,1600,960);
+  assert.equal(await hi.evaluate(()=>window.fullscreenTestRequests),1);
+  assert.equal(await hi.evaluate(()=>fullscreenElement()),null);
+  await hi.setViewportSize({width:820,height:1180});
+  await checkExpanded(hi,1600,960);
+  await expandedTap(hi,144,140,1600,960);await waitGuest(hi,'TODO');
+  await hi.locator('#fullscreenExit').click();await endExpanded(hi);await waitGuest(hi,'TODO');
+  // No Fullscreen API at all: allow repeated entry/exit in the same session.
+  await hi.evaluate(()=>{
+   Object.defineProperty($('displayViewport'),'requestFullscreen',{value:undefined,configurable:true});
+   Object.defineProperty($('displayViewport'),'webkitRequestFullscreen',{value:undefined,configurable:true});
+  });
+  await hi.locator('#fullscreen').click();await checkExpanded(hi,1600,960);
+  await hi.locator('#fullscreenExit').click();await endExpanded(hi);await waitGuest(hi,'TODO');
   assert.deepEqual(hiErrors,[]);
   await hi.close();
-  console.log(engine+' PASS | native 1600x960 guest and RAITH | scaled CSS pointer reaches TODO');
+  console.log(engine+' PASS | fullscreen standard/native exit and HiDPI denied/absent API fallback | portrait/landscape | exact native dimensions, same live guest and scaled input');
   // Exercise the same live-runner pixel/animation oracle on the compiled
   // staged site, independently of any external LLM availability.
   if(engine==='chromium'){
