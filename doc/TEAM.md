@@ -149,6 +149,27 @@ workflow dispatch retain the existing checks. Mixed source/documentation pushes
 still run the normal acceptance workflows. A skipped workflow is not a PASS
 for that revision; cite the latest actual validated code revision instead.
 
+## Sprint journal — the office series
+
+Vincent's 26 December direction: return to the long-form fictional office
+chronicles of 14–15 December. The journal is a Dutch, human-readable story,
+not a changelog, CI transcript, or an engineering status report. Read the
+opening episodes for tone and continuity. Let the office live: zZz asleep
+somewhere unreasonable, Eline's sketches, Charaf's Christmas music, SID's
+boombox, Frank and Jeroen's radio antics, Henk the plant, coffee, snacks,
+arguments, jokes, friendship, and little callbacks. Keep the team's individual
+voices and write natural scenes with dialogue, a beginning, change, and a
+small hook. An earned milestone is a moment in the story, not the story's
+outline. The characters and their antics are fiction; distinguish them from
+real evidence and don't portray intentional real-world interference as an
+actual team activity.
+
+Keep technical hashes, test counts, caveats, metrics and release evidence in
+a **separate acceptance card**, linked once from the narrative. Keep crown
+artwork with the story. Do not rewrite accepted past episodes or award a
+release crown for an unqualified milestone. Preserve the branch/release
+boundary explicitly in the acceptance card, not in every line of dialogue.
+
 ## Community journal — the continuing office series
 
 Every authorized community app build has one new fictional episode in its own
