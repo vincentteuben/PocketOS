@@ -31,7 +31,7 @@ const server=createServer({html,pkg,onRequest:url=>calls.push(url)});
  const waitApp=async id=>{
   try{
    await page.waitForFunction(id=>
-    document.querySelector('#status').textContent.includes(' | '+id+' | 34 apps')&&
+    document.querySelector('#status').textContent.includes(' | '+id+' | 35 apps')&&
     !app.transitionActive(),id,{timeout:30000});
   }catch(error){
    console.error('Guest did not present settled '+id+':',await page.evaluate(()=>({

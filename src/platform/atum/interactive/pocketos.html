@@ -318,10 +318,10 @@ document.onkeydown=e=>{
  const code=keyName(e);++keyEvents;lastKey=code||'(unknown)';
  app.keyboardPresent(true);
  if(app.textFocus()){
-   const edit={Backspace:256,Enter:257,Escape:258,ArrowLeft:259,ArrowRight:260};
+   const edit={Backspace:256,Enter:257,Escape:258,ArrowLeft:259,ArrowRight:260,ArrowUp:261,ArrowDown:262};
    const ascii=e.key.length===1?e.key.charCodeAt(0):0;
    const key=Object.hasOwn(edit,e.key)?edit[e.key]:(ascii>=32&&ascii<=126?ascii:0);
-   if(key>=32&&key<=260){e.preventDefault();app.textKey(key);}
+   if(key>=32&&key<=262){e.preventDefault();app.textKey(key);}
    keyMask=0;app.keys(0);keyStatus();return;
  }
  if(Object.hasOwn(keyBits,code)){e.preventDefault();keyMask|=keyBits[code];app.keys(keyMask);}

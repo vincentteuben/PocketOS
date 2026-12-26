@@ -72,6 +72,7 @@
 
 #define POCKET_OS_APP_SYSTEM 1
 #define POCKET_OS_APP_TODO 1
+#define POCKET_OS_APP_TEXT 1
 #define POCKET_OS_APP_ALARM 1
 #define POCKETOS_NATIVE_TOUCH_UI 1
 // Keep the full native-density vector caches out of scarce internal SRAM.

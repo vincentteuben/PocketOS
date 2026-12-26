@@ -392,6 +392,13 @@ int append_app_quick_action_page( PocketOSApp& app, int wanted_page, ShellQuickA
     return count;
 }
 
+// TEXT uses the existing ordered text queue directly while its fullscreen
+// document is active. Single-line filename edits retain the SILK field path.
+bool native_document( const PocketOS::State* state ) {
+    return POCKET_OS_APP_TEXT && state->app_count && !state->boot_active &&
+        str_eq( state->apps[state->current_app].id, "TEXT" );
+}
+
 int quick_action_page_count( PocketOS& os ) {
     auto* state = S( &os );
     int pages = 1;
@@ -505,9 +512,24 @@ void set_quick_actions_open( PocketOS& os, SilkState& silk, bool open ) {
     if ( open && silk.pulse_slide.position() == 0 ) {
         silk.quick_actions_page = 0;
         silk.pulse_pages.cancel();
+
+        // Start on Text's file actions, not the global dashboard.
+        const auto* state = S( &os );
+        if ( native_document( state ) ) {
+            int page = 1;
+            for ( int i = 0; i < state->current_app; ++i )
+                page += app_quick_action_page_count( state->apps[i] );
+
+            silk.quick_actions_page = page;
+        }
     }
 
     silk.quick_actions_open = open;
+    if ( native_document( S( &os ) ) ) {
+        S( &os )->hw.field_text_focus = false;
+        S( &os )->hw.document_text_focus = false;
+    }
+
     silk.pulse_slide.set( os.clock_millis(), os.animations_enabled(), open );
     silk.quick_actions_progress = float( silk.pulse_slide.position() ) / motion_one;
     animate( os, &silk.control_feedback, 1.0f, 0 );
@@ -1060,6 +1082,7 @@ bool Silk::begin_text_edit(
     text_field_.begin( initial, placeholder, capacity );
     keyboard_.reset( !text_field_.value()[0] );
     s->hw.field_text_focus = true;
+    s->hw.document_text_focus = false;
     previous_hardware_keyboard_ = s->hw.hardware_keyboard;
     os.invalidate();
     return true;
@@ -1070,6 +1093,7 @@ void Silk::forget_text_edit( PocketOS& os ) {
     text_field_.finish();
     keyboard_.reset();
     S( &os )->hw.field_text_focus = false;
+    S( &os )->hw.document_text_focus = false;
 }
 
 bool Silk::onscreen_keyboard( PocketOS& os ) const {
@@ -1186,8 +1210,26 @@ SilkDispatchResult Silk::dispatch(
     if ( text_editing() && event.type == Type::KeyEscape ) return dispatch( os, { Type::TextCancel } );
 
     if ( event.type >= Type::TextInsert ) {
-        if ( !text_editing() || state->boot_active || silk.quick_actions_open || !state->app_count )
+        if ( state->boot_active || silk.quick_actions_open || !state->app_count )
             return Result::Ignored;
+
+        if ( !text_editing() ) {
+            if ( !native_document( state ) || pulse_moving || silk.launcher_departure )
+                return Result::Ignored;
+
+            auto& document_app = state->apps[state->current_app];
+            PocketOSAppContext document_context( &os, document_app.id );
+            if ( document_app.event && document_app.event( document_context, event ) ) {
+                os.invalidate();
+                return Result::Handled;
+            }
+
+            // Escape keeps the normal system HOME route.
+            if ( event.type == Type::TextCancel )
+                return dispatch( os, { Type::KeyEscape } );
+
+            return Result::Ignored;
+        }
 
         PocketOSApp& app = state->apps[state->current_app];
         PocketOSAppContext context( &os, app.id );
@@ -1361,10 +1403,18 @@ void Silk::update( PocketOS& os ) {
         os.invalidate();
     }
 
+    const bool document_focus = native_document( state ) && !text_editing() &&
+        !state_.quick_actions_open && !state_.pulse_slide.moving() && !state_.launcher_departure;
+
+    if ( native_document( state ) && !text_editing() ) {
+        state->hw.field_text_focus = document_focus;
+        state->hw.document_text_focus = document_focus;
+    }
+
     const unsigned text_count = state->hw.text_key_count < 32 ? state->hw.text_key_count : 32;
     state->hw.text_key_count = 0;
 
-    for ( unsigned i = 0; i < text_count && text_editing(); ++i ) {
+    for ( unsigned i = 0; i < text_count && ( text_editing() || document_focus ); ++i ) {
         PocketOSEvent e{};
         const auto key = state->hw.text_keys[i];
 
@@ -1381,11 +1431,17 @@ void Silk::update( PocketOS& os ) {
             e.type = PocketOSEventType::KeyLeft;
         else if ( key == TextKeyRight )
             e.type = PocketOSEventType::KeyRight;
+        else if ( key == TextKeyUp && document_focus )
+            e.type = PocketOSEventType::KeyUp;
+        else if ( key == TextKeyDown && document_focus )
+            e.type = PocketOSEventType::KeyDown;
         else
             continue;
 
         dispatch( os, e );
-        if ( e.type == PocketOSEventType::TextSubmit || e.type == PocketOSEventType::TextCancel ) break;
+        if ( e.type == PocketOSEventType::TextCancel ||
+            ( e.type == PocketOSEventType::TextSubmit && !document_focus ) )
+            break;
     }
 
     const auto batch = input_.sample(

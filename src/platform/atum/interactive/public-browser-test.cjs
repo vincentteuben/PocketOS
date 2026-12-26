@@ -28,7 +28,7 @@ const server=http.createServer((req,res)=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const url='http://127.0.0.1:'+server.address().port+'/PocketOS/';
   const waitGuest=(target,id)=>target.waitForFunction(id=>
-   document.querySelector('#status').textContent.includes(' | '+id+' | 34 apps')&&
+   document.querySelector('#status').textContent.includes(' | '+id+' | 35 apps')&&
    !app.transitionActive(),id,{timeout:30000});
   const waitApp=id=>waitGuest(page,id);
   const checkBuild=async(target,manifest,resolution)=>{

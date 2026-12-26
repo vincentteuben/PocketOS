@@ -103,7 +103,7 @@ const PocketOSImage& pocket_os_app_icon( const char* id ) {
     if ( id_is( id, "AIR" ) ) return pocket_os_icon( PocketOSIcon::Network );
     if ( id_is( id, "PERF" ) ) return pocket_os_icon( PocketOSIcon::Performance );
     if ( id_is( id, "REGISTRY" ) ) return pocket_os_icon( PocketOSIcon::Registry );
-    if ( id_is( id, "LOG" ) ) return pocket_os_icon( PocketOSIcon::Log );
+    if ( id_is( id, "TEXT" ) || id_is( id, "LOG" ) ) return pocket_os_icon( PocketOSIcon::Log );
     if ( id_is( id, "APPMGR" ) ) return pocket_os_icon( PocketOSIcon::AppManager );
     if ( id_is( id, "THEME" ) ) return pocket_os_icon( PocketOSIcon::Theme );
     if ( id_is( id, "ANIMATION" ) ) return pocket_os_icon( PocketOSIcon::Animation );

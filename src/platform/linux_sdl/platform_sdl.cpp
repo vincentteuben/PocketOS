@@ -775,6 +775,12 @@ void platform_update( void*, PocketOSPlatformState* state ) {
                 case SDLK_RIGHT:
                     state->enqueue_text_key( TextKeyRight );
                     break;
+                case SDLK_UP:
+                    state->enqueue_text_key( TextKeyUp );
+                    break;
+                case SDLK_DOWN:
+                    state->enqueue_text_key( TextKeyDown );
+                    break;
                 default:
                     break;
                 }

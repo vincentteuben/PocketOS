@@ -24,7 +24,7 @@ $ROOT/src/services/logging.cpp $ROOT/src/services/input.cpp \
 $ROOT/src/services/register.cpp"
 
 POCKETOS_RUNTIME_SOURCES="$ROOT/src/runtime/application_abi.cpp $ROOT/src/runtime/vm_instance.cpp $ROOT/src/vm/vm.cpp"
-POCKETOS_APP_SOURCES="$ROOT/src/apps/pocket_os_apps.cpp $ROOT/src/apps/time/time.cpp $ROOT/src/apps/todo/todo.cpp $ROOT/src/apps/system/system.cpp \
+POCKETOS_APP_SOURCES="$ROOT/src/apps/pocket_os_apps.cpp $ROOT/src/apps/time/time.cpp $ROOT/src/apps/todo/todo.cpp $ROOT/src/apps/text/text.cpp $ROOT/src/apps/system/system.cpp \
 $ROOT/src/apps/core/core.cpp $ROOT/src/apps/video/video.cpp $ROOT/src/apps/input/input.cpp $ROOT/src/apps/audio/audio.cpp \
 $ROOT/src/apps/storage/storage.cpp $ROOT/src/apps/level/level.cpp $ROOT/src/apps/gyroaccel/gyroaccel.cpp $ROOT/src/apps/orientation/orientation.cpp \
 $ROOT/src/apps/power/power.cpp $ROOT/src/apps/air/air.cpp $ROOT/src/apps/performance/performance.cpp $ROOT/src/apps/registry/registry.cpp \

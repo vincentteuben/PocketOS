@@ -56,9 +56,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 case KeyEvent.KEYCODE_ESCAPE:code=258;break;
                 case KeyEvent.KEYCODE_DPAD_LEFT:code=259;break;
                 case KeyEvent.KEYCODE_DPAD_RIGHT:code=260;break;
+                case KeyEvent.KEYCODE_DPAD_UP:code=261;break;
+                case KeyEvent.KEYCODE_DPAD_DOWN:code=262;break;
                 default:code=event.getUnicodeChar();if(code<32||code>126)code=0;break;
             }
-            if(code>=32&&code<=260&&textKey(handle,code))return true;
+            if(code>=32&&code<=262&&textKey(handle,code))return true;
         }
         return super.dispatchKeyEvent(event);
     }

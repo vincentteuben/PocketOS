@@ -617,3 +617,28 @@ cycle because the island needs more graphics RAM. Cardputer Enter/Space
 activates; Escape/Backspace leaves. Standard SILK Home/Back controls and
 vertical gestures retain their configured meanings on all targets.
 Physical hardware qualification is separate.
+
+### Text (post-RC1 development)
+
+Text is a fullscreen plain-text writing app: no toolbar, title bar, status bar
+or formatting. The page is pure white/black with the opposite ink; the caret
+uses the current theme's AccentBright. Tap to move the caret; on touch-only
+targets this also opens the native QWERTY keyboard, whose Cancel button hides
+it without losing text. Enter inserts a newline; Backspace erases one
+character; arrows move the caret (where supported by the target keyboard).
+Interior vertical swipes scroll; SILK retains the standard edge HOME/PULSE
+gestures. On RAITH desktop F2/F3/F4 remain available during document input.
+Escape on a hardware keyboard returns HOME unless dismissing an edit.
+
+PULSE starts on Text's file actions: SAVE / OPEN, with NEW / SAVEAS on the
+next page. Close PULSE to enter a file name, then Enter to confirm or Cancel
+to leave unchanged. The system PULSE pages remain available by paging.
+Names consist of 1–31 ASCII letters, digits, hyphens or underscores; files
+are stored as `apps/text-<name>.txt` through the storage service. Save As
+refuses an existing file or uncertain read; New and Open refuse to discard
+a dirty document. Leaving for HOME keeps the draft in RAM, not on disk.
+Save deliberately; reboot/power loss can lose unsaved text. V1 supports
+printable ASCII/LF up to 4096 bytes; oversized or unsupported input files
+are not truncated. Cardputer ADV is not enabled for this candidate because
+its current native profile lacks a writable storage service and full text
+keyboard mapping.

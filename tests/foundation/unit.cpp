@@ -28,6 +28,7 @@
 #include "platform/raith_null/host_png.h"
 #include "platform/raith_null/audio_fill.h"
 #include "apps/todo/model.h"
+#include "apps/text/model.h"
 #include "pocketos/calendar.h"
 #include "apps/launcher/catalogue.h"
 #include "apps/launcher/layout.h"
@@ -1661,7 +1662,7 @@ TEST( CoreLoop_SchedulesAndPresents ) {
     EXPECT_TRUE( st.blits > 0 );
     EXPECT_TRUE( os->state_->fps > 0 );
     EXPECT_EQ( os->state_->service_registry.get_int( "/APPMGR/count" ),
-        32 + POCKET_OS_APP_ALARM + POCKET_OS_APP_FENIX );
+        32 + POCKET_OS_APP_ALARM + POCKET_OS_APP_FENIX + POCKET_OS_APP_TEXT );
     EXPECT_EQ( os->state_->service_registry.get_int( "/SYSINFO/driver_count" ), 7 );
     EXPECT_EQ( os->state_->service_registry.get_int( "/SYSINFO/service_count" ), 10 );
     EXPECT_TRUE( os->state_->service_registry.get_int( "/SYSINFO/state_bytes" ) > 0 );
@@ -6758,7 +6759,7 @@ TEST( CoreQuickActions_ControlKernelTelemetrySettings ) {
     app.update( context );
     EXPECT_TRUE( os->state_->graphics.damage().valid );
     EXPECT_EQ( os->state_->service_registry.get_int( "/SYSINFO/app_count" ),
-        32 + POCKET_OS_APP_ALARM + POCKET_OS_APP_FENIX );
+        32 + POCKET_OS_APP_ALARM + POCKET_OS_APP_FENIX + POCKET_OS_APP_TEXT );
 }
 
 TEST( AudioQuickActions_RouteMuteVolumeAndTone ) {
@@ -6922,7 +6923,7 @@ TEST( CONSOLE_RoutesVideoAndApplicationControls ) {
 
     char counts[64];
     snprintf( counts, sizeof( counts ), "drivers 7, services 10, apps %d",
-        32 + POCKET_OS_APP_ALARM + POCKET_OS_APP_FENIX );
+        32 + POCKET_OS_APP_ALARM + POCKET_OS_APP_FENIX + POCKET_OS_APP_TEXT );
     EXPECT_TRUE( console_has( *os, counts ) );
 }
 
@@ -6995,7 +6996,11 @@ TEST( DefaultApps_ContainsAndRendersCompleteCatalogue ) {
 #if POCKET_OS_APP_FENIX
         "FENIX",
 #endif
-        "TODO", "EVENTTX", "EVENTRX", "SYSTEM" };
+        "TODO",
+#if POCKET_OS_APP_TEXT
+        "TEXT",
+#endif
+        "EVENTTX", "EVENTRX", "SYSTEM" };
     constexpr size_t expected_count = sizeof( EXPECTED_IDS ) / sizeof( EXPECTED_IDS[0] );
     EXPECT_EQ( count, expected_count );
     EXPECT_EQ( os->state_->app_count, count );
@@ -7204,6 +7209,196 @@ TEST( IPC_SequenceWrapIsBounded ) {
     EXPECT_FALSE( os->app_ipc_read( "EVENTRX", 1, message ) );
     EXPECT_FALSE( os->app_ipc_read( "EVENTRX", 2, message ) );
 }
+
+TEST( Text_DocumentBoundariesAndSafeLoad ) {
+    using namespace pocketos_text;
+    Document d;
+    EXPECT_TRUE( d.insert( 'a' ) );
+    EXPECT_TRUE( d.insert( '\n' ) );
+    EXPECT_TRUE( d.insert( 'b' ) );
+    d.move( -1 );
+    EXPECT_TRUE( d.insert( 'X' ) );
+    EXPECT_STREQ( d.bytes, "a\nXb" );
+    EXPECT_TRUE( d.erase() );
+    EXPECT_STREQ( d.bytes, "a\nb" );
+    EXPECT_FALSE( d.clear() );
+    EXPECT_FALSE( d.load( "bad\0data", 8, "okay" ) );
+    EXPECT_FALSE( d.load( "abc", 3, "../escape" ) );
+    EXPECT_STREQ( d.bytes, "a\nb" );
+    EXPECT_FALSE( valid_name( "" ) );
+    EXPECT_FALSE( valid_name( "a/b" ) );
+    EXPECT_FALSE( valid_name( "foo.txt" ) );
+    EXPECT_TRUE( valid_name( "my-notes_1" ) );
+    EXPECT_TRUE( d.load( "hello", 5, "notes" ) );
+    EXPECT_FALSE( d.dirty );
+    EXPECT_EQ( d.cursor, 0u );
+    EXPECT_FALSE( d.erase() );
+
+    for ( size_t i = d.length; i < capacity; ++i )
+        EXPECT_TRUE( d.insert( 'z' ) );
+
+    EXPECT_EQ( d.length, capacity );
+    EXPECT_FALSE( d.insert( '!' ) );
+    EXPECT_EQ( d.bytes[capacity], 0 );
+    EXPECT_FALSE( d.insert( 0x80 ) );
+}
+
+#if POCKET_OS_APP_TEXT
+TEST( Text_FullscreenPulseFileActionsAndRawInput ) {
+    using namespace pocketos;
+    using Type = PocketOSEventType;
+    using Read = PocketOSStorageReadResult;
+    TestPlatformState hooks;
+    static std::string stored, path;
+    static bool exists = false, write_fail = false;
+    static unsigned writes = 0;
+    stored.clear();
+    path.clear();
+    exists = write_fail = false;
+    writes = 0;
+
+    auto p = make_platform( hooks );
+    p.storage_read_checked = []( void*, const char* name, void* out, size_t cap, size_t* n ) {
+        *n = 0;
+        if ( !exists || path != name ) return Read::Missing;
+        if ( stored.size() > cap ) return Read::BufferTooSmall;
+        memcpy( out, stored.data(), stored.size() );
+        *n = stored.size();
+        return Read::Ok;
+    };
+    p.storage_write = []( void*, const char* name, const void* data, size_t n ) {
+        if ( write_fail ) return false;
+        stored.assign( static_cast<const char*>( data ), n );
+        path = name;
+        exists = true;
+        ++writes;
+        return true;
+    };
+
+    PocketOS os( p );
+    EXPECT_TRUE( os.init() );
+    finish_boot( hooks, os );
+    os.set_animations_enabled( false );
+    EXPECT_TRUE( os.app_launch( "TEXT" ) );
+    auto* s = os.state_;
+    auto& silk = s->silk;
+    auto& app = s->apps[s->current_app];
+    PocketOSAppContext c( &os, "TEXT" );
+
+    EXPECT_TRUE( app.fullscreen );
+    s->hw.hardware_keyboard = true;
+    silk.update( os );
+    EXPECT_TRUE( s->hw.field_text_focus );
+    EXPECT_TRUE( s->hw.document_text_focus );
+    EXPECT_FALSE( silk.text_editing() );
+
+    // Empty fullscreen reference: the entire frame is white except the
+    // manually calculated accent caret, with no title bar or other chrome.
+    const int w = c.width(), h = c.height();
+    const int edge = w < h ? w : h;
+    const int margin = edge / 20;
+    const int font = edge / 26 < 12 ? 12 : edge / 26;
+    constexpr uint16_t accent = 0x2cbd;
+    std::vector<uint16_t> expected( size_t( w ) * h, 0xffff );
+
+    for ( int y = margin; y < margin + font; ++y )
+        expected[size_t( y ) * w + margin] = accent;
+
+    app.update( c );
+    silk.render( os );
+    EXPECT_TRUE( graphics_test::matches_rgb565(
+        s->graphics.pixels(), expected.size(), w, h, w, expected.data(), expected.size() ) );
+
+    // Independent dark-mode framebuffer including an edited theme caret.
+    s->theme_dark = true;
+    s->dark.color[ThemeAccentHigh] = 0x07e0;
+    s->service_registry.set( "/THEME/dark", PocketOSValue::boolean( true ), 0 );
+    std::fill( expected.begin(), expected.end(), 0x0000 );
+
+    for ( int y = margin; y < margin + font; ++y )
+        expected[size_t( y ) * w + margin] = 0x07e0;
+
+    app.update( c );
+    silk.render( os );
+    EXPECT_TRUE( graphics_test::matches_rgb565(
+        s->graphics.pixels(), expected.size(), w, h, w, expected.data(), expected.size() ) );
+
+    // Enter is a newline, not completion of a single-line SILK edit.
+    for ( uint16_t key : { uint16_t( 'a' ), uint16_t( TextKeySubmit ), uint16_t( 'b' ) } )
+        EXPECT_TRUE( s->hw.enqueue_text_key( key ) );
+    silk.update( os );
+
+    // Cursor navigation through the same ordered transport, not the console.
+    for ( uint16_t key : { uint16_t( TextKeyLeft ), uint16_t( 'x' ), uint16_t( TextKeyErase ),
+              uint16_t( TextKeyRight ), uint16_t( TextKeyUp ), uint16_t( TextKeyDown ) } )
+        EXPECT_TRUE( s->hw.enqueue_text_key( key ) );
+    silk.update( os );
+
+    silk.toggle_pulse( os );
+    EXPECT_TRUE( silk.view().quick_actions_open );
+    EXPECT_TRUE( silk.view().quick_actions_page > 0 );
+    EXPECT_FALSE( s->hw.field_text_focus );
+    PocketOSEvent rejected{ Type::TextInsert };
+    rejected.character = 'x';
+    EXPECT_EQ( silk.dispatch( os, rejected ), SilkDispatchResult::Ignored );
+
+    // Text's first PULSE page has HOME/RESTART above SAVE/OPEN.
+    PocketOSEvent save_tap{ Type::Tap };
+    save_tap.x = w / 4;
+    save_tap.y = 230;
+    EXPECT_EQ( silk.dispatch( os, save_tap ), SilkDispatchResult::Handled );
+    silk.toggle_pulse( os );
+    app.update( c );
+    EXPECT_TRUE( silk.text_editing() );
+    for ( char ch : std::string( "notes" ) )
+        EXPECT_TRUE( s->hw.enqueue_text_key( uint16_t( ch ) ) );
+    EXPECT_TRUE( s->hw.enqueue_text_key( TextKeySubmit ) );
+    silk.update( os );
+    EXPECT_EQ( writes, 1u );
+    EXPECT_STREQ( path.c_str(), "apps/text-notes.txt" );
+    EXPECT_STREQ( stored.c_str(), "a\nb" );
+
+    // Save As must not overwrite an existing name.
+    app.quick_actions[3].invoke( c );
+    app.update( c );
+    EXPECT_TRUE( silk.text_editing() );
+    for ( char ch : std::string( "notes" ) )
+        s->hw.enqueue_text_key( uint16_t( ch ) );
+    s->hw.enqueue_text_key( TextKeySubmit );
+    silk.update( os );
+    EXPECT_EQ( writes, 1u );
+    EXPECT_STREQ( stored.c_str(), "a\nb" );
+
+    // A failed save does not clear the dirty draft, and NEW cannot discard it.
+    silk.update( os );
+    EXPECT_TRUE( s->hw.enqueue_text_key( 'c' ) );
+    silk.update( os );
+    write_fail = true;
+    app.quick_actions[0].invoke( c );
+    app.quick_actions[2].invoke( c );
+    EXPECT_EQ( writes, 1u );
+    write_fail = false;
+    app.quick_actions[0].invoke( c );
+    EXPECT_STREQ( stored.c_str(), "a\nbc" );
+
+    // Re-open by name via the actual single-line filename session.
+    app.quick_actions[2].invoke( c );
+    app.quick_actions[1].invoke( c );
+    app.update( c );
+    EXPECT_TRUE( silk.text_editing() );
+    for ( char ch : std::string( "notes" ) )
+        s->hw.enqueue_text_key( uint16_t( ch ) );
+    s->hw.enqueue_text_key( TextKeySubmit );
+    silk.update( os );
+    app.quick_actions[0].invoke( c );
+    EXPECT_STREQ( stored.c_str(), "a\nbc" );
+    app.quick_actions[2].invoke( c );
+    silk.home( os );
+    EXPECT_FALSE( s->hw.field_text_focus );
+    EXPECT_FALSE( s->hw.document_text_focus );
+}
+#endif
+
 
 TEST( TODO_CorruptDatabaseIsNotOverwritten ) {
     TestPlatformState hooks;

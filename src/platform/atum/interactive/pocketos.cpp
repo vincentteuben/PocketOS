@@ -335,7 +335,7 @@ extern "C" int pocket_text_focus() {
 }
 
 extern "C" int pocket_text_key( unsigned code ) {
-    if ( !pocket_text_focus() || code > TextKeyRight ) return 0;
+    if ( !pocket_text_focus() || code > TextKeyDown ) return 0;
     return pocketos::S( os )->hw.enqueue_text_key( static_cast<uint16_t>( code ) );
 }
 

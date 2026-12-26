@@ -37,7 +37,7 @@ function settleTransition(){
     assert.equal(app.transitionActive(),false,'HiDPI guest transition did not settle');
 }
 function launch(id){assert.ok(app.command('app launch '+id));tick(7,50);settleTransition();assert.equal(app.active(),id);exact();}
-tick(60,100);assert.equal(app.active(),'LAUNCHER');assert.equal(app.count(),34);exact();
+tick(60,100);assert.equal(app.active(),'LAUNCHER');assert.equal(app.count(),35);exact();
 // XL profile first tile: side 144, gap 20, centered 9-column grid.
 tap(144,140);assert.equal(app.active(),'TODO');
 app.keyboardPresent(true);

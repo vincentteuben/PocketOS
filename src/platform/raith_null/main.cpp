@@ -345,6 +345,13 @@ void update( void* p, PocketOSPlatformState* s ) {
     while ( vm.keyboard.read( key ) ) {
         if ( !key.pressed ) continue;
 
+#ifdef POCKETOS_RAITH_LINUX
+        // Explicit HOME, PULSE and theme shortcuts must work in Text.
+        if ( s->document_text_focus && key.key >= 59 && key.key <= 61 ) {
+            t.function_pending |= static_cast<uint16_t>( 1u << ( key.key - 58 ) );
+            continue;
+        }
+#endif
         if ( s->field_text_focus ) {
             const auto code =
                 pocket_os_hid_text_key( key.key, vm.keyboard.is_down( 225 ) || vm.keyboard.is_down( 229 ) );

@@ -1,7 +1,7 @@
 name: PocketOS interactive WASM candidate
 on:
   push:
-    branches: [main]
+    branches: [main, feature/text-post-rc1]
     paths-ignore:
       - 'journal/**'
       - 'doc/TEAM.md'

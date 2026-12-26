@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="920" viewBox="0 0 1280 920" data-pocketos-app="text">
+<title>Text — PocketOS native fullscreen writing</title>
+<desc>Pure black and white writing with only the theme AccentBright caret. Editable design; not a runtime screenshot.</desc>
+<rect width="1280" height="920" fill="#E8EBEE"/>
+<g id="identity">
+<text x="24" y="43" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="30" fill="#202832">Text</text>
+<text x="24" y="70" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="16" fill="#202832">Productivity · Native PocketGUI · No chrome</text>
+</g>
+<g id="controls">
+<text x="24" y="100" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="18" fill="#202832">Tap to place the caret; tap on touch-only devices to show the keyboard.</text>
+<text x="24" y="125" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="18" fill="#202832">PULSE: Save / Open; next page: New / Save As. Close PULSE for name entry.</text>
+</g>
+<g id="capabilities">
+<text x="24" y="150" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="18" fill="#202832">Storage, input and theme; ASCII/LF, up to 4096 bytes.</text>
+</g>
+<g id="states">
+<text x="24" y="175" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="18" fill="#202832">Empty draft / writing / temporary keyboard and filename field / storage error toast.</text>
+</g>
+<g id="responsive">
+<text x="24" y="665" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="18" fill="#202832">Same page in portrait, landscape and compact layouts; visual line wrap and scroll.</text>
+</g>
+<text x="24" y="210" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="18" fill="#202832">Light</text>
+<text x="653" y="210" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="18" fill="#202832">Dark</text>
+<g id="screen-light" data-screen="writing" data-theme="light" data-profile="reference" data-screen-box="24 220 600 410" data-background="#FFFFFF">
+<rect x="24" y="220" width="600" height="410" fill="#FFFFFF"/>
+<text x="44" y="260.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="20" fill="#000000">A little room to think.</text>
+<text x="44" y="314.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="20" fill="#000000">Write whatever comes to mind.</text>
+<text x="44" y="341.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="20" fill="#000000">No distractions. No noise.</text>
+<text x="44" y="395.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="20" fill="#000000">Just words.</text>
+<rect x="148.0" y="375.0" width="2" height="22" fill="#2B94EB"/>
+</g>
+<g id="screen-dark" data-screen="writing" data-theme="dark" data-profile="reference" data-screen-box="653 220 600 410" data-background="#000000">
+<rect x="653" y="220" width="600" height="410" fill="#000000"/>
+<text x="673" y="260.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="20" fill="#FFFFFF">A little room to think.</text>
+<text x="673" y="314.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="20" fill="#FFFFFF">Write whatever comes to mind.</text>
+<text x="673" y="341.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="20" fill="#FFFFFF">No distractions. No noise.</text>
+<text x="673" y="395.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="20" fill="#FFFFFF">Just words.</text>
+<rect x="777.0" y="375.0" width="2" height="22" fill="#2B94EB"/>
+</g>
+<g id="screen-portrait" data-screen="writing" data-theme="dark" data-profile="portrait" data-screen-box="24 680 156 214" data-background="#000000">
+<rect x="24" y="680" width="156" height="214" fill="#000000"/>
+<text x="33" y="698.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="9" fill="#FFFFFF">A little room to think.</text>
+<text x="33" y="722.3" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="9" fill="#FFFFFF">Write whatever comes to mind.</text>
+<text x="33" y="734.45" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="9" fill="#FFFFFF">No distractions. No noise.</text>
+<text x="33" y="758.75" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="9" fill="#FFFFFF">Just words.</text>
+<rect x="79.80000000000001" y="749.75" width="2" height="11" fill="#2B94EB"/>
+</g>
+<g id="screen-landscape" data-screen="writing" data-theme="light" data-profile="landscape" data-screen-box="205 680 350 196" data-background="#FFFFFF">
+<rect x="205" y="680" width="350" height="196" fill="#FFFFFF"/>
+<text x="214" y="703.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="14" fill="#000000">A little room to think.</text>
+<text x="214" y="740.8" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="14" fill="#000000">Write whatever comes to mind.</text>
+<text x="214" y="759.7" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="14" fill="#000000">No distractions. No noise.</text>
+<text x="214" y="797.5" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="14" fill="#000000">Just words.</text>
+<rect x="286.8" y="783.5" width="2" height="16" fill="#2B94EB"/>
+</g>
+<g id="screen-xs" data-screen="writing" data-theme="dark" data-profile="xs" data-screen-box="580 680 240 135" data-background="#000000">
+<rect x="580" y="680" width="240" height="135" fill="#000000"/>
+<text x="589" y="699.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="10" fill="#FFFFFF">A little room to think.</text>
+<text x="589" y="726.0" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="10" fill="#FFFFFF">Write whatever comes to mind.</text>
+<text x="589" y="739.5" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="10" fill="#FFFFFF">No distractions. No noise.</text>
+<text x="589" y="766.5" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="10" fill="#FFFFFF">Just words.</text>
+<rect x="641.0" y="756.5" width="2" height="12" fill="#2B94EB"/>
+</g>
+<text x="850" y="710" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="18" fill="#202832">PULSE is outside the writing page.</text>
+<text x="850" y="737" text-anchor="start" font-family="PocketOS-SemiBold" font-weight="600" font-size="18" fill="#202832">Theme AccentBright follows System.</text>
+</svg>

@@ -40,7 +40,9 @@ enum PocketOSTextKey : uint16_t {
     TextKeySubmit,
     TextKeyCancel,
     TextKeyLeft,
-    TextKeyRight
+    TextKeyRight,
+    TextKeyUp,
+    TextKeyDown
 };
 
 // US boot keyboard fallback for HID/scancode transports. Layout-aware hosts
@@ -63,6 +65,10 @@ inline uint16_t pocket_os_hid_text_key( uint16_t usage, bool shift = false ) {
         return TextKeyRight;
     case 80:
         return TextKeyLeft;
+    case 81:
+        return TextKeyDown;
+    case 82:
+        return TextKeyUp;
     default:
         return 0;
     }
@@ -171,6 +177,8 @@ struct PocketOSPlatformState {
     int32_t storage_free_mb = -1;
     int32_t heap_total_bytes = -1;
     int32_t heap_free_bytes = -1;
+    // Native document focus is distinct from a single-line SILK field.
+    bool document_text_focus = false;
 
     bool enqueue_text_key( uint16_t key ) {
         if ( text_key_count >= sizeof( text_keys ) / sizeof( text_keys[0] ) ) return false;

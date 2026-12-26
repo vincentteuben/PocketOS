@@ -515,7 +515,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_org_pocketos_nativeapp_MainActivity_t
     JNIEnv*, jclass, jlong handle, jint code ) {
     if ( auto* h = from( handle ) ) {
         auto& hw = pocketos::S( h->os.get() )->hw;
-        if ( hw.field_text_focus && code >= 32 && code <= TextKeyRight )
+        if ( hw.field_text_focus && code >= 32 && code <= TextKeyDown )
             return hw.enqueue_text_key( static_cast<uint16_t>( code ) );
     }
     return false;

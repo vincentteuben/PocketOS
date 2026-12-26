@@ -69,6 +69,7 @@
 #define POCKET_OS_APP_EVENTTX 1
 #define POCKET_OS_APP_EVENTRX 1
 #define POCKET_OS_APP_TODO 1
+#define POCKET_OS_APP_TEXT 1
 #define POCKET_OS_APP_POCKETCUBE 1
 
 // Half-resolution software renderer; scales exactly 2x to 368x448.

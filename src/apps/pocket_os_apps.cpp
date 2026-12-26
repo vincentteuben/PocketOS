@@ -45,6 +45,7 @@
 #include "apps/system/runtime.h"
 #include "apps/theme/runtime.h"
 #include "apps/time/runtime.h"
+#include "apps/text/runtime.h"
 #include "apps/todo/runtime.h"
 #include "apps/video/runtime.h"
 
@@ -75,6 +76,8 @@ namespace {
         display_name = "Event Sender";
     else if ( app_id_is( app.id, "EVENTRX" ) )
         display_name = "Event Receiver";
+    else if ( app_id_is( app.id, "TEXT" ) )
+        display_name = "Text";
     else if ( app_id_is( app.id, "TODO" ) )
         display_name = "TODO";
     else if ( app_id_is( app.id, "POCKETCUBE" ) )
@@ -96,6 +99,7 @@ namespace {
     if ( app_id_is( app.id, "AUDIO" ) || app_id_is( app.id, "RIDDIM" ) )
         required |= PocketOSCapabilityAudioOut;
 
+    if ( app_id_is( app.id, "TEXT" ) ) required |= PocketOSCapabilityStorage;
     if ( app_id_is( app.id, "STORAGE" ) ) required |= PocketOSCapabilityStorage;
 
     if ( app_id_is( app.id, "ALARM" ) ) {
@@ -230,6 +234,9 @@ PocketOSApp* pocket_os_default_apps( size_t& count ) {
 #endif
 #if POCKET_OS_APP_TODO
         pocket_os_todo_app(),
+#endif
+#if POCKET_OS_APP_TEXT
+        pocket_os_text_app(),
 #endif
 #if POCKET_OS_APP_EVENTTX
         pocket_os_event_tx_app(),
